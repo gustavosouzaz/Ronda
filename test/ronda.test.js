@@ -1,0 +1,381 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { criar } = require('../server')
+const { painelFalso } = require('./painel-falso')
+
+const dormir = ms => new Promise(r => setTimeout(r, ms))
+async function ate(f, ms = 4000) { const fim = Date.now() + ms; while (Date.now() < fim) { if (await f()) return; await dormir(20) } throw new Error(`não aconteceu: ${f}`) }
+const VOLTAS = 350 // tempo para o vigia dar algumas voltas nos testes
+
+async function montar(t, extra = {}) {
+  const p = await painelFalso()
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'ronda-'))
+  const pushes = []
+  const op = {
+    senhaApp: 'senha-do-app', segredo: 's'.repeat(32), pasta, intervaloMs: 40, cookieSeguro: false,
+    casasPadrao: [{ id: 'casa', nome: 'Casa', origem: p.origem }],
+    enviarPush: async (a, corpo, o) => { pushes.push({ a, o, em: Date.now(), ...JSON.parse(corpo) }) }, ...extra,
+  }
+  const c = { p, pasta, pushes, op }
+  c.subir = async () => {
+    c.s = criar(op)
+    await new Promise(ok => c.s.listen(0, '127.0.0.1', ok))
+    c.url = `http://127.0.0.1:${c.s.address().port}`
+  }
+  c.descer = () => { c.s.encerrar(); c.s.closeAllConnections() }
+  c.pedir = async (rota, corpo, h = {}) => {
+    const r = await fetch(c.url + rota, corpo ? { method: 'POST', body: JSON.stringify(corpo), headers: { 'content-type': 'application/json', cookie: c.cookie || '', ...h } } : { headers: { cookie: c.cookie || '', ...h } })
+    const sc = r.headers.get('set-cookie'); if (sc) c.cookie = sc.split(';')[0]
+    return { status: r.status, ...(await r.json()) }
+  }
+  c.pronto = async () => {
+    await c.pedir('/api/acesso', { senha: 'senha-do-app' })
+    await c.pedir('/api/aparelho', { inscricao: { endpoint: 'https://push.example/1', keys: { p256dh: 'a', auth: 'b' } } })
+    assert.equal((await c.pedir('/api/casas/casa/entrar', { usuario: 'ana', senha: 'senha-certa', codigo: '123456' })).ok, true)
+    await ate(async () => (await c.pedir('/api/estado')).casas[0].situacao === 'ok')
+  }
+  await c.subir()
+  t.after(() => { c.descer(); p.fechar(); fs.rmSync(pasta, { recursive: true, force: true }) })
+  return c
+}
+const msg = (id, em = new Date().toISOString(), x = {}) => ({ id, username: `u${id}`, previa: 'oi', ultimo_autor: 'jogador', ultima_em: em, aguardando_desde: em, ...x })
+const dep = (id, x = {}) => ({ id, username: `d${id}`, valor: '50.00', created_at: new Date().toISOString(), pago_em: new Date().toISOString(), ...x })
+
+test('app exige senha e bloqueia depois de 10 erros', async t => {
+  const c = await montar(t)
+  assert.equal((await c.pedir('/api/estado')).status, 401)
+  c.cookie = `ronda=${Date.now() + 1e6}.falso`
+  assert.equal((await c.pedir('/api/estado')).status, 401)
+  assert.equal((await c.pedir('/api/acesso', { senha: 'senha-do-app' }, { 'content-type': 'text/plain' })).status, 415)
+  for (let i = 0; i < 10; i++) assert.equal((await c.pedir('/api/acesso', { senha: 'x' })).status, 401)
+  assert.equal((await c.pedir('/api/acesso', { senha: 'senha-do-app' })).status, 429)
+})
+
+test('login com 2FA, sem gravar senha nem sessão em texto aberto', async t => {
+  const c = await montar(t)
+  await c.pedir('/api/acesso', { senha: 'senha-do-app' })
+  assert.match((await c.pedir('/api/casas/casa/entrar', { usuario: 'ana', senha: 'errada' })).erro, /incorretos/)
+  const r = await c.pedir('/api/casas/casa/entrar', { usuario: 'ana', senha: 'senha-certa' })
+  assert.deepEqual(r, { status: 200, precisaCodigo: true })
+  assert.match((await c.pedir('/api/casas/casa/entrar', { usuario: 'ana', senha: 'senha-certa', codigo: '000000' })).erro, /inválido/)
+  await c.pronto()
+  c.descer()
+  const disco = fs.readFileSync(path.join(c.pasta, 'estado.json'), 'utf8')
+  for (const segredo of ['senha-certa', 'SESSAO', 'senha-do-app']) assert.ok(!disco.includes(segredo), segredo)
+  await c.subir()
+  await ate(async () => (await c.pedir('/api/estado')).casas[0].situacao === 'ok') // reinício não pede login
+})
+
+test('avisa cada novidade uma vez só e ignora o que já estava lá', async t => {
+  const c = await montar(t)
+  c.p.conversas = [msg(1)]; c.p.saques = [{ id: 1, valor: 10, username: 'a' }]; c.p.depositos = [dep(1)]
+  await c.pronto(); await dormir(VOLTAS)
+  assert.equal(c.pushes.length, 0)
+  c.p.conversas = [msg(2), ...c.p.conversas]
+  c.p.saques = [{ id: 2, valor: 150, username: 'bia', created_at: new Date().toISOString() }, ...c.p.saques]
+  c.p.depositos = [dep(2), dep(3, { pago_em: new Date(Date.now() - 3600000).toISOString() }), ...c.p.depositos]
+  await ate(() => c.pushes.length >= 3); await dormir(VOLTAS)
+  assert.deepEqual(c.pushes.map(x => x.titulo.replace(/\s/g, ' ')).sort(), ['Casa: Depósito confirmado: R$ 50,00', 'Casa: Mensagem de u2', 'Casa: Saque para aprovar: R$ 150,00'])
+  assert.ok(c.pushes.every(x => x.o.urgency === 'high'))
+  c.p.conversas = [msg(2, new Date(Date.now() + 1000).toISOString()), msg(1, c.p.conversas[1].ultima_em)] // segunda mensagem do mesmo cliente
+  await ate(() => c.pushes.length === 4)
+  c.p.conversas = [msg(1, c.p.conversas[1].ultima_em)] // respondida
+  await dormir(VOLTAS)
+  assert.equal(c.pushes.length, 4)
+  assert.equal(c.p.escritas, 0) // nunca escreve no painel
+})
+
+test('muitas novidades juntas viram um aviso', async t => {
+  const c = await montar(t); await c.pronto(); await dormir(VOLTAS)
+  c.p.conversas = Array.from({ length: 45 }, (_, i) => msg(i + 1))
+  await ate(() => c.pushes.length > 0); await dormir(VOLTAS)
+  assert.deepEqual(c.pushes.map(x => x.titulo), ['Casa: 45 mensagens novas'])
+})
+
+test('sessão expirada avisa uma vez e novo login retoma', async t => {
+  const c = await montar(t); await c.pronto()
+  c.p.sessaoValida = false
+  await ate(() => c.pushes.length === 1); await dormir(VOLTAS)
+  assert.equal(c.pushes.length, 1)
+  assert.match(c.pushes[0].titulo, /Entre de novo/)
+  await c.pronto()
+  c.p.conversas = [msg(9)]
+  await ate(() => c.pushes.some(x => /u9/.test(x.titulo)))
+})
+
+test('painel fora do ar: avisa a queda e a volta; soluço curto não avisa', async t => {
+  const c = await montar(t); await c.pronto()
+  c.p.forcar = 500; await dormir(100); c.p.forcar = 0; await dormir(VOLTAS)
+  assert.equal(c.pushes.length, 0)
+  c.p.forcar = 301
+  await ate(() => c.pushes.length === 1, 8000)
+  assert.match(c.pushes[0].texto, /outro\.example/)
+  c.p.forcar = 0
+  await ate(() => c.pushes.some(x => /de volta/.test(x.titulo)), 8000)
+})
+
+test('reinício do servidor avisa o que chegou no meio, sem repetir o antigo', async t => {
+  const c = await montar(t); c.p.conversas = [msg(1)]; await c.pronto(); await dormir(VOLTAS)
+  c.descer(); c.p.conversas = [msg(2), ...c.p.conversas]; await c.subir()
+  await ate(() => c.pushes.length > 0); await dormir(VOLTAS)
+  assert.deepEqual(c.pushes.map(x => x.titulo), ['Casa: Mensagem de u2'])
+})
+
+// Três pessoas no mesmo Ronda, cada uma com o seu aparelho.
+const DE = { eu: { 'x-aparelho': 'aparelho-eu' }, ana: { 'x-aparelho': 'aparelho-ana' }, leo: { 'x-aparelho': 'aparelho-leo' } }
+async function trio(c) {
+  await c.pedir('/api/acesso', { senha: 'senha-do-app' })
+  for (const [nome, h] of Object.entries(DE)) await c.pedir('/api/aparelho', { inscricao: { endpoint: `https://web.push.apple.com/${nome}`, keys: { p256dh: 'a', auth: 'b' } } }, h)
+  assert.equal((await c.pedir('/api/casas/casa/entrar', { usuario: 'ana', senha: 'senha-certa', codigo: '123456' }, DE.eu)).ok, true)
+  await ate(async () => (await c.pedir('/api/estado')).casas[0].situacao === 'ok')
+}
+const quem = (c, re) => c.pushes.filter(x => re.test(x.titulo)).map(x => x.a.endpoint.split('/').pop()).sort()
+
+test('desligar vale só para o próprio aparelho, mantém a conta e religar não despeja', async t => {
+  const c = await montar(t); await trio(c)
+  assert.equal((await c.pedir('/api/ajustes', { ligado: false })).status, 400) // sem dizer qual aparelho
+  assert.equal((await c.pedir('/api/ajustes', { ligado: false }, DE.eu)).ligado, false)
+  assert.equal((await c.pedir('/api/estado', undefined, DE.ana)).ligado, true)
+  c.p.conversas = [msg(1)]
+  await ate(() => quem(c, /u1/).length === 2); await dormir(VOLTAS)
+  assert.deepEqual(quem(c, /u1/), ['ana', 'leo'])
+  c.descer(); await c.subir() // a escolha sobrevive a reinício
+  assert.equal((await c.pedir('/api/estado', undefined, DE.eu)).ligado, false)
+  const r = await c.pedir('/api/ajustes', { ligado: true }, DE.eu)
+  assert.notEqual(r.casas[0].situacao, 'deslogado'); await dormir(VOLTAS)
+  assert.deepEqual(quem(c, /u1/), ['ana', 'leo'])
+  c.p.conversas = [msg(2), ...c.p.conversas]
+  await ate(() => quem(c, /u2/).length === 3)
+})
+
+test('tipos por aparelho: cada um recebe e vê só o que escolheu', async t => {
+  const c = await montar(t); await trio(c)
+  await c.pedir('/api/ajustes', { deposito: false }, DE.eu); await dormir(VOLTAS)
+  c.p.depositos = [dep(1)]
+  await ate(() => quem(c, /Depósito/).length === 2); await dormir(100)
+  assert.deepEqual(quem(c, /Depósito/), ['ana', 'leo'])
+  assert.equal((await c.pedir('/api/estado', undefined, DE.eu)).historico.length, 0)
+  assert.equal((await c.pedir('/api/estado', undefined, DE.ana)).historico.length, 1)
+  for (const h of Object.values(DE)) await c.pedir('/api/ajustes', { saque: false }, h)
+  await dormir(VOLTAS); c.p.saques = [{ id: 1, valor: 1 }]; await dormir(VOLTAS)
+  await c.pedir('/api/ajustes', { saque: true }, DE.eu); await dormir(VOLTAS)
+  assert.equal(quem(c, /Saque/).length, 0)
+})
+
+test('problema chega até a quem desligou; lembrete só a quem está ligado', async t => {
+  const c = await montar(t, { rotinaMs: 60, lembreteMs: 300 }); await trio(c)
+  await c.pedir('/api/ajustes', { ligado: false }, DE.eu)
+  c.p.sessaoValida = false
+  await ate(() => quem(c, /Entre de novo/).length === 3)
+  await ate(() => quem(c, /continua sem avisos/).length >= 2)
+  assert.ok(!quem(c, /continua sem avisos/).includes('eu'))
+  assert.equal((await c.pedir('/api/casas/casa/entrar', { usuario: 'ana', senha: 'senha-certa', codigo: '123456' }, DE.ana)).ok, true)
+  await ate(() => quem(c, /de volta/).length === 3)
+})
+
+test('sair ou remover uma central avisa os outros', async t => {
+  const c = await montar(t); await trio(c)
+  await c.pedir('/api/casas/casa/sair', {}, DE.eu)
+  await ate(() => quem(c, /desconectada/).length === 2); assert.deepEqual(quem(c, /desconectada/), ['ana', 'leo'])
+  await c.pedir('/api/casas/casa/remover', {}, DE.ana)
+  await ate(() => quem(c, /removida/).length === 2); assert.deepEqual(quem(c, /removida/), ['eu', 'leo'])
+})
+
+test('queda do servidor: avisa ao voltar; reinício rápido não avisa', async t => {
+  const c = await montar(t); await trio(c)
+  await c.pedir('/api/ajustes', { ligado: false }, DE.eu)
+  c.descer(); await c.subir(); await dormir(100)
+  assert.equal(quem(c, /Ronda de volta/).length, 0)
+  c.descer()
+  const arquivo = path.join(c.pasta, 'estado.json')
+  const d = JSON.parse(fs.readFileSync(arquivo, 'utf8'))
+  fs.writeFileSync(arquivo, JSON.stringify({ ...d, vivoEm: Date.now() - 600000 }))
+  await c.subir()
+  await ate(() => quem(c, /Ronda de volta/).length === 3)
+})
+
+test('arquivo estragado usa a cópia; disco com problema não derruba e avisa', async t => {
+  const c = await montar(t, { rotinaMs: 60 }); await trio(c)
+  c.descer(); await c.subir(); c.descer()
+  const arquivo = path.join(c.pasta, 'estado.json')
+  fs.writeFileSync(arquivo, '{"casas": [')
+  await c.subir()
+  const e = await c.pedir('/api/estado', undefined, DE.eu)
+  assert.deepEqual([e.aparelhos, e.casas[0].situacao !== 'deslogado'], [3, true])
+  assert.equal((await fetch(`${c.url}/saude`)).status, 200)
+  fs.mkdirSync(`${arquivo}.tmp`) // impede a gravação
+  await c.pedir('/api/ajustes', { ligado: false }, DE.eu)
+  await ate(() => quem(c, /não consegue salvar/).length === 3)
+  assert.equal((await fetch(`${c.url}/saude`)).status, 200) // falhar aqui faria o Railway reiniciar
+  fs.rmdirSync(`${arquivo}.tmp`)
+})
+
+test('aparelho que parou de receber: os outros ficam sabendo', async t => {
+  const pushes = []
+  const c = await montar(t, { enviarPush: async (a, corpo) => { if (a.endpoint.endsWith('/leo')) throw Object.assign(new Error('x'), { statusCode: 410 }); pushes.push({ a, ...JSON.parse(corpo) }) } })
+  await trio(c)
+  c.p.conversas = [msg(1)]
+  await ate(() => pushes.filter(x => /iPhone parou/.test(x.titulo)).length === 2)
+  assert.equal((await c.pedir('/api/estado', undefined, DE.leo)).inscrito, false) // o app dele refaz ao abrir
+})
+
+test('versão antiga: quem já usava mantém as escolhas, colega novo começa com tudo ligado', async t => {
+  const c = await montar(t); await trio(c); c.descer()
+  const arquivo = path.join(c.pasta, 'estado.json')
+  const d = JSON.parse(fs.readFileSync(arquivo, 'utf8'))
+  delete d.prefs; delete d.vivoEm
+  d.aparelhos = [{ endpoint: 'https://web.push.apple.com/eu', keys: d.aparelhos[0].keys }]
+  fs.writeFileSync(arquivo, JSON.stringify({ ...d, ligado: true, tipos: { mensagem: true, saque: true, deposito: false } }))
+  await c.subir()
+  for (const nome of ['eu', 'ana']) await c.pedir('/api/aparelho', { inscricao: { endpoint: `https://web.push.apple.com/${nome}`, keys: { p256dh: 'a', auth: 'b' } } }, DE[nome])
+  assert.equal((await c.pedir('/api/estado', undefined, DE.eu)).tipos.deposito, false)
+  assert.equal((await c.pedir('/api/estado', undefined, DE.ana)).tipos.deposito, true)
+  assert.equal((await c.pedir('/api/estado')).aparelhos, 2)
+})
+
+test('push: tenta de novo em erro passageiro e esquece aparelho removido', async t => {
+  let n = 0
+  const c = await montar(t, { enviarPush: async () => { n++; throw Object.assign(new Error('x'), { statusCode: n === 1 ? 503 : 410 }) } })
+  await c.pronto()
+  assert.equal((await c.pedir('/api/teste', { endpoint: 'https://push.example/1' })).status, 502)
+  assert.equal(n, 2)
+  assert.equal((await c.pedir('/api/estado')).aparelhos, 0)
+})
+
+test('casa nova: aceita só endereço https público', async t => {
+  const c = await montar(t); await c.pedir('/api/acesso', { senha: 'senha-do-app' })
+  for (const endereco of ['http://127.0.0.1', 'localhost', '10.0.0.1', 'http://casa.com', '']) assert.equal((await c.pedir('/api/casas', { endereco })).status, 400, endereco)
+})
+
+test('central nova: confere o sistema do site, pega o nome dele e entra no login', async t => {
+  const c = await montar(t); await c.pedir('/api/acesso', { senha: 'senha-do-app' })
+  const original = globalThis.fetch
+  t.after(() => { globalThis.fetch = original })
+  // Endereços públicos de mentira: um cai no painel falso, outro é um site qualquer.
+  globalThis.fetch = (url, o) => String(url).startsWith('https://nova.example') ? original(String(url).replace('https://nova.example', c.p.origem), o)
+    : String(url).startsWith('https://blog.example') ? Promise.resolve(new Response('<html>', { status: 200 })) : original(url, o)
+  assert.match((await c.pedir('/api/casas', { endereco: 'blog.example' })).erro, /não usa o mesmo sistema/)
+  const r = await c.pedir('/api/casas', { endereco: 'https://nova.example/admin/mensagens?x=1' })
+  const nova = r.casas.at(-1)
+  assert.deepEqual([nova.nome, nova.origem, nova.situacao], ['Casa Falsa', 'https://nova.example', 'deslogado'])
+  assert.match((await c.pedir('/api/casas', { endereco: 'nova.example' })).erro, /já está na lista/)
+  assert.equal((await c.pedir(`/api/casas/${nova.id}/entrar`, { usuario: 'ana', senha: 'senha-certa', codigo: '123456' })).ok, true)
+  await ate(async () => (await c.pedir('/api/estado')).casas.at(-1).situacao === 'ok')
+  assert.equal((await c.pedir(`/api/casas/${nova.id}/sair`, {})).casas.at(-1).situacao, 'deslogado')
+  assert.equal((await c.pedir(`/api/casas/${nova.id}/remover`, {})).casas.length, 1)
+})
+
+test('ícone da central: só com acesso, só do próprio site e isolado', async t => {
+  const c = await montar(t)
+  assert.equal((await c.pedir('/api/casas/casa/icone')).status, 401)
+  await c.pedir('/api/acesso', { senha: 'senha-do-app' })
+  const r = await fetch(`${c.url}/api/casas/casa/icone`, { headers: { cookie: c.cookie } })
+  assert.equal(r.headers.get('content-type'), 'image/svg+xml')
+  assert.match(r.headers.get('content-security-policy'), /sandbox/)
+  assert.match(await r.text(), /^<svg/)
+})
+
+test('central desligada numa versão antiga volta a ser vigiada', async t => {
+  const c = await montar(t, { casasPadrao: undefined })
+  c.descer()
+  const arquivo = path.join(c.pasta, 'estado.json')
+  const d = JSON.parse(fs.readFileSync(arquivo, 'utf8'))
+  d.casas = [{ id: 'antiga', nome: 'Antiga', origem: c.p.origem, ligada: false }]
+  fs.writeFileSync(arquivo, JSON.stringify(d))
+  await c.subir(); await c.pedir('/api/acesso', { senha: 'senha-do-app' })
+  assert.equal((await c.pedir('/api/casas/antiga/entrar', { usuario: 'ana', senha: 'senha-certa', codigo: '123456' })).ok, true)
+  await ate(async () => (await c.pedir('/api/estado')).casas[0].situacao === 'ok')
+})
+
+// O "iPhone" do teste: guarda o número que cada push deixaria no ícone.
+async function comIcone(t, extra) {
+  const c = await montar(t, { numeroMs: 40, ...extra }); await c.pedir('/api/acesso', { senha: 'senha-do-app' })
+  await c.pedir('/api/aparelho', { numero: true, inscricao: { endpoint: 'https://web.push.apple.com/eu', keys: { p256dh: 'a', auth: 'b' } } }, DE.eu)
+  await c.pedir('/api/casas/casa/entrar', { usuario: 'ana', senha: 'senha-certa', codigo: '123456' })
+  await ate(async () => (await c.pedir('/api/estado')).casas[0].situacao === 'ok'); await dormir(150)
+  c.icone = () => c.pushes.at(-1)?.numero
+  return c
+}
+const sq = id => ({ id, valor: 10, username: `s${id}`, created_at: new Date().toISOString() })
+
+test('número no ícone: sobe com o aviso e zera sozinho quando resolvo no site', async t => {
+  const c = await comIcone(t)
+  c.p.conversas = [msg(1)]; c.p.saques = [sq(1)]
+  await ate(() => c.pushes.length === 2); await dormir(VOLTAS)
+  assert.deepEqual(c.pushes.map(x => [x.numero, !!x.soNumero]), [[2, false], [2, false]]) // chegaram juntos: os dois já com o total
+  c.p.conversas = []
+  await ate(() => c.icone() === 1)
+  c.p.saques = []
+  await ate(() => c.icone() === 0); await dormir(VOLTAS)
+  assert.deepEqual(c.pushes.slice(2).map(x => [x.numero, x.soNumero, x.o.topic]), [[1, true, 'pendentes'], [0, true, 'pendentes']])
+})
+
+test('número no ícone: depósito não conta, tipo desligado não conta, avisos desligados zeram', async t => {
+  const c = await comIcone(t)
+  c.p.depositos = [dep(1)]; await ate(() => c.pushes.length === 1); assert.equal(c.icone(), 0)
+  c.p.conversas = [msg(1), msg(2)]; c.p.saques = [sq(1)]
+  await ate(() => c.icone() === 3)
+  assert.equal((await c.pedir('/api/ajustes', { saque: false }, DE.eu)).pendentes, 2)
+  assert.equal((await c.pedir('/api/ajustes', { ligado: false }, DE.eu)).pendentes, 0)
+  const n = c.pushes.length; c.p.conversas = [msg(1)]; await dormir(VOLTAS)
+  assert.equal(c.pushes.length, n)
+  assert.equal((await c.pedir('/api/ajustes', { ligado: true }, DE.eu)).pendentes, 1)
+})
+
+test('número no ícone: muitas respostas seguidas viram poucos pushes; app aberto não gasta push', async t => {
+  const c = await comIcone(t, { numeroMs: 100 })
+  c.p.conversas = Array.from({ length: 12 }, (_, i) => msg(i + 1))
+  await ate(() => c.icone() === 12); await dormir(VOLTAS)
+  const n = c.pushes.length
+  while (c.p.conversas.length) { c.p.conversas = c.p.conversas.slice(1); await dormir(45) }
+  await ate(() => c.icone() === 0)
+  assert.ok(c.pushes.length - n <= 5, `${c.pushes.length - n} pushes`)
+  c.p.conversas = [msg(20)]; await ate(() => c.icone() === 1); await dormir(VOLTAS)
+  const m = c.pushes.length
+  const tela = setInterval(() => c.pedir('/api/estado', undefined, DE.eu).catch(() => {}), 20) // app na tela, sempre em dia
+  c.p.conversas = []; await dormir(VOLTAS); clearInterval(tela)
+  assert.equal(c.pushes.length, m)
+})
+
+test('número no ícone: envio que falhou é refeito e reinício não perde a conta', async t => {
+  let quebrar = false
+  const c = await comIcone(t, { rotinaMs: 100 })
+  const original = c.op.enviarPush
+  c.op.enviarPush = async (...a) => { if (quebrar) { quebrar = false; throw Object.assign(new Error('x'), { statusCode: 503 }) } return original(...a) }
+  c.descer(); await c.subir()
+  c.p.conversas = [msg(1)]; await ate(() => c.icone() === 1)
+  quebrar = true; c.p.conversas = []
+  await ate(() => c.icone() === 0)
+  c.p.conversas = [msg(2)]; await ate(() => c.icone() === 1)
+  c.descer(); c.p.conversas = []; await c.subir()
+  await ate(() => c.icone() === 0) // resolvi com o servidor reiniciando
+})
+
+test('sw: sempre mostra notificação, acerta o número e limpa o que já foi resolvido', async () => {
+  const ouvintes = {}; const na = []; const feito = []
+  const self = {
+    addEventListener: (n, f) => { ouvintes[n] = f }, clients: {},
+    registration: {
+      showNotification: async (titulo, o) => { feito.push(`mostra ${titulo}${o.silent ? ' mudo' : ''}`); na.push({ titulo, ...o, close() { na.splice(na.indexOf(this), 1) } }) },
+      getNotifications: async () => [...na],
+    },
+  }
+  const navigator = { setAppBadge: async n => { feito.push(`icone ${n}`); if (n === 9) throw new Error('sem permissão') }, clearAppBadge: async () => { feito.push('icone 0') } }
+  require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname, '../public/sw.js'), 'utf8'), { self, navigator, Number })
+  const push = async d => { let p; ouvintes.push({ data: { json: () => d }, waitUntil: x => { p = x } }); await p }
+  await push({ id: 'a', tipo: 'mensagem', titulo: 'M', numero: 1 })
+  await push({ id: 'b', tipo: 'falha', titulo: 'F', numero: 9 }) // erro no número não impede a notificação
+  await push({ soNumero: true, titulo: 'Ronda', numero: 3 })
+  assert.deepEqual(na.map(n => n.titulo), ['M', 'F'])
+  await push({ soNumero: true, titulo: 'Ronda', numero: 0 })
+  assert.deepEqual(na.map(n => n.titulo), ['F']) // problema fica
+  assert.deepEqual(feito, ['icone 1', 'mostra M', 'icone 9', 'mostra F', 'icone 3', 'mostra Ronda mudo', 'icone 0', 'mostra Ronda mudo'])
+})
+
+test('a extensão usa o mesmo vigia do servidor', () => {
+  const ler = f => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', f), 'utf8').replace(/\r\n/g, '\n')
+  assert.equal(ler('extensao/vigia.js'), ler('lib/vigia.js'), 'rode: cp lib/vigia.js extensao/vigia.js')
+})

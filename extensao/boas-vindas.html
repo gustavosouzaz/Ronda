@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="pagina">
+<head>
+<meta charset="utf-8">
+<title>Ronda instalado</title>
+<link rel="icon" href="icones/32.png">
+<link rel="stylesheet" href="popup.css">
+<style>
+  html.pagina{width:auto;height:auto;min-height:100%}
+  .pagina body{min-height:100vh;color:#fff;font-size:17px;display:flex;justify-content:center;padding:56px 24px 72px}
+  main{width:100%;max-width:560px}
+  .cabeca{display:flex;align-items:center;gap:22px}
+  .cabeca #anel{--lado:112px}
+  .cabeca .volta{animation-duration:6s}
+  h1{font-size:40px;line-height:1.05;letter-spacing:-.03em;font-weight:600}
+  .lead{margin-top:8px;font-size:18px;opacity:.9;text-wrap:balance}
+  ol{list-style:none;padding:0;margin:40px 0 0;counter-reset:passo}
+  li{counter-increment:passo;position:relative;padding:22px 0 26px 48px;border-top:1px solid rgb(255 255 255/.28)}
+  li::before{content:counter(passo);position:absolute;left:0;top:21px;font-size:28px;line-height:1;font-weight:600}
+  li b{font-weight:600}
+  li p{margin-top:4px;opacity:.85;font-size:15px}
+  .cena{display:flex;align-items:center;gap:8px;margin-top:14px}
+  .cena svg{width:22px;height:22px}
+  .barra{display:flex;align-items:center;gap:10px;height:44px;padding:0 10px 0 16px;border-radius:22px;background:rgb(255 255 255/.15);max-width:340px}
+  .barra .fant{flex:1;height:8px;border-radius:4px;background:rgb(255 255 255/.3)}
+  .bolha{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center}
+  .alvo{position:relative;background:#fff;color:var(--campo)}
+  .alvo::after{content:"";position:absolute;inset:0;border-radius:inherit;border:2px solid #fff;animation:toque 2.2s ease-out infinite}
+  @keyframes toque{0%{opacity:.9;transform:scale(1)}70%,100%{opacity:0;transform:scale(1.5)}}
+  .menu{max-width:300px;padding:6px;border-radius:18px;background:rgb(255 255 255/.15)}
+  .opcao{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 10px 0 12px;border-radius:14px}
+  .opcao img{width:24px;height:24px;border-radius:6px}
+  .opcao span{flex:1}
+  .opcao.alvo{--onda:1.06}
+  .opcao.alvo::after{animation-name:toque2}
+  @keyframes toque2{0%{opacity:.9;transform:scale(1)}70%,100%{opacity:0;transform:scale(1.06)}}
+  .acoes{display:flex;gap:12px;margin-top:8px;padding-top:24px;border-top:1px solid rgb(255 255 255/.28)}
+  .acoes .principal{background:#fff;color:var(--campo);width:auto;padding:0 24px}
+  .acoes .claro{background:rgb(255 255 255/.16);color:#fff}
+  .rodape{margin-top:22px;font-size:15px;opacity:.85}
+</style>
+</head>
+<body data-estado="vigiando">
+<svg width="0" height="0" class="moldes" aria-hidden="true">
+  <symbol id="i-peca" viewBox="0 0 24 24"><path d="M19.4 13a2.5 2.5 0 0 0 0-5H18V5a1 1 0 0 0-1-1h-3v-.5a2.5 2.5 0 0 0-5 0V4H6a1 1 0 0 0-1 1v3h.5a2.5 2.5 0 0 1 0 5H5v3a1 1 0 0 0 1 1h3v-.5a2.5 2.5 0 0 1 5 0v.5h3a1 1 0 0 0 1-1v-3h1.4Z"/></symbol>
+  <symbol id="i-alfinete" viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/></symbol>
+</svg>
+<main>
+  <div class="cabeca">
+    <div id="anel">
+      <svg viewBox="0 0 200 200" aria-hidden="true"><g id="arcos"><circle class="arco ok" cx="100" cy="100" r="86"/></g><g class="volta"><circle cx="100" cy="14" r="11"/></g></svg>
+    </div>
+    <div>
+      <h1>O Ronda está instalado</h1>
+      <p class="lead">Som e aviso na hora em que chega mensagem, saque ou depósito. Pode minimizar o navegador.</p>
+    </div>
+  </div>
+
+  <ol>
+    <li><b>Deixe o Ronda à vista na barra do navegador</b>
+      <p>Clique no ícone de quebra-cabeça, no alto, e no alfinete ao lado do Ronda.</p>
+      <div class="cena" aria-hidden="true">
+        <div class="barra"><span class="fant"></span><span class="bolha alvo"><svg viewBox="0 0 24 24"><use href="#i-peca"/></svg></span></div>
+        <div class="menu"><div class="opcao"><img src="icones/32.png" alt=""><span>Ronda</span><span class="bolha alvo" style="flex:none"><svg viewBox="0 0 24 24"><use href="#i-alfinete"/></svg></span></div></div>
+      </div></li>
+    <li><b>Entre no painel da sua central, neste navegador</b>
+      <p>Com o seu usuário e senha de sempre. O Ronda usa essa mesma sessão e só lê as listas: nunca responde nem aprova nada.</p></li>
+    <li><b>Clique no Ronda e em Adicionar central</b>
+      <p>Se você estiver com o painel aberto, o endereço já vem preenchido. Repita para cada central.</p></li>
+  </ol>
+
+  <div class="acoes">
+    <button id="ouvir" type="button" class="principal">Ouvir o som de aviso</button>
+    <button id="fechar" type="button" class="principal claro">Fechar esta página</button>
+  </div>
+  <p class="rodape">O Ronda vigia enquanto o navegador estiver aberto, mesmo minimizado. Fechou o navegador, os avisos param até você abrir de novo.</p>
+</main>
+<script src="boas-vindas.js"></script>
+</body>
+</html>

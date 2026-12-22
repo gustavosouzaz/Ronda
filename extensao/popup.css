@@ -1,0 +1,145 @@
+/* Mesmo visual do app Ronda, no tamanho de um popup de extensão (380 × 600). */
+@font-face{font-family:Funnel;src:url(fonte.woff2) format("woff2");font-weight:300 800;font-display:block}
+:root{
+  color-scheme:light dark;
+  --azul:#1f35ff;--vermelho:#cf2a16;--grafite:#23252e;
+  --fundo:#fff;--texto:#0e1022;--fraco:#5c6176;--linha:#e9ebf2;--toque:#f3f4f9;--acao:#1f35ff;--perigo:#c22412;
+  --mola:cubic-bezier(.2,.85,.25,1);
+  --campo:var(--azul);
+}
+@media (prefers-color-scheme:dark){:root{
+  --azul:#1b2ee0;--vermelho:#b82413;--grafite:#1f2129;
+  --fundo:#0c0d12;--texto:#f1f2f7;--fraco:#9b9fb0;--linha:#20222b;--toque:#171920;--acao:#93a0ff;--perigo:#ff8574;
+}}
+@media (prefers-color-scheme:dark){dialog{--fundo:#171920;--toque:#232630;--linha:#2b2e3a}}
+:root:has([data-estado=parado]){--campo:var(--vermelho)}
+:root:has([data-estado=pausa]){--campo:var(--grafite)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{width:380px;height:600px;overflow-x:hidden;background:var(--campo);transition:background .6s;scrollbar-width:none}
+html:has(dialog[open]){overflow:hidden}
+body{margin:0;color:var(--texto);font:400 15px/1.4 Funnel,"Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+body.pagina{width:auto}
+h1,h2,h3,p{margin:0;font-weight:500}
+button,input,select{font:inherit;color:inherit;margin:0}
+button{border:0;background:none;padding:0;cursor:pointer}
+button:disabled{opacity:.6;cursor:default}
+svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.moldes{position:absolute}
+:focus-visible{outline:3px solid var(--acao);outline-offset:2px}
+#campo :focus-visible,#topo :focus-visible{outline-color:#fff}
+h2:focus{outline:0}
+
+/* ---- campo de cor: o estado inteiro numa olhada ---- */
+#topo{position:fixed;z-index:3;inset:0 0 auto;display:flex;justify-content:space-between;align-items:center;height:52px;padding:0 6px 0 20px;background:var(--campo);color:#fff;transition:background .6s}
+#topo h1{font-size:19px;font-weight:600;letter-spacing:-.02em}
+.redondo{width:42px;height:42px;border-radius:50%;display:grid;place-items:center}
+.redondo:hover{background:rgb(255 255 255/.14)}
+.redondo svg{width:23px;height:23px}
+#campo{position:sticky;top:0;color:#fff;display:flex;flex-direction:column;align-items:center;gap:14px;padding:58px 22px 46px;text-align:center}
+#anel{--lado:148px;position:relative;width:var(--lado);aspect-ratio:1;flex:none}
+#anel svg{width:100%;height:100%;overflow:visible;display:block}
+.arco{stroke:#fff;stroke-width:4;opacity:.42;transition:stroke-width .5s var(--mola),opacity .5s}
+.arco.ok{stroke-width:12;opacity:1}
+#arcos{transform:rotate(-90deg);transform-origin:center}
+.volta{transform-origin:100px 100px;animation:volta 10s linear infinite}
+.volta circle{fill:#fff;stroke:var(--campo);stroke-width:5;transition:stroke .6s}
+[data-estado=pausa] .volta,[data-parada] .volta{display:none}
+.eco{stroke:#fff;stroke-width:3;opacity:0;transform-origin:center}
+@keyframes volta{to{transform:rotate(1turn)}}
+#centro{position:absolute;inset:14%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+#grande{font-weight:600;letter-spacing:-.035em;line-height:1;font-size:calc(var(--lado)*.15);text-wrap:balance}
+#grande.numero{font-size:calc(var(--lado)*.37)}
+#grande.numero.longo{font-size:calc(var(--lado)*.28)}
+#legenda{font-size:13px;line-height:1.3;white-space:pre-line}
+#legenda:empty{display:none}
+#situacao{font-size:15px;text-wrap:balance;max-width:300px}
+#situacao:empty{display:none}
+#meusAvisos{display:flex;align-items:center;gap:14px;padding:5px 6px 5px 16px;border-radius:24px;background:rgb(255 255 255/.14);font-weight:500}
+#meusAvisos .chave{background:rgb(255 255 255/.3)}
+#meusAvisos .chave[aria-checked=true]{background:#fff}
+#meusAvisos .chave[aria-checked=true]::after{background:var(--campo)}
+.principal{display:flex;align-items:center;justify-content:center;width:100%;min-height:46px;padding:6px 18px;border-radius:23px;background:var(--azul);color:#fff;font-weight:600;transition:transform .2s var(--mola)}
+.principal:active,.secundario:active{transform:scale(.97)}
+#campo .principal{background:#fff;color:var(--campo);max-width:300px}
+
+/* ---- folha ---- */
+#folha{position:relative;z-index:1;margin-top:-26px;min-height:300px;border-radius:26px 26px 0 0;background:var(--fundo);box-shadow:0 400px 0 var(--fundo);padding:4px 18px 24px}
+#folha h2{font-size:18px;letter-spacing:-.02em;font-weight:600;padding:18px 0 4px}
+#folha h3{font-size:13px;color:var(--fraco);padding:12px 0 2px}
+.item{display:flex;align-items:center;gap:12px;width:calc(100% + 16px);margin:0 -8px;padding:8px;min-height:56px;border-radius:14px;text-align:left;color:inherit}
+.item:hover{background:var(--toque)}
+.item .info{flex:1;min-width:0}
+.item strong{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item small{display:block;font-size:13px;color:var(--fraco);overflow-wrap:anywhere}
+.item time{align-self:flex-start;font-size:12px;color:var(--fraco);padding-top:2px}
+.item.espera small{color:var(--texto);font-weight:500}
+.item .entrar{color:var(--acao);font-weight:600;font-size:14px}
+.item.ruim small{color:var(--perigo)}
+.central{display:flex;align-items:center;margin:0 -8px}
+.central .item{flex:1;min-width:0;width:auto;margin:0}
+.mais{flex:none;width:36px;height:44px;border-radius:12px;display:grid;place-items:center;color:var(--fraco)}
+.mais svg{width:20px;height:20px;transform:rotate(90deg)}
+.mais:hover{background:var(--toque)}
+.marca{flex:none;display:grid;place-items:center;overflow:hidden;width:40px;height:40px;border-radius:12px;background:var(--toque);color:var(--fraco);font-weight:600;font-size:17px;position:relative}
+.marca::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px rgb(128 132 150/.22)}
+.marca img{width:100%;height:100%;object-fit:cover;display:block}
+.adicionar .marca{color:var(--acao)}
+.adicionar .marca svg{width:22px;height:22px}
+.adicionar strong{color:var(--acao)}
+.icone{flex:none;width:22px;height:22px;color:var(--acao)}
+.falha .icone{color:var(--perigo)}
+.voltou .icone{color:var(--acao)}
+.nova{animation:chega .7s var(--mola)}
+@keyframes chega{from{opacity:0;transform:translateY(-12px)}}
+.vazio{color:var(--fraco);padding:4px 0 16px;font-size:14px}
+
+/* ---- janelas que sobem ---- */
+dialog{position:fixed;inset:auto 0 0;margin:0;width:100%;max-width:none;max-height:94vh;overflow:auto;overscroll-behavior:contain;border:0;border-radius:26px 26px 0 0;background:var(--fundo);color:var(--texto);padding:26px 20px 20px;transform:translateY(100%);transition:transform .34s var(--mola),display .34s allow-discrete,overlay .34s allow-discrete;scrollbar-width:thin}
+dialog[open]{transform:none}
+dialog::backdrop{background:rgb(5 6 14/.55);opacity:0;transition:opacity .34s,display .34s allow-discrete,overlay .34s allow-discrete}
+dialog[open]::backdrop{opacity:1}
+@starting-style{dialog[open]{transform:translateY(100%)}dialog[open]::backdrop{opacity:0}}
+.fechar{position:absolute;top:14px;right:10px;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:var(--fraco);z-index:1}
+.fechar:hover{background:var(--toque)}
+.fechar svg{width:22px;height:22px}
+.quem{display:flex;align-items:center;gap:12px;padding-right:40px}
+.quem .marca{width:46px;height:46px}
+#opcoesSite{color:var(--fraco);font-size:13px;overflow-wrap:anywhere}
+dialog h2{font-size:22px;letter-spacing:-.025em;font-weight:600;line-height:1.15;padding-right:40px}
+dialog h3{font-size:13px;color:var(--fraco);margin-top:18px}
+label{display:block;margin:16px 0 6px;font-size:14px;font-weight:500}
+input:not([type]),input[type=text]{width:100%;height:48px;border-radius:15px;border:1px solid transparent;background:var(--toque);padding:0 16px;font-size:15px;outline:0}
+input:not([type]):focus{border-color:var(--acao)}
+.erro{color:var(--perigo);min-height:20px;margin:8px 0;font-size:14px}
+.nota{color:var(--fraco);font-size:13px;text-align:center;margin-top:10px}
+.aEsquerda{text-align:left}
+.lista{margin-top:6px}
+.linha{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;min-height:52px;text-align:left}
+.linha+.linha,.tipo+.tipo{border-top:1px solid var(--linha)}
+.linha small{display:block;color:var(--fraco);font-size:13px}
+.linha svg{flex:none;width:22px;height:22px;color:var(--acao)}
+.comIcone{justify-content:flex-start;min-height:56px}
+.comIcone svg{color:var(--fraco)}
+.perigo,.perigo svg{color:var(--perigo)}
+.secundario{width:100%;min-height:46px;border-radius:23px;background:var(--toque);font-weight:600;margin-top:16px;transition:transform .2s var(--mola)}
+.chave{flex:none;width:48px;height:29px;border-radius:15px;background:#8d91a3;position:relative;transition:background .25s}
+.chave::after{content:"";position:absolute;top:3.5px;left:3.5px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .3s var(--mola)}
+.chave[aria-checked=true]{background:#1f35ff}
+.chave[aria-checked=true]::after{transform:translateX(19px)}
+
+/* som de cada tipo */
+.tipo{padding-bottom:12px}
+.tipo .linha{min-height:48px}
+.som{display:flex;align-items:center;gap:8px}
+.tipo.desligado .som{opacity:.4;pointer-events:none}
+.som select{flex:1;min-width:0;height:36px;border-radius:12px;border:0;background:var(--toque);padding:0 10px;outline:0}
+.som select:focus-visible{outline:2px solid var(--acao)}
+.ouvir{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--toque);color:var(--acao)}
+.ouvir svg{width:16px;height:16px;fill:currentColor;stroke-width:1.5}
+.som input[type=range]{flex:0 0 92px;accent-color:var(--acao)}
+
+#recado{position:fixed;inset:auto 0 16px;margin:0 auto;width:fit-content;max-width:calc(100% - 40px);border:0;border-radius:22px;padding:11px 18px;background:var(--texto);color:var(--fundo);font-weight:500;text-align:center;font-size:14px}
+#recado:popover-open{animation:sobe .35s var(--mola)}
+@keyframes sobe{from{opacity:0;transform:translateY(16px)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after,::backdrop{animation:none!important;transition:none!important}}

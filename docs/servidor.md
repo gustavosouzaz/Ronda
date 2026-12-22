@@ -1,0 +1,135 @@
+# Ronda com servidor próprio
+
+Esta é a versão do Ronda que manda **notificação push para o celular**, mesmo com o computador desligado. Ela precisa de um servidor sempre ligado, e esse servidor é **seu**: você cria, você paga (ou usa um plano gratuito que não durma) e só você tem acesso.
+
+> Quer só o aviso com som no computador? A extensão não precisa de nada disto. Veja [extensao.md](extensao.md).
+
+## Cada pessoa, a sua infraestrutura
+
+Ninguém usa o servidor de outra pessoa. Quem monta o Ronda com servidor próprio:
+
+- cria **a própria conta** na hospedagem (Railway, Render, Fly.io, uma VPS ou um computador em casa);
+- define **as próprias variáveis** `SENHA_APP` e `SEGREDO`, que nunca devem ser compartilhadas;
+- entra nas centrais com **o próprio login**;
+- guarda tudo **no próprio volume**: ninguém mais vê as sessões, o histórico ou os aparelhos inscritos.
+
+Não existe cadastro central, conta compartilhada nem chave embutida no código. As chaves de notificação (VAPID) são geradas na primeira vez que o servidor sobe e ficam só no seu volume. Clonar este repositório não dá acesso ao servidor de ninguém, e o servidor de ninguém dá acesso ao seu.
+
+## O que você precisa
+
+| Item | Para quê |
+|---|---|
+| **Node.js 20 ou mais novo** | Rodar no seu computador para testar. Em produção o Docker já traz o Node |
+| **Uma hospedagem sempre ligada** que rode Docker | O servidor consulta as centrais a cada 2 segundos, sem parar |
+| **Um disco persistente (volume)** | Guarda sessões, histórico e inscrições entre atualizações |
+| **HTTPS** | Notificação push só funciona em endereço `https://` |
+
+**Banco de dados:** não precisa. O Ronda guarda tudo num arquivo só, `estado.json`, dentro da pasta de dados, com uma cópia de segurança ao lado (`estado.json.copia`). As sessões das centrais vão cifradas com AES-256-GCM. Para quem quer trocar por um banco, todo o acesso ao disco está em `lib/cofre.js`.
+
+**Não serve:** hospedagem que dorme sem visitas ou que só roda por requisição (Vercel, Netlify Functions e planos gratuitos que suspendem o serviço). O Vercel serve para a **página de download da extensão**, não para este servidor.
+
+## 1. Testar no seu computador
+
+```bash
+git clone https://github.com/gustavosouzaz/Ronda.git
+cd Ronda
+npm install
+npm run local
+```
+
+Abra `http://localhost:3000` e use a senha `ronda-local`. A demonstração sobe quatro centrais fictícias que geram mensagens, saques e depósitos de mentira. Na quarta central, teste o login com usuário `ana`, senha `senha-certa` e código `123456`.
+
+```bash
+npm test
+```
+
+Os testes rodam contra painéis falsos, sem rede.
+
+## 2. Gerar as suas credenciais
+
+Você precisa de duas:
+
+```bash
+# SEGREDO: 64 caracteres aleatórios. Cifra as sessões guardadas.
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+`SENHA_APP` é a senha que você digita para abrir o app: escolha uma com 8 caracteres ou mais.
+
+Guarde as duas num gerenciador de senhas. **Não coloque no código, num arquivo do repositório nem num print.** Se o `SEGREDO` mudar, as sessões guardadas deixam de abrir e você precisa entrar de novo nas centrais. Nada mais se perde.
+
+## 3. Publicar
+
+### Railway
+
+O repositório já vem pronto (`Dockerfile` e `railway.json`).
+
+1. Faça um fork deste repositório na sua conta do GitHub (ou envie o código para um repositório seu).
+2. No Railway, crie um projeto **na sua conta** com **Deploy from GitHub repo** e escolha o seu repositório.
+3. Mantenha **uma instância só** (o `railway.json` já define isso). O volume não permite duas.
+4. Clique com o botão direito no serviço › **Attach volume**, com o caminho de montagem **`/dados`**. Sem o volume, cada atualização apaga logins e inscrições.
+5. Em **Variables**, crie `SENHA_APP` e `SEGREDO` com os valores do passo 2.
+6. Em **Settings › Networking**, clique em **Generate Domain**.
+7. Abra `https://seu-endereço/saude`. Deve aparecer `ok`.
+
+O Railway preenche `PORT` e o endereço público sozinhos.
+
+### Qualquer outro lugar com Docker
+
+```bash
+docker build -t ronda .
+docker run -d --name ronda --restart always \
+  -p 3000:3000 \
+  -v ronda-dados:/dados \
+  -e SENHA_APP='a-sua-senha' \
+  -e SEGREDO='o-seu-segredo' \
+  -e CONTATO='https://ronda.seu-dominio.com' \
+  ronda
+```
+
+Coloque um proxy com HTTPS na frente (Caddy, Nginx com Let's Encrypt, Cloudflare Tunnel) e aponte para a porta 3000.
+
+### Sem Docker
+
+```bash
+npm ci --omit=dev
+SENHA_APP='...' SEGREDO='...' PASTA_DADOS=/caminho/para/dados node server.js
+```
+
+Use um gerenciador de processos (systemd, pm2) para religar o servidor se ele cair.
+
+## Variáveis
+
+| Variável | Também aceita | Obrigatória | Para quê |
+|---|---|---|---|
+| `SENHA_APP` | `Password` | Sim | Senha para abrir o app, com 8 caracteres ou mais |
+| `SEGREDO` | `Secret-Key` | Sim | 24 caracteres aleatórios ou mais. Cifra as sessões |
+| `CONTATO` | | Recomendada fora do Railway | Endereço `https://` do app ou `mailto:`, exigido pelos serviços de push |
+| `PASTA_DADOS` | | Não | Onde fica o `estado.json`. No Docker já é `/dados` |
+| `PORT` | | Não | Porta HTTP. Padrão `3000` |
+| `INTERVALO_MS` | | Não | Intervalo entre consultas, em milissegundos. Padrão `2000`, mínimo `1000` |
+
+Os nomes não diferenciam maiúscula, hífen ou sublinhado: `Secret-Key`, `SECRET_KEY` e `secretkey` são a mesma variável.
+
+## 4. Instalar no celular
+
+- **iPhone (iOS 16.4 ou mais novo):** abra o seu endereço no Safari e siga o tutorial da tela para adicionar à Tela de Início. Abra pelo ícone, digite a sua `SENHA_APP`, entre nas centrais e toque em **Ligar notificações**.
+- **Android:** no Chrome, toque em **Instalar agora** ou em ⋮ › Adicionar à tela inicial.
+
+## Atualizar
+
+Puxe as mudanças deste repositório para o seu (no GitHub, **Sync fork**). O Railway publica sozinho. A atualização derruba o serviço por alguns segundos; o que chegar nesse intervalo é avisado na volta.
+
+## Cópia de segurança e mudança de servidor
+
+Tudo o que o servidor sabe está em `estado.json`. Para mudar de hospedagem, copie esse arquivo para a pasta de dados nova e use o **mesmo** `SEGREDO`. Com outro segredo, o resto continua, mas é preciso entrar de novo nas centrais.
+
+## Problemas comuns
+
+| Sintoma | Causa provável |
+|---|---|
+| O servidor não sobe e o log fala em `Password` ou `Secret-Key` | Falta `SENHA_APP` ou `SEGREDO`, ou são curtos demais |
+| Depois de cada atualização preciso entrar de novo | O volume não está montado em `/dados` |
+| O botão **Ligar notificações** não aparece no iPhone | O app foi aberto pelo Safari, não pelo ícone da Tela de Início |
+| Notificações não chegam | O endereço não é `https://`, ou `CONTATO` está vazio fora do Railway |
+| Entrar numa central diz que o site não é compatível | O painel não segue o formato esperado. Veja [adaptar.md](adaptar.md) |

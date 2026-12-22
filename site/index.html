@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ronda: som e aviso na hora, para cada central de atendimento</title>
+<meta name="description" content="Extensão gratuita para Chrome, Edge, Brave, Opera e Vivaldi. Avisa com som, na hora, quando chega mensagem, saque ou depósito nas suas centrais de atendimento.">
+<meta name="theme-color" content="#1f35ff">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Ronda: som e aviso na hora">
+<meta property="og:description" content="Extensão gratuita que avisa com som quando chega mensagem, saque ou depósito nas suas centrais de atendimento.">
+<meta property="og:url" content="https://ronda-extensao.vercel.app/">
+<meta property="og:image" content="https://ronda-extensao.vercel.app/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icone-128.png">
+<link rel="preload" href="/fonte.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/estilo.css">
+<script src="/site.js" defer></script>
+</head>
+<body>
+
+<svg width="0" height="0" class="moldes" aria-hidden="true">
+  <symbol id="i-mensagem" viewBox="0 0 24 24"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4 19.5l1.4-4.6A7.5 7.5 0 1 1 20 11.5Z"/></symbol>
+  <symbol id="i-saque" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></symbol>
+  <symbol id="i-deposito" viewBox="0 0 24 24"><path d="M17 7 7 17M15 17H7V9"/></symbol>
+  <symbol id="i-som" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
+  <symbol id="i-numero" viewBox="0 0 24 24"><rect x="3.5" y="6.5" width="13" height="13" rx="3.5"/><circle cx="17.5" cy="6.5" r="3.5"/></symbol>
+  <symbol id="i-silencio" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM16 9.5l5 5M21 9.5l-5 5"/></symbol>
+  <symbol id="i-alerta" viewBox="0 0 24 24"><path d="M12 7v6M12 16.8v.01"/><circle cx="12" cy="12" r="9"/></symbol>
+  <symbol id="i-olho" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-baixar" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-seta" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-github" viewBox="0 0 24 24"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></symbol>
+  <symbol id="i-cadeado" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
+  <symbol id="i-chave" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5M16 7l2.5 2.5M14 9l2 2"/></symbol>
+  <symbol id="i-copiar" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-mais" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+</svg>
+
+<header id="topo">
+  <a class="marca" href="#inicio" aria-label="Ronda, início">
+    <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="12.5" class="m-anel"/><circle cx="27.5" cy="12.5" r="4.6" class="m-ponto"/></svg>
+    <span>Ronda</span>
+  </a>
+  <nav aria-label="Seções">
+    <a href="#como">Como funciona</a>
+    <a href="#recursos">Recursos</a>
+    <a href="#privacidade">Privacidade</a>
+    <a href="#instalar" class="nav-baixar">Baixar</a>
+  </nav>
+</header>
+
+<main>
+<section id="inicio" class="campo">
+  <div class="heroi">
+    <div class="chamada">
+      <p class="selinho"><span class="pulsa" aria-hidden="true"></span>Extensão gratuita para o navegador</p>
+      <h1><span class="linha"><span>Nenhum cliente</span></span> <span class="linha"><span>esperando sem</span></span> <span class="linha"><span>você saber.</span></span></h1>
+      <p class="lead">O Ronda acompanha suas centrais de atendimento e toca um som na hora em que chega mensagem, saque ou depósito. Com o navegador minimizado, enquanto você faz outra coisa.</p>
+      <div class="acoes">
+        <a class="botao claro" href="#instalar" data-baixar-principal><svg aria-hidden="true"><use href="#i-baixar"/></svg><span data-rotulo-baixar>Baixar o Ronda</span></a>
+        <a class="link-claro" href="#como">Ver como funciona <svg aria-hidden="true"><use href="#i-seta"/></svg></a>
+      </div>
+      <p class="miudo" data-versao>Grátis · Chrome, Edge, Brave, Opera e Vivaldi</p>
+    </div>
+
+    <div class="demo" aria-hidden="true">
+      <div class="navegador">
+        <div class="barra-nav">
+          <span class="semaforo"><i></i><i></i><i></i></span>
+          <span class="endereco"><svg viewBox="0 0 24 24"><use href="#i-cadeado"/></svg>lojaaurora.com/admin</span>
+          <span class="ext-icone"><img src="/icone.svg" alt=""><b class="selo" data-selo>1</b></span>
+        </div>
+        <div class="pagina-fundo"><i class="w60"></i><i class="w40"></i><i class="w80"></i><i class="w50"></i><i class="w70"></i></div>
+        <div class="popup">
+          <div class="pop-campo">
+            <div class="pop-anel">
+              <svg viewBox="0 0 200 200"><circle class="eco" cx="100" cy="100" r="86"/><g class="arcos"><circle class="arco" cx="100" cy="100" r="86" pathLength="360" stroke-dasharray="168 192" stroke-dashoffset="-6"/><circle class="arco" cx="100" cy="100" r="86" pathLength="360" stroke-dasharray="168 192" stroke-dashoffset="-186"/></g><g class="orbita"><circle cx="100" cy="14" r="11"/></g></svg>
+              <div class="pop-centro"><strong data-numero>1</strong><span data-legenda>1 conversa</span></div>
+            </div>
+            <p>De olho em 2 centrais</p>
+          </div>
+          <div class="pop-folha">
+            <b class="pop-titulo">Avisos</b>
+            <ol class="pop-avisos" data-avisos>
+              <li><svg viewBox="0 0 24 24"><use href="#i-mensagem"/></svg><span><b>Mensagem de ana.souza</b><small>Loja Aurora · Oi, tudo bem?</small></span></li>
+              <li><svg viewBox="0 0 24 24"><use href="#i-deposito"/></svg><span><b>Depósito confirmado: R$ 80,00</b><small>Pulso Pay · diego.melo</small></span></li>
+            </ol>
+          </div>
+        </div>
+      </div>
+      <div class="toast" data-toast>
+        <img src="/icone.svg" alt="">
+        <span><small>Ronda</small><b data-toast-titulo>Loja Aurora: Mensagem de bruno.lima</b><span data-toast-texto>Meu pedido já saiu?</span></span>
+      </div>
+    </div>
+  </div>
+  <a class="descer" href="#como" aria-label="Descer para Como funciona"><span></span></a>
+</section>
+
+<div class="folha">
+<section id="como" class="secao">
+  <p class="sobre">Como funciona</p>
+  <h2 class="revelar">Três passos. Depois, é só trabalhar.</h2>
+  <ol class="passos">
+    <li class="revelar">
+      <div class="cena-passo"><div class="mini-nav"><span class="mini-end">chrome://extensions</span><span class="mini-chave on"></span></div></div>
+      <b>Instale a extensão</b>
+      <p>Baixe o arquivo e carregue no navegador. São quatro passos, logo abaixo.</p>
+    </li>
+    <li class="revelar">
+      <div class="cena-passo"><div class="mini-login"><i></i><i></i><span>Entrar</span></div></div>
+      <b>Entre no seu painel</b>
+      <p>Com o seu usuário e senha de sempre, neste navegador. O Ronda usa essa mesma sessão.</p>
+    </li>
+    <li class="revelar">
+      <div class="cena-passo"><div class="mini-add"><span class="mini-marca"></span><span class="mini-texto"><i></i><i></i></span><span class="mini-mais"><svg viewBox="0 0 24 24"><use href="#i-mais"/></svg></span></div></div>
+      <b>Adicione a central</b>
+      <p>Clique no Ronda, no alto do navegador, e em Adicionar central. O endereço já vem preenchido.</p>
+    </li>
+  </ol>
+</section>
+
+
+
+
+
+<section id="instalar" class="secao">
+  <p class="sobre">Instalar</p>
+  <h2 class="revelar">Instale em dois minutos.</h2>
+  <p class="sub revelar" data-instalar-info>Grátis e sem cadastro. Escolha o seu navegador e siga os quatro passos.</p>
+  <div class="seletor" role="tablist" aria-label="Navegador" data-seletor>
+    <span class="pilula" aria-hidden="true"></span>
+    <button role="tab" type="button" data-nav="chrome">Chrome</button>
+    <button role="tab" type="button" data-nav="edge">Edge</button>
+    <button role="tab" type="button" data-nav="brave">Brave</button>
+    <button role="tab" type="button" data-nav="opera">Opera</button>
+    <button role="tab" type="button" data-nav="firefox">Firefox</button>
+  </div>
+  <div class="painel-instalar" role="tabpanel" aria-live="polite" data-instalar></div>
+</section>
+
+<template id="t-instalar">
+  <ol class="ip-lista">
+    <li class="ip ip-baixar" data-passo="1">
+      <span class="ip-num" aria-hidden="true">1</span>
+      <b>Baixe e extraia</b>
+      <p>Extraia o .zip<span data-t-tamanho></span> numa pasta que você não vá apagar, como Documentos.</p>
+      <a class="botao claro" href="/downloads/ronda-extensao.zip" download data-t-baixar><svg aria-hidden="true"><use href="#i-baixar"/></svg><span>Baixar o Ronda</span></a>
+    </li>
+    <li class="ip" data-passo="2">
+      <span class="ip-num" aria-hidden="true">2</span>
+      <b>Abra as extensões</b>
+      <p>Copie e cole na barra de endereço do <span data-t-nome></span>.</p>
+      <button type="button" class="copiar" data-t-copiar><code data-t-endereco></code><span class="copiar-ic"><svg aria-hidden="true"><use href="#i-copiar"/></svg><svg aria-hidden="true"><use href="#i-ok"/></svg></span></button>
+      <span class="copiar-aviso" data-t-copiar-rotulo aria-live="polite"></span>
+    </li>
+    <li class="ip" data-passo="3">
+      <span class="ip-num" aria-hidden="true">3</span>
+      <b>Ligue o Modo do desenvolvedor</b>
+      <p data-t-modo></p>
+      <span class="ip-chave" aria-hidden="true"><span class="mini-chave"></span></span>
+    </li>
+    <li class="ip" data-passo="4">
+      <span class="ip-num" aria-hidden="true">4</span>
+      <b>Carregue a pasta</b>
+      <p>Clique em <strong data-t-botao></strong> e escolha a pasta <strong>Ronda</strong>.</p>
+    </li>
+  </ol>
+  <p class="ip-fim">Pronto: a página de boas-vindas do Ronda abre sozinha e mostra o resto.</p>
+</template>
+
+<section id="recursos" class="secao">
+  <p class="sobre">Recursos</p>
+  <h2 class="revelar">Feito para não deixar passar nada.</h2>
+  <div class="grade">
+    <article class="cartao revelar"><svg aria-hidden="true"><use href="#i-som"/></svg><h3>Um som para cada coisa</h3><p>Mensagem, saque e depósito com sons diferentes e volume próprio. Você sabe o que chegou sem olhar.</p></article>
+    <article class="cartao revelar"><svg aria-hidden="true"><use href="#i-numero"/></svg><h3>Número no ícone</h3><p>Quantas conversas e saques esperam agora. Resolveu no painel, o número cai sozinho.</p></article>
+    <article class="cartao revelar"><svg aria-hidden="true"><use href="#i-silencio"/></svg><h3>Silêncio na conversa aberta</h3><p>Não toca para o cliente que você já está atendendo. Só para o que é novidade.</p></article>
+    <article class="cartao revelar"><svg aria-hidden="true"><use href="#i-alerta"/></svg><h3>Alerta de problema</h3><p>A sessão caiu ou o painel saiu do ar? O ícone fica vermelho e você recebe um aviso na hora.</p></article>
+  </div>
+</section>
+
+<section id="privacidade" class="faixa">
+  <div class="faixa-dentro">
+    <div>
+      <p class="sobre">Privacidade</p>
+      <h2 class="revelar">Seus dados ficam com você.</h2>
+      <p class="revelar lead-escuro">Sem cadastro e sem servidor no meio. Cada pessoa usa o Ronda no próprio navegador, com o próprio login, e ninguém vê as centrais de ninguém.</p>
+    </div>
+    <ul class="garantias">
+      <li class="revelar"><svg aria-hidden="true"><use href="#i-cadeado"/></svg><span><b>Nada sai do seu computador</b>O Ronda conversa só com os painéis que você adicionou.</span></li>
+      <li class="revelar"><svg aria-hidden="true"><use href="#i-chave"/></svg><span><b>Nenhuma senha guardada</b>Ele usa a sessão que já existe no navegador.</span></li>
+      <li class="revelar"><svg aria-hidden="true"><use href="#i-olho"/></svg><span><b>Só leitura</b>Nunca responde, aprova ou marca nada como lido.</span></li>
+    </ul>
+  </div>
+</section>
+
+<section id="perguntas" class="secao estreita">
+  <p class="sobre">Dúvidas</p>
+  <h2 class="revelar">Perguntas frequentes.</h2>
+  <div class="perguntas">
+    <details class="revelar"><summary>Preciso deixar o navegador aberto?</summary><p>Sim. O Ronda vigia enquanto o navegador estiver aberto, mesmo minimizado. Não precisa deixar a página do painel aberta numa aba.</p></details>
+    <details class="revelar"><summary>Apareceu um aviso sobre o "modo do desenvolvedor"</summary><p>É normal: o Ronda é carregado direto do seu computador, sem passar pela loja de extensões. Pode fechar o aviso, só não clique em "Desativar".</p></details>
+    <details class="revelar"><summary>Como atualizo?</summary><p>Baixe de novo e extraia por cima da mesma pasta. O Ronda percebe a versão nova e se atualiza sozinho, sem perder as centrais nem os ajustes.</p></details>
+    <details class="revelar"><summary>Funciona com qualquer central de atendimento?</summary><p>Funciona com painéis do sistema para o qual o Ronda foi feito. Ao adicionar, ele confere o endereço e avisa se o painel não for compatível.</p></details>
+    <details class="revelar"><summary>Como removo?</summary><p>Na página de extensões do navegador, clique em "Remover" no Ronda e apague a pasta.</p></details>
+  </div>
+</section>
+
+<section id="codigo" class="secao">
+  <div class="dev revelar">
+    <div>
+      <p class="sobre">Para quem desenvolve</p>
+      <h2>Quer a sua própria versão?</h2>
+      <p>O Ronda tem código aberto. Dá para estudar, adaptar para outro painel ou hospedar a versão com servidor próprio, que manda notificação para o celular. Cada pessoa usa a própria infraestrutura e as próprias credenciais.</p>
+    </div>
+    <div class="dev-acoes">
+      <a class="botao escuro" href="https://github.com/gustavosouzaz/Ronda" rel="noopener"><svg aria-hidden="true"><use href="#i-github"/></svg><span>Ver no GitHub</span></a>
+      <a class="link-azul" href="https://github.com/gustavosouzaz/Ronda/blob/main/docs/servidor.md" rel="noopener">Guia do servidor próprio <svg aria-hidden="true"><use href="#i-seta"/></svg></a>
+    </div>
+  </div>
+</section>
+</div>
+</main>
+
+<footer>
+  <div class="rodape">
+    <a class="marca" href="#inicio" aria-label="Ronda, início"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="12.5" class="m-anel"/><circle cx="27.5" cy="12.5" r="4.6" class="m-ponto"/></svg><span>Ronda</span></a>
+    <p>Som e aviso na hora, para cada central de atendimento.</p>
+    <p class="miudo" data-versao-rodape></p>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,620 @@
+const $ = s => document.querySelector(s)
+const NS = 'http://www.w3.org/2000/svg'
+const ehIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1)
+const ehAndroid = /Android/i.test(navigator.userAgent)
+const semMovimento = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+const instalado = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches
+let st = null
+let registro = null
+let inscricao = null
+let push = 'vendo' // vendo | falta | ligado | bloqueado | semsuporte
+let semRede = false
+let casaAberta = null
+
+// Cada aparelho tem o seu liga/desliga no servidor; este código diz qual é qual.
+const meuId = (() => {
+  const novo = crypto.randomUUID()
+  try { return localStorage.aparelho || (localStorage.aparelho = novo) } catch (e) { return novo }
+})()
+
+async function pedir(rota, corpo) {
+  let r
+  try {
+    r = await fetch(rota, corpo ? { method: 'POST', headers: { 'content-type': 'application/json', 'x-aparelho': meuId }, body: JSON.stringify(corpo) } : { cache: 'no-store', headers: { 'x-aparelho': meuId } })
+  } catch (e) { throw Object.assign(new Error('Sem conexão com o Ronda.'), { status: 0 }) }
+  const j = await r.json().catch(() => ({}))
+  if (!r.ok) throw Object.assign(new Error(j.erro || 'Algo deu errado. Tente de novo.'), { status: r.status, corpo: j })
+  return j
+}
+function el(tag, props = {}, ...filhos) { const e = Object.assign(document.createElement(tag), props); e.append(...filhos); return e }
+function svg(tag, atributos) { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(atributos)) e.setAttribute(k, v); return e }
+function simbolo(id, classe = '') { const s = svg('svg', { viewBox: '0 0 24 24', class: classe, 'aria-hidden': 'true' }); s.append(svg('use', { href: `#${id}` })); return s }
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`
+const partes = (conversas, saques) => [conversas && plural(conversas, 'conversa', 'conversas'), saques && plural(saques, 'saque', 'saques')].filter(Boolean)
+const marcar = (chave, ligada) => chave.setAttribute('aria-checked', !!ligada)
+
+let tempoRecado
+function recado(t) {
+  const r = $('#recado')
+  r.textContent = t
+  if (r.showPopover) { r.hidePopover(); r.showPopover() } // sai por cima até das janelas abertas
+  else r.hidden = false
+  clearTimeout(tempoRecado)
+  tempoRecado = setTimeout(() => { if (r.hidePopover) r.hidePopover(); else r.hidden = true }, 4500)
+}
+if (!$('#recado').showPopover) $('#recado').hidden = true
+
+// Muda na tela na hora do toque; se o servidor recusar, desfaz e explica.
+async function agir(rota, corpo, adiantar) {
+  if (adiantar) { adiantar(st); desenhar() }
+  try { st = await pedir(rota, corpo) } catch (e) {
+    recado(e.message)
+    if (adiantar) await atualizar()
+    return false
+  }
+  desenhar()
+  return true
+}
+
+function mostrar(tela) {
+  document.body.dataset.tela = tela
+  if (tela !== 'painel') {
+    pintar('vigiando', false)
+    $('#grande').textContent = 'Ronda'
+    $('#grande').className = ''
+    $('#legenda').textContent = ''
+    arcos([{ situacao: 'ok' }])
+    ultimoDesenho = ''
+  }
+}
+function pintar(estado, parada) {
+  document.body.dataset.estado = estado
+  document.body.toggleAttribute('data-parada', parada)
+  $('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue({ vigiando: '--azul', parado: '--vermelho', pausa: '--grafite' }[estado]).trim()
+}
+
+// ---- anel: um arco por casa; grosso = vigiando, fino = ainda não ----
+let arcosFeitos = 0
+function arcos(casas) {
+  const n = casas.length || 1
+  if (n !== arcosFeitos) {
+    arcosFeitos = n
+    const vao = n === 1 ? 0 : Math.min(15, 360 / n * 0.45)
+    $('#arcos').replaceChildren(...Array.from({ length: n }, (_, i) => svg('circle', {
+      class: 'arco', cx: 100, cy: 100, r: 86, pathLength: 360,
+      ...(n > 1 && { 'stroke-dasharray': `${360 / n - vao} ${360 - 360 / n + vao}`, 'stroke-dashoffset': -(i * 360 / n + vao / 2) }),
+    })))
+  }
+  ;[...$('#arcos').children].forEach((a, i) => a.classList.toggle('ok', casas[i]?.situacao === 'ok'))
+}
+
+// ---- leitura: transforma o estado em uma cor, uma frase e no máximo uma ação ----
+const caiu = c => c.situacao === 'falha' || (c.situacao === 'deslogado' && !!c.motivo)
+function leitura() {
+  const ok = st.casas.filter(c => c.situacao === 'ok')
+  const paradas = st.casas.filter(caiu)
+  const conversas = ok.reduce((a, c) => a + c.conversas, 0)
+  const saques = ok.reduce((a, c) => a + c.saques, 0)
+  const total = conversas + saques
+  const centro = total ? { grande: String(total), numero: true, legenda: partes(conversas, saques).join('\n') } : { grande: 'Tudo em dia' }
+  const olho = `De olho em ${plural(ok.length, 'central', 'centrais')}`
+
+  if (semRede) return { estado: 'pausa', grande: 'Sem conexão', frase: 'Tentando de novo.' }
+  // Desligado só cala este aparelho: a vigia continua, então problema aparece na frente da pausa.
+  if (!st.ligado && !paradas.length && ok.length && push === 'ligado') return { estado: 'pausa', grande: 'Avisos desligados', frase: 'Suas contas continuam conectadas. Aqui só chega alerta de problema.' }
+
+  const r = paradas.length
+    ? { estado: 'parado', ...(ok.length ? centro : { grande: 'Avisos parados' }), frase: paradas.length === 1 ? `${paradas[0].nome} parou. ${paradas[0].motivo}` : `${paradas.length} centrais pararam: ${paradas.map(c => c.nome).join(', ')}.` }
+    : ok.length ? { estado: 'vigiando', ...centro, frase: olho }
+      : st.casas.some(c => c.situacao === 'iniciando') ? { estado: 'vigiando', grande: 'Conectando', frase: '' }
+        : { estado: 'pausa', grande: 'Vamos começar', frase: st.casas.length ? 'Entre em uma central para receber os avisos dela.' : 'Adicione uma central para receber os avisos dela.' }
+  r.gira = ok.length > 0
+
+  const semLogin = paradas.find(c => c.situacao === 'deslogado')
+  // O botão sempre resolve o que a frase acima dele diz.
+  if (semLogin) r.acao = [`Entrar em ${semLogin.nome}`, () => abrirCasa(semLogin.id)]
+  else if (!ok.length && !paradas.length && r.frase) {
+    const primeira = st.casas[0]
+    r.acao = primeira ? [`Entrar em ${primeira.nome}`, () => abrirCasa(primeira.id)] : ['Adicionar central', abrirNova]
+  } else if (push === 'falta' && !paradas.length && ok.length) {
+    r.acao = ['Ligar notificações', ligarPush]
+    r.frase = `${olho}. Falta liberar os avisos neste aparelho.`
+  } else if (push === 'bloqueado' && !paradas.length) r.frase = ehIOS ? 'Os avisos estão bloqueados. Libere em Ajustes › Notificações › Ronda.' : 'Os avisos estão bloqueados. Libere as notificações nas permissões do navegador.'
+  else if (push === 'semsuporte' && !paradas.length) r.frase = ehIOS ? 'Este iPhone não recebe avisos de app web. Precisa do iOS 16.4 ou mais novo.' : 'Este navegador não recebe notificações.'
+  return r
+}
+
+function textoCasa(c) {
+  if (c.situacao === 'deslogado') return c.motivo || 'Falta entrar'
+  if (c.situacao === 'ok') return partes(c.conversas, c.saques).join(' e ') || 'Tudo em dia'
+  return c.motivo || 'Conectando…'
+}
+// Ícone oficial da central; enquanto não carrega, ou se o site não tiver, fica a inicial do nome.
+const marcas = new Map()
+function marcaDe(c) {
+  const guardada = marcas.get(c.id)
+  if (guardada) return guardada.cloneNode(true)
+  const m = el('span', { className: 'marca', textContent: c.nome[0].toUpperCase() })
+  m.setAttribute('aria-hidden', 'true')
+  const img = el('img', { alt: '' })
+  img.onload = () => {
+    m.replaceChildren(img)
+    marcas.set(c.id, m)
+    for (const outra of document.querySelectorAll(`[data-marca="${CSS.escape(c.id)}"]`)) if (outra !== m) outra.replaceChildren(img.cloneNode())
+  }
+  img.src = `/api/casas/${c.id}/icone`
+  m.dataset.marca = c.id
+  return m
+}
+function linhaCasa(c) {
+  const falta = c.situacao === 'deslogado'
+  const conteudo = [marcaDe(c), el('span', { className: 'info' }, el('strong', { textContent: c.nome }), el('small', { textContent: textoCasa(c) }))]
+  const classe = `item${caiu(c) ? ' ruim' : ''}${c.situacao === 'ok' && c.conversas + c.saques ? ' espera' : ''}`
+  // Conectada, o toque abre o painel; sem conta, abre o login.
+  const l = falta ? el('button', { type: 'button', className: classe, onclick: () => abrirCasa(c.id) }, ...conteudo, el('span', { className: 'entrar', textContent: 'Entrar' }))
+    : el('a', { className: classe, href: `${c.origem}/admin`, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo)
+  l.dataset.foco = c.id
+  const mais = el('button', { type: 'button', className: 'mais', onclick: () => abrirOpcoes(c.id) }, simbolo('i-pontos'))
+  mais.setAttribute('aria-label', `Opções de ${c.nome}`)
+  mais.dataset.foco = `mais-${c.id}`
+  return el('div', { className: 'central' }, l, mais)
+}
+
+const vistos = new Set()
+let primeiroHistorico = true
+function linhaAviso(h) {
+  const casa = st.casas.find(c => c.id === h.casa)
+  const conteudo = [
+    simbolo(`i-${['mensagem', 'saque', 'deposito'].includes(h.tipo) ? h.tipo : 'falha'}`, 'icone'),
+    el('span', { className: 'info' }, el('strong', { textContent: h.titulo }), el('small', { textContent: [h.casaNome, h.texto].filter(Boolean).join(' · ') })),
+    el('time', { textContent: new Date(h.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), dateTime: new Date(h.em).toISOString() }),
+  ]
+  const classe = `item${h.tipo === 'falha' ? ' falha' : ''}${!primeiroHistorico && !vistos.has(h.id) ? ' nova' : ''}`
+  vistos.add(h.id)
+  // Aviso leva direto ao painel; se a central pede login, abre o login, que é onde se resolve.
+  const l = !casa ? el('div', { className: classe }, ...conteudo)
+    : h.tipo === 'falha' && casa.situacao === 'deslogado' ? el('button', { type: 'button', className: classe, onclick: () => abrirCasa(casa.id) }, ...conteudo)
+      : el('a', { className: classe, href: `${casa.origem}/admin`, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo)
+  l.dataset.foco = h.id
+  return l
+}
+function dia(ms) {
+  const d = new Date(ms)
+  const ontem = new Date(); ontem.setDate(ontem.getDate() - 1)
+  if (d.toDateString() === new Date().toDateString()) return 'Hoje'
+  if (d.toDateString() === ontem.toDateString()) return 'Ontem'
+  return d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })
+}
+function desenharHistorico() {
+  const itens = []
+  let ultimoDia = 'Hoje'
+  const chegou = !primeiroHistorico && st.historico.some(h => !vistos.has(h.id))
+  for (const h of st.historico) {
+    const d = dia(h.em)
+    if (d !== ultimoDia) itens.push(el('h3', { textContent: d }))
+    ultimoDia = d
+    itens.push(linhaAviso(h))
+  }
+  primeiroHistorico = false
+  $('#historico').replaceChildren(...(itens.length ? itens : [el('p', { className: 'vazio', textContent: 'Mensagens, saques e depósitos novos aparecem aqui.' })]))
+  if (chegou && !semMovimento()) {
+    $('.eco').animate([{ opacity: 0.8, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.35)' }], { duration: 1100, easing: 'cubic-bezier(.2,.8,.3,1)' })
+  }
+}
+
+// Número no ícone. Vem pronto do servidor, o mesmo que o push leva com o app fechado.
+function acertarIcone() {
+  if (push !== 'ligado' || semRede || !navigator.setAppBadge) return
+  ;(st.pendentes ? navigator.setAppBadge(st.pendentes) : navigator.clearAppBadge()).catch(() => {})
+  if (!st.pendentes) registro.getNotifications().then(l => l.forEach(n => { if (/^(mensagem|saque)$/.test(n.data?.tipo)) n.close() })).catch(() => {})
+}
+
+let ultimoDesenho = ''
+function desenhar() {
+  if (!st) return
+  acertarIcone()
+  // Só redesenha quando algo mudou, para não atrapalhar quem está tocando.
+  const { agora, aparelhos, ...resto } = st
+  const assinatura = JSON.stringify([resto, push, semRede, new Date().toDateString()], (k, v) => k === 'ultimoOk' ? undefined : v)
+  if (assinatura === ultimoDesenho) return
+  ultimoDesenho = assinatura
+
+  const r = leitura()
+  pintar(r.estado, !r.gira)
+  arcos(st.casas.map(c => semRede ? { situacao: '' } : c))
+  $('#grande').textContent = r.grande
+  $('#grande').className = r.numero ? `numero${r.grande.length > 2 ? ' longo' : ''}` : ''
+  $('#legenda').textContent = r.legenda || ''
+  if ($('#situacao').textContent !== r.frase) $('#situacao').textContent = r.frase
+  $('#proximo').hidden = !r.acao
+  if (r.acao) { $('#proximo').textContent = r.acao[0]; $('#proximo').onclick = r.acao[1] }
+
+  const foco = document.activeElement?.dataset?.foco
+  $('#casas').replaceChildren(...(st.casas.length ? st.casas.map(linhaCasa) : [el('p', { className: 'vazio', textContent: 'Nenhuma central ainda.' })]))
+  desenharHistorico()
+  if (foco) document.querySelector(`[data-foco="${CSS.escape(foco)}"]`)?.focus({ preventScroll: true })
+
+  marcar($('#energia'), st.ligado)
+  $('#meusAvisos').hidden = push !== 'ligado' || semRede || !st.casas.some(c => c.situacao !== 'deslogado' || c.motivo)
+  for (const b of document.querySelectorAll('[data-tipo]')) marcar(b, st.tipos[b.dataset.tipo])
+  $('#testar').hidden = push !== 'ligado' && push !== 'falta'
+  $('#testar').textContent = push === 'falta' ? 'Ligar notificações' : 'Enviar aviso de teste'
+  desenharCasa()
+}
+
+// ---- janelas: sobem de baixo, fecham arrastando, tocando fora ou com Esc ----
+for (const j of document.querySelectorAll('dialog')) {
+  let y0 = null
+  let y = 0
+  let t0 = 0
+  const fecharAqui = () => { y0 = null; j.classList.remove('arrastando'); j.style.transform = '' }
+  j.addEventListener('click', e => { if (e.target === j && (e.clientY < j.getBoundingClientRect().top || e.clientY > j.getBoundingClientRect().bottom || e.clientX < j.getBoundingClientRect().left || e.clientX > j.getBoundingClientRect().right)) j.close() })
+  j.addEventListener('touchstart', e => { if (j.scrollTop <= 0 && !e.target.closest('input')) { y0 = e.touches[0].clientY; y = 0; t0 = Date.now() } }, { passive: true })
+  j.addEventListener('touchmove', e => {
+    if (y0 === null) return
+    y = e.touches[0].clientY - y0
+    if (y <= 0) return fecharAqui()
+    e.preventDefault()
+    j.classList.add('arrastando')
+    j.style.transform = `translateY(${y}px)`
+  }, { passive: false })
+  j.addEventListener('touchend', () => { if (y0 === null) return; const fecha = y > 110 || (y > 30 && Date.now() - t0 < 220); fecharAqui(); if (fecha) j.close() })
+  j.addEventListener('touchcancel', fecharAqui)
+}
+for (const b of document.querySelectorAll('.fechar')) b.onclick = () => b.closest('dialog').close()
+// O teclado cobre a parte de baixo sem avisar o layout. Os campos já ficam em cima; isto só dá espaço
+// para rolar até o botão em tela pequena e desfaz o deslize, se o iPhone ainda assim empurrar a página.
+if (window.visualViewport) {
+  const medir = () => {
+    const altura = innerHeight - visualViewport.height * visualViewport.scale
+    const aberto = altura > 120
+    document.documentElement.style.setProperty('--teclado', `${aberto ? Math.round(altura) : 0}px`)
+    document.documentElement.style.setProperty('--topo', `${aberto ? Math.round(visualViewport.offsetTop) : 0}px`)
+  }
+  visualViewport.addEventListener('resize', medir)
+  visualViewport.addEventListener('scroll', medir)
+}
+
+// ---- opções de uma central ----
+let opcoesDe = null
+let confirmar
+function desarmar() {
+  if (confirmar) clearTimeout(confirmar.tempo)
+  confirmar = null
+  $('#casaSair b').textContent = 'Sair da conta'
+  $('#casaRemover span').textContent = 'Remover da lista'
+}
+// Entrar de novo dá trabalho (senha e código), então pede um segundo toque.
+function segundoToque(qual, onde, texto) {
+  if (confirmar?.qual === qual) { desarmar(); return true }
+  desarmar()
+  $(onde).textContent = texto
+  confirmar = { qual, tempo: setTimeout(desarmar, 4000) }
+  return false
+}
+function abrirOpcoes(id) {
+  const c = st.casas.find(x => x.id === id)
+  opcoesDe = id
+  desarmar()
+  $('#opcoesNome').textContent = c.nome
+  $('#opcoesIcone').replaceChildren(marcaDe(c))
+  $('#casaSair').hidden = c.situacao === 'deslogado'
+  $('#janelaOpcoes').showModal()
+}
+$('#janelaOpcoes').addEventListener('close', () => { opcoesDe = null; desarmar() })
+$('#casaSair').onclick = async () => {
+  if (!segundoToque('sair', '#casaSair b', 'Toque de novo para sair')) return
+  const c = st.casas.find(x => x.id === opcoesDe)
+  if (await agir(`/api/casas/${c.id}/sair`, {})) { $('#janelaOpcoes').close(); recado(`Você saiu de ${c.nome}.`) }
+}
+$('#casaRemover').onclick = async () => {
+  if (!segundoToque('remover', '#casaRemover span', 'Toque de novo para remover')) return
+  const c = st.casas.find(x => x.id === opcoesDe)
+  if (await agir(`/api/casas/${c.id}/remover`, {})) { marcas.delete(c.id); $('#janelaOpcoes').close(); recado(`${c.nome} saiu da lista.`) }
+}
+
+// ---- login em uma central ----
+function abrirCasa(id) {
+  casaAberta = id
+  limparLogin()
+  $('#casaIcone').replaceChildren(marcaDe(st.casas.find(c => c.id === id)))
+  desenharCasa()
+  $('#janelaCasa').showModal()
+}
+function limparLogin() {
+  $('#login').reset()
+  $('#login .erro').textContent = ''
+  passo('senha')
+  pintarCaixas()
+}
+function desenharCasa() {
+  const c = casaAberta && st.casas.find(x => x.id === casaAberta)
+  if (!c) return
+  $('#casaNome').textContent = c.nome
+  $('#casaSituacao').textContent = $('#passoCodigo').hidden ? textoCasa(c) : 'Falta só o código'
+}
+$('#janelaCasa').addEventListener('close', () => { casaAberta = null; limparLogin() })
+
+// senha | codigo | recuperacao. Mostra o campo novo e passa o foco antes de esconder o antigo:
+// o iPhone só mantém o teclado aberto se o foco nunca sumir.
+const lerCopiado = !!navigator.clipboard?.readText
+function passo(qual) {
+  const mostrarParte = (alvo, foco) => { alvo.hidden = false; if ($('#janelaCasa').open) foco.focus({ preventScroll: true }) }
+  if (qual === 'senha') $('#passoSenha').hidden = false
+  else {
+    $('#passoCodigo').hidden = false
+    if (qual === 'codigo') { mostrarParte($('#comCaixas'), $('#codigo')); $('#comRecuperacao').hidden = true } else { mostrarParte($('#comRecuperacao'), $('#recuperacao')); $('#comCaixas').hidden = true }
+  }
+  $('#passoSenha').hidden = qual !== 'senha'
+  $('#passoCodigo').hidden = qual === 'senha'
+  $('#colar').hidden = qual !== 'codigo' || !lerCopiado
+  $('#entrar').hidden = qual === 'codigo' // os 6 números completos já entram sozinhos
+  $('#login .nota').hidden = qual !== 'senha'
+  $('#trocarCodigo').hidden = qual === 'senha'
+  $('#trocarCodigo').textContent = qual === 'recuperacao' ? 'Usar o autenticador' : 'Usar código de recuperação'
+  if (st) desenharCasa()
+}
+$('#trocarCodigo').onclick = () => {
+  $('#login .erro').textContent = ''
+  passo($('#comRecuperacao').hidden ? 'recuperacao' : 'codigo')
+}
+
+const caixas = [...document.querySelectorAll('#caixas span')]
+caixas.forEach((c, i) => c.style.setProperty('--i', i))
+function pintarCaixas() {
+  const v = $('#codigo').value
+  caixas.forEach((c, i) => {
+    if (c.textContent !== (v[i] || '')) c.textContent = v[i] || ''
+    c.classList.toggle('cheia', !!v[i])
+    c.classList.toggle('vez', i === Math.min(v.length, 5) && v.length < 6)
+  })
+}
+$('#codigo').oninput = () => {
+  const v = $('#codigo').value.replace(/\D/g, '').slice(0, 6) // colado pode vir "123 456"
+  $('#codigo').value = v
+  $('#caixas').classList.remove('errado')
+  pintarCaixas()
+  if (v.length === 6) $('#login').requestSubmit()
+}
+$('#codigo').onfocus = $('#codigo').onclick = () => { const n = $('#codigo').value.length; $('#codigo').setSelectionRange(n, n) }
+
+// Código copiado no autenticador: um toque em Colar preenche e entra.
+let ultimoCodigo = ''
+function usarCopiado(texto) {
+  const v = texto.replace(/[\s-]/g, '')
+  if (!/^\d{6}$/.test(v)) return false
+  $('#codigo').value = v
+  $('#codigo').oninput()
+  return true
+}
+$('#colar').onclick = async () => {
+  $('#codigo').focus({ preventScroll: true })
+  let texto
+  try { texto = await navigator.clipboard.readText() } catch (e) { return } // a pessoa não tocou em Colar
+  if (!usarCopiado(texto)) $('#login .erro').textContent = 'O que está copiado não é um código de 6 números.'
+}
+// Voltou do autenticador: chama atenção para o Colar. Onde o navegador já tem permissão (Android), preenche sozinho.
+async function voltouDoAutenticador() {
+  if (document.visibilityState !== 'visible' || !casaAberta || entrando || $('#colar').hidden) return
+  $('#codigo').focus({ preventScroll: true })
+  $('#colar').classList.add('chama')
+  try {
+    if ((await navigator.permissions.query({ name: 'clipboard-read' })).state !== 'granted') return
+    const texto = await navigator.clipboard.readText()
+    if (texto.replace(/[\s-]/g, '') !== ultimoCodigo && !$('#codigo').value) usarCopiado(texto)
+  } catch (e) { /* iPhone: só lê com o toque em Colar */ }
+}
+document.addEventListener('visibilitychange', voltouDoAutenticador)
+$('#colar').onanimationend = () => $('#colar').classList.remove('chama')
+
+let entrando = false
+$('#login').onsubmit = async e => {
+  e.preventDefault()
+  if (entrando) return
+  const id = casaAberta
+  const nome = $('#casaNome').textContent
+  const botao = $('#entrar')
+  const erro = $('#login .erro')
+  const recuperando = !$('#passoCodigo').hidden && $('#comCaixas').hidden
+  const codigo = $('#passoCodigo').hidden ? '' : recuperando ? $('#recuperacao').value.trim() : $('#codigo').value
+  if (!$('#passoCodigo').hidden && (recuperando ? !codigo : codigo.length < 6)) {
+    erro.textContent = recuperando ? 'Digite o código de recuperação.' : 'Digite os 6 números do código.'
+    return
+  }
+  ultimoCodigo = codigo
+  erro.textContent = ''
+  entrando = botao.disabled = $('#colar').disabled = true
+  botao.textContent = 'Entrando…'
+  $('#caixas').classList.toggle('indo', !!codigo)
+  try {
+    const r = await pedir(`/api/casas/${id}/entrar`, { usuario: $('#usuario').value, senha: $('#senha').value, codigo })
+    if (casaAberta !== id) { /* fechou a janela no meio */ }
+    else if (r.precisaCodigo) passo('codigo')
+    else { $('#janelaCasa').close(); recado(`${nome} conectada.`) }
+    if (!r.precisaCodigo) atualizar()
+  } catch (err) {
+    if (casaAberta === id) {
+      erro.textContent = recuperando && err.corpo?.precisaCodigo ? 'Código de recuperação inválido ou já usado.' : err.message
+      $('#codigo').value = ''
+      pintarCaixas()
+      if (err.corpo?.precisaCodigo) $('#caixas').classList.add('errado')
+      else passo('senha')
+    }
+  }
+  $('#caixas').classList.remove('indo')
+  entrando = botao.disabled = $('#colar').disabled = false
+  botao.textContent = 'Entrar'
+}
+
+// ---- central nova ----
+function abrirNova() { $('#janelaAjustes').close(); $('#formCasa').reset(); $('#formCasa .erro').textContent = ''; $('#janelaNova').showModal() }
+$('#novaCasa').onclick = abrirNova
+$('#formCasa').onsubmit = async e => {
+  e.preventDefault()
+  const botao = $('#formCasa .principal')
+  $('#formCasa .erro').textContent = ''
+  botao.disabled = true
+  botao.textContent = 'Conferindo…'
+  try {
+    st = await pedir('/api/casas', { nome: $('#nomeCasa').value, endereco: $('#enderecoCasa').value.trim() })
+    desenhar()
+    if ($('#janelaNova').open) { $('#janelaNova').close(); abrirCasa(st.casas.at(-1).id) } // já emenda no login
+  } catch (err) { $('#formCasa .erro').textContent = err.message }
+  botao.disabled = false
+  botao.textContent = 'Adicionar'
+}
+
+// ---- ajustes ----
+$('#abrirAjustes').onclick = () => $('#janelaAjustes').showModal()
+$('#energia').onclick = () => { const ligado = !st.ligado; agir('/api/ajustes', { ligado }, s => { s.ligado = ligado }) }
+for (const b of document.querySelectorAll('[data-tipo]')) {
+  const t = b.dataset.tipo
+  b.onclick = () => { const v = !st.tipos[t]; agir('/api/ajustes', { [t]: v }, s => { s.tipos[t] = v }) }
+}
+
+// ---- notificações ----
+const bytes = b64 => Uint8Array.from(atob((b64 + '='.repeat((4 - b64.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))
+async function prepararPush() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) { push = 'semsuporte'; return }
+  registro = await navigator.serviceWorker.register('/sw.js')
+  await registro.update().catch(() => {}) // o servidor só manda o número a quem já tem o sw novo
+  if (Notification.permission === 'denied') { push = 'bloqueado'; return }
+  push = 'falta'
+  if (Notification.permission === 'granted') await inscrever().catch(e => recado(falhaPush(e))) // reenvia sempre: conserta sozinho se mudou
+}
+// Uma inscrição por vez: duas ao mesmo tempo fariam o serviço de push descartar a primeira.
+const falhaPush = e => 'status' in e ? e.message : 'Não consegui ligar os avisos neste aparelho. Tente de novo.' // erro do navegador vem em inglês técnico
+let inscrevendo = null
+function inscrever() {
+  inscrevendo = inscrevendo || fazerInscricao().finally(() => { inscrevendo = null })
+  return inscrevendo
+}
+async function fazerInscricao() {
+  await navigator.serviceWorker.ready
+  const i = await registro.pushManager.getSubscription() ||
+    await registro.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(st.chavePush) })
+  await pedir('/api/aparelho', { inscricao: i.toJSON(), numero: !!navigator.setAppBadge })
+  inscricao = i
+  push = 'ligado'
+}
+async function ligarPush(e) {
+  const botao = e.currentTarget
+  const permissao = await Notification.requestPermission() // tem de vir direto do toque
+  if (permissao === 'denied') push = 'bloqueado'
+  if (permissao !== 'granted') return desenhar()
+  botao.disabled = true
+  botao.textContent = 'Ligando…'
+  try { await inscrever(); recado('Pronto. Os avisos chegam neste aparelho.') } catch (err) { recado(falhaPush(err)) }
+  botao.disabled = false
+  ultimoDesenho = ''
+  desenhar()
+}
+$('#testar').onclick = async e => {
+  if (push === 'falta') return ligarPush(e)
+  e.target.disabled = true
+  try { await pedir('/api/teste', { endpoint: inscricao.endpoint }); recado('Teste enviado. Chega em segundos.') } catch (err) {
+    recado(err.message)
+    if (err.status === 502) { // inscrição morta: descarta e volta a oferecer o botão de ligar
+      await inscricao.unsubscribe().catch(() => {})
+      inscricao = null
+      push = 'falta'
+      $('#janelaAjustes').close()
+      desenhar()
+    }
+  }
+  e.target.disabled = false
+}
+
+// ---- instalação: um tutorial para cada sistema, trocado no mesmo lugar ----
+let sistema = ''
+let convite = null // Android: o Chrome deixa instalar com um toque
+function prepararTutorial() {
+  const instalarJa = $('#tutorial [data-instalar]')
+  if (instalarJa) {
+    instalarJa.hidden = !convite
+    instalarJa.onclick = async () => {
+      const c = convite
+      convite = null
+      c.prompt()
+      await c.userChoice
+      prepararTutorial()
+    }
+  }
+  const seguir = $('#tutorial [data-continuar]')
+  if (seguir) {
+    seguir.hidden = !ehAndroid // no iPhone o aviso só chega com o app instalado
+    seguir.onclick = () => { try { localStorage.semInstalar = '1' } catch (e) { /* sem armazenamento */ } iniciar(true) }
+  }
+}
+let troca = 0
+async function trocarSistema(novo) {
+  if (novo === sistema) return
+  const minha = ++troca
+  const caixa = $('#tutorial')
+  const animar = sistema && !semMovimento()
+  const lado = novo === 'android' ? 1 : -1
+  const pecas = () => [...caixa.querySelectorAll(':scope > *:not(ol), li')].filter(p => !p.hidden)
+  sistema = novo
+  $('.sistemas').dataset.sistema = novo
+  for (const b of document.querySelectorAll('.sistemas button')) b.setAttribute('aria-pressed', b.dataset.sistema === novo)
+  const antes = caixa.offsetHeight
+  if (animar) {
+    await Promise.all(pecas().map((p, i) => p.animate([{}, { opacity: 0, transform: `translateX(${-28 * lado}px)` }], { duration: 170, delay: i * 18, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {})))
+    if (minha !== troca) return
+  }
+  caixa.replaceChildren($(`#t-${novo}`).content.cloneNode(true))
+  prepararTutorial()
+  if (!animar) return
+  caixa.animate([{ height: `${antes}px` }, { height: `${caixa.offsetHeight}px` }], { duration: 420, easing: 'cubic-bezier(.2,.85,.25,1)' })
+  pecas().forEach((p, i) => p.animate([{ opacity: 0, transform: `translateX(${36 * lado}px)` }, { opacity: 1, transform: 'none' }], { duration: 460, delay: i * 45, easing: 'cubic-bezier(.2,.85,.25,1)', fill: 'backwards' }))
+}
+for (const b of document.querySelectorAll('.sistemas button')) b.onclick = () => trocarSistema(b.dataset.sistema)
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); convite = e; prepararTutorial() })
+addEventListener('appinstalled', () => recado('Instalado. Abra o Ronda pelo ícone azul.'))
+
+// ---- entrada ----
+$('#acesso').onsubmit = async e => {
+  e.preventDefault()
+  const botao = $('#acesso .principal')
+  const erro = $('#acesso .erro')
+  erro.textContent = ''
+  botao.disabled = true
+  try { await pedir('/api/acesso', { senha: $('#senhaApp').value }); $('#acesso').reset(); await iniciar() } catch (err) {
+    erro.textContent = err.message
+    $('#senhaApp').classList.add('treme')
+    $('#senhaApp').select()
+  }
+  botao.disabled = false
+}
+$('#senhaApp').onanimationend = () => $('#senhaApp').classList.remove('treme')
+
+async function atualizar() {
+  if (document.visibilityState !== 'visible') return
+  try { st = await pedir('/api/estado'); semRede = false } catch (e) {
+    if (e.status === 401) { st = null; for (const j of document.querySelectorAll('dialog[open]')) j.close(); return mostrar('acesso') }
+    semRede = true
+  }
+  desenhar()
+  // O servidor perdeu a inscrição deste aparelho: refaz sozinho, sem esperar alguém perceber.
+  if (!semRede && push === 'ligado' && !st.inscrito) inscrever().then(() => pedir('/api/estado')).then(novo => { st = novo; desenhar() }).catch(() => { push = 'falta'; desenhar() })
+}
+async function iniciar(semInstalar = false) {
+  try { semInstalar = semInstalar || !!localStorage.semInstalar } catch (e) { /* sem armazenamento */ }
+  if (!instalado && (ehIOS || (ehAndroid && !semInstalar))) {
+    trocarSistema(ehAndroid ? 'android' : 'iphone')
+    return mostrar('instalar')
+  }
+  try { st = await pedir('/api/estado') } catch (e) {
+    mostrar('acesso')
+    if (e.status !== 401) $('#acesso .erro').textContent = e.message
+    return
+  }
+  mostrar('painel')
+  desenhar()
+  await prepararPush().catch(() => { push = 'semsuporte' })
+  if (push === 'ligado') await atualizar() // já com as escolhas deste aparelho
+  desenhar()
+}
+document.addEventListener('visibilitychange', () => { if (st) atualizar() })
+setInterval(() => { if (st) atualizar() }, 4000)
+iniciar()

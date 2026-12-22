@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Ronda</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body data-estado="vigiando">
+
+<svg width="0" height="0" class="moldes" aria-hidden="true">
+  <symbol id="i-mensagem" viewBox="0 0 24 24"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4 19.5l1.4-4.6A7.5 7.5 0 1 1 20 11.5Z"/></symbol>
+  <symbol id="i-saque" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></symbol>
+  <symbol id="i-deposito" viewBox="0 0 24 24"><path d="M17 7 7 17M15 17H7V9"/></symbol>
+  <symbol id="i-falha" viewBox="0 0 24 24"><path d="M12 6v7M12 17.5v.01"/></symbol>
+  <symbol id="i-volta" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-mais" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-fechar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-remover" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></symbol>
+  <symbol id="i-abrir" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="i-pontos" viewBox="0 0 24 24"><path d="M12 5.5v.01M12 12v.01M12 18.5v.01" stroke-width="3.4"/></symbol>
+  <symbol id="i-tocar" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></symbol>
+</svg>
+
+<header id="topo">
+  <h1>Ronda</h1>
+  <button id="abrirAjustes" type="button" class="redondo" aria-label="Ajustes" title="Ajustes">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.6"/><circle cx="8" cy="16" r="2.6"/></svg>
+  </button>
+</header>
+
+<section id="campo">
+  <div id="anel">
+    <svg viewBox="0 0 200 200" aria-hidden="true">
+      <circle class="eco" cx="100" cy="100" r="86"/>
+      <g id="arcos"><circle class="arco ok" cx="100" cy="100" r="86"/></g>
+      <g class="volta"><circle cx="100" cy="14" r="11"/></g>
+    </svg>
+    <div id="centro"><strong id="grande">Ronda</strong><span id="legenda"></span></div>
+  </div>
+  <p id="situacao" aria-live="polite"></p>
+  <button id="proximo" type="button" class="principal" hidden></button>
+  <div id="meusAvisos" hidden><span id="r-ligado">Receber avisos</span><button id="energia" type="button" role="switch" class="chave" aria-labelledby="r-ligado"></button></div>
+</section>
+
+<main id="folha">
+  <section>
+    <h2>Central de Atendimento</h2>
+    <div id="casas"></div>
+    <button id="addCasa" type="button" class="item adicionar"><span class="marca"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mais"/></svg></span><span class="info"><strong>Adicionar central</strong></span></button>
+  </section>
+  <section>
+    <h2>Avisos</h2>
+    <div id="historico"></div>
+  </section>
+</main>
+
+<dialog id="janelaOpcoes" aria-labelledby="opcoesNome">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <div class="quem"><span id="opcoesIcone"></span><div><h2 id="opcoesNome" tabindex="-1" autofocus></h2><p id="opcoesSite"></p></div></div>
+  <div class="lista">
+    <button id="casaAbrir" type="button" class="linha comIcone"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-abrir"/></svg><span>Abrir o painel</span></button>
+    <button id="casaRemover" type="button" class="linha comIcone perigo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-remover"/></svg><span></span></button>
+  </div>
+</dialog>
+
+<dialog id="janelaNova" aria-labelledby="novaTitulo">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <h2 id="novaTitulo" tabindex="-1">Adicionar central</h2>
+  <form id="formCasa" autocomplete="off">
+    <label for="enderecoCasa">Link do painel</label>
+    <input id="enderecoCasa" placeholder="suacentral.com/admin" spellcheck="false" required>
+    <p class="erro" role="alert"></p>
+    <button class="principal">Adicionar</button>
+    <p class="nota">Entre no painel neste navegador, com o seu login. O Ronda usa essa mesma sessão e só lê as listas.</p>
+  </form>
+</dialog>
+
+<dialog id="janelaAjustes" aria-labelledby="ajustesTitulo">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <h2 id="ajustesTitulo" tabindex="-1" autofocus>Ajustes</h2>
+  <h3>Me avise sobre</h3>
+  <div class="lista" id="tipos"></div>
+  <p class="nota aEsquerda">Problema de conexão avisa mesmo com Receber avisos desligado.</p>
+  <h3>Geral</h3>
+  <div class="lista">
+    <div class="linha"><span id="r-naTela">Aviso no canto da tela<small>O som toca de qualquer jeito</small></span><button id="naTela" type="button" role="switch" class="chave" aria-labelledby="r-naTela"></button></div>
+    <button id="novaCasa" type="button" class="linha"><span>Adicionar outra central de atendimento</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mais"/></svg></button>
+  </div>
+  <button id="testar" type="button" class="secundario">Testar som e aviso</button>
+</dialog>
+
+<div id="recado" role="status" popover="manual"></div>
+<script src="config.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

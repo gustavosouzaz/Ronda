@@ -1,0 +1,347 @@
+// Ronda: serve o app, vigia os painéis e manda as notificações push.
+const http = require('node:http')
+const fs = require('node:fs')
+const path = require('node:path')
+const crypto = require('node:crypto')
+const webpush = require('web-push')
+const { Cofre } = require('./lib/cofre')
+const { Painel } = require('./lib/painel')
+const { Vigia } = require('./lib/vigia')
+const marca = require('./lib/marca')
+
+const TIPOS = ['mensagem', 'saque', 'deposito']
+const ESTATICOS = {
+  '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/app.css': ['app.css', 'text/css; charset=utf-8'],
+  '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'],
+  '/icone.svg': ['icone.svg', 'image/svg+xml'], '/fonte.woff2': ['fonte.woff2', 'font/woff2'],
+  '/selo.png': ['selo.png', 'image/png'], '/icone-180.png': ['icone-180.png', 'image/png'], '/icone-192.png': ['icone-192.png', 'image/png'], '/icone-512.png': ['icone-512.png', 'image/png'],
+}
+const SESSAO_MS = 180 * 86400000
+const PREF_PADRAO = { ligado: true, tipos: { mensagem: true, saque: true, deposito: true } }
+const hora = ms => new Date(ms).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })
+
+function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [], enviarPush = webpush.sendNotification.bind(webpush), cookieSeguro = true, contato = 'mailto:ronda@example.com', rotinaMs = 60000, lembreteMs = 3600000, quedaMs = 180000, numeroMs = 1200 }) {
+  if (!senhaApp || senhaApp.length < 8) throw new Error('Defina Password (ou SENHA_APP) com pelo menos 8 caracteres.')
+  if (!segredo || segredo.length < 24) throw new Error('Defina Secret-Key (ou SEGREDO) com pelo menos 24 caracteres aleatórios.')
+  const cofre = new Cofre(pasta, segredo)
+  const d = cofre.dados
+  d.vapid = d.vapid || webpush.generateVAPIDKeys()
+  // As centrais são adicionadas pelo app. Toda central da lista é vigiada (versões antigas guardavam um liga/desliga).
+  d.casas = (d.casas || casasPadrao).map(({ ligada, ...c }) => c)
+  // Cada aparelho tem o seu liga/desliga e os seus tipos. Antes era um só para todos: vale para quem ainda não se identificou.
+  d.prefs = d.prefs || {}
+  if (d.tipos) { d.antigo = { ligado: d.ligado ?? true, tipos: d.tipos }; delete d.tipos; delete d.ligado }
+  d.aparelhos = d.aparelhos || []
+  d.sessoes = d.sessoes || {}
+  d.estado = d.estado || {}
+  d.historico = d.historico || []
+  cofre.gravar()
+  const vapidDetails = { subject: contato, ...d.vapid }
+  const chaveCookie = crypto.scryptSync(`${segredo}|${senhaApp}`, 'ronda-cookie', 32) // trocar a senha derruba os acessos
+  const vigias = {}
+  const prefDe = id => d.prefs[id] || PREF_PADRAO
+  const prefDoAparelho = a => a.id ? prefDe(a.id) : d.antigo || PREF_PADRAO
+  // O servidor vigia tudo o que algum aparelho quer, mesmo pausado: assim a sessão não vence e o problema aparece.
+  function tiposVigiados() {
+    const todas = [...Object.values(d.prefs), ...d.aparelhos.filter(a => !a.id).map(prefDoAparelho)]
+    return todas.length ? Object.fromEntries(TIPOS.map(t => [t, todas.some(p => p.tipos[t])])) : PREF_PADRAO.tipos
+  }
+
+  // ---- push ----
+  async function mandar(aviso, quem = () => true, ttl = 3600, topic) {
+    const alvos = d.aparelhos.filter(quem)
+    const r = await Promise.all(alvos.map(async a => {
+      for (let tentativa = 0; tentativa < 3; tentativa++) {
+        try {
+          a.numero = pendentes(prefDoAparelho(a)) // todo push leva o número do momento
+          // urgency high: entrega na hora mesmo com o aparelho em repouso. topic: parado na fila, só o último vale.
+          await enviarPush(a, JSON.stringify({ ...aviso, numero: a.numero }), { vapidDetails, TTL: ttl, urgency: 'high', timeout: 10000, ...(topic && { topic }) })
+          return true
+        } catch (e) {
+          a.numero = null // não chegou: tenta de novo depois
+          if (e.statusCode === 404 || e.statusCode === 410) { // aparelho desinstalou ou bloqueou
+            if (d.aparelhos.some(x => x.endpoint === a.endpoint)) {
+              d.aparelhos = d.aparelhos.filter(x => x.endpoint !== a.endpoint)
+              cofre.salvar()
+              // Quem perdeu os avisos não tem como ser avisado; os outros têm.
+              const qual = /apple/.test(a.endpoint) ? 'Um iPhone' : /google|fcm/.test(a.endpoint) ? 'Um Android ou Chrome' : 'Um aparelho'
+              emitir({ tipo: 'falha', titulo: `${qual} parou de receber avisos`, texto: 'Abra o Ronda nele e ligue as notificações.', em: Date.now() })
+            }
+            return false
+          }
+          console.error('push falhou', e.statusCode || e.code || e.message)
+          if (e.statusCode && e.statusCode < 500 && e.statusCode !== 429) return false
+          await new Promise(ok => setTimeout(ok, 1000 * (tentativa + 1)))
+        }
+      }
+      return false
+    }))
+    return r.filter(Boolean).length
+  }
+
+  // ---- número no ícone: o que está pendente no painel agora, não o que já foi avisado ----
+  function pendentes(p) {
+    if (!p.ligado) return 0
+    return d.casas.reduce((n, c) => {
+      const r = vigias[c.id]?.resumo()
+      return !r || r.situacao === 'deslogado' ? n : n + (p.tipos.mensagem ? r.conversas : 0) + (p.tipos.saque ? r.saques : 0)
+    }, 0)
+  }
+  // Aviso novo já leva o número. Aqui é quando ele muda sem aviso: algo foi resolvido no site.
+  const acertos = new Map() // endpoint -> { relogio, livreEm }
+  function conferirNumero() {
+    for (const a of d.aparelhos) {
+      const x = acertos.get(a.endpoint) || { livreEm: 0 }
+      const n = pendentes(prefDoAparelho(a))
+      if (!a.mostraNumero || x.relogio || n === a.numero) continue
+      acertos.set(a.endpoint, x)
+      // Junta mudanças seguidas; zerar não espera a folga.
+      x.relogio = setTimeout(async () => {
+        const agora = pendentes(prefDoAparelho(a))
+        if (d.aparelhos.includes(a) && agora !== a.numero) {
+          const ok = await mandar({ soNumero: true, titulo: 'Ronda', texto: agora ? `${agora} ${agora === 1 ? 'pendente' : 'pendentes'}` : 'Nada pendente' }, y => y === a, 86400, 'pendentes')
+          x.livreEm = Date.now() + (ok ? numeroMs * 4 : 60000)
+        }
+        x.relogio = null
+        if (x.livreEm <= Date.now() + numeroMs * 4) conferirNumero() // mudou durante o envio; se falhou, a rotina tenta depois
+      }, Math.max(numeroMs, n ? x.livreEm - Date.now() : 0))
+    }
+  }
+
+  // Problema chega a todos, até a quem desligou os avisos. O resto respeita a escolha de cada aparelho.
+  const quer = (a, tipo) => { const p = prefDoAparelho(a); return tipo === 'falha' || (p.ligado && p.tipos[tipo]) }
+  function emitir(ev, menos = '') {
+    d.historico.unshift({ id: crypto.randomUUID(), ...ev })
+    d.historico.length = Math.min(d.historico.length, 200)
+    cofre.salvar()
+    const aviso = { id: d.historico[0].id, tipo: ev.tipo, titulo: ev.casaNome ? `${ev.casaNome}: ${ev.titulo}` : ev.titulo, texto: ev.texto || '', casa: ev.casa }
+    // Espera a consulta terminar de atualizar as listas, para o número sair certo.
+    setImmediate(() => mandar(aviso, a => quer(a, ev.tipo) && !(menos && a.id === menos), ev.tipo === 'falha' ? 86400 : 3600))
+  }
+
+  // ---- casas ----
+  function montar(casa) {
+    if (vigias[casa.id]) vigias[casa.id].desligar()
+    const painel = new Painel(casa.origem, cofre.abrir(d.sessoes[casa.id]), cookies => { d.sessoes[casa.id] = cofre.fechar(cookies); cofre.salvar() })
+    const v = new Vigia({
+      casa, painel, salvo: d.estado[casa.id], intervaloMs, emitir,
+      tipos: tiposVigiados,
+      aoMudar: () => { d.estado[casa.id] = v.estadoParaSalvar(); cofre.salvar(); conferirNumero() },
+    })
+    vigias[casa.id] = v
+    if (d.sessoes[casa.id] && !painel.temSessao) { delete d.sessoes[casa.id]; v.falhou('deslogado', 'A chave do servidor mudou.') } // SEGREDO trocado
+    v.ligar()
+  }
+  d.casas.forEach(montar)
+
+  // ---- rotina: marca que está vivo, lembra de problema aberto e destrava vigia ----
+  if (d.vivoEm && Date.now() - d.vivoEm > quedaMs) {
+    emitir({ tipo: 'falha', titulo: 'Ronda de volta', texto: `Ficou fora do ar das ${hora(d.vivoEm)} às ${hora(Date.now())}. Confira as centrais desse período.`, em: Date.now() })
+  }
+  d.vivoEm = Date.now()
+  const lembrado = {}
+  let voltas = 0
+  let avisouDisco = false
+  const rotina = setInterval(() => {
+    d.vivoEm = Date.now()
+    cofre.salvar()
+    if (++voltas % 60 === 0) cofre.copiar()
+    conferirNumero()
+    if (cofre.falha && !avisouDisco) emitir({ tipo: 'falha', titulo: 'Ronda não consegue salvar', texto: 'Os avisos continuam, mas um reinício pode pedir login de novo. Veja o volume no Railway.', em: Date.now() })
+    avisouDisco = !!cofre.falha
+    for (const casa of d.casas) {
+      const v = vigias[casa.id]
+      if (v.situacao !== 'deslogado' && Date.now() - v.passoEm > 300000) { console.error(`[${casa.id}] vigia travado, religando`); v.ligar() }
+      if (!v.avisouFalha || !v.motivo) { delete lembrado[casa.id]; continue }
+      lembrado[casa.id] = lembrado[casa.id] || Date.now()
+      if (Date.now() - lembrado[casa.id] < lembreteMs) continue
+      lembrado[casa.id] = Date.now()
+      // Lembrete só para quem está com os avisos ligados: quem desligou já recebeu o primeiro.
+      mandar({ id: crypto.randomUUID(), titulo: `${casa.nome}: continua sem avisos`, texto: v.situacao === 'deslogado' ? `${v.motivo} Abra o Ronda e entre de novo.` : v.motivo, casa: casa.id }, a => prefDoAparelho(a).ligado)
+    }
+  }, rotinaMs)
+
+  // ---- ícones: ficam na memória; falha é esquecida em 10 minutos ----
+  const icones = {}
+  function iconeDe(casa) {
+    const i = icones[casa.id]
+    if (i && (i.ok || Date.now() - i.em < 600000)) return i.busca
+    const novo = icones[casa.id] = { em: Date.now(), ok: true }
+    novo.busca = marca.icone(casa.origem).catch(() => null).then(r => { novo.ok = !!r; return r })
+    return novo.busca
+  }
+
+  // ---- acesso ao app ----
+  const assinar = t => crypto.createHmac('sha256', chaveCookie).update(t).digest('base64url')
+  const iguais = (a, b) => crypto.timingSafeEqual(crypto.createHash('sha256').update(a).digest(), crypto.createHash('sha256').update(b).digest())
+  function autorizado(req) {
+    const m = /(?:^|;\s*)ronda=(\d+)\.([\w-]+)/.exec(req.headers.cookie || '')
+    return !!m && Number(m[1]) > Date.now() && iguais(m[2], assinar(m[1]))
+  }
+  let erros = []
+  function estado(id) {
+    // O app aberto acerta o próprio ícone com esta resposta: não precisa de push.
+    const numero = pendentes(prefDe(id))
+    for (const a of d.aparelhos) if (id && a.id === id && a.mostraNumero) a.numero = numero
+    return montarEstado(id, numero)
+  }
+  const montarEstado = (id, numero) => ({
+    ...prefDe(id), pendentes: numero, inscrito: d.aparelhos.some(a => a.id === id), aparelhos: d.aparelhos.length, chavePush: d.vapid.publicKey, agora: Date.now(),
+    historico: d.historico.filter(h => h.tipo === 'falha' || prefDe(id).tipos[h.tipo]).slice(0, 30),
+    casas: d.casas.map(c => ({ ...c, ...vigias[c.id].resumo() })),
+  })
+
+  function guardarPref(id, p) {
+    delete d.prefs[id]
+    d.prefs[id] = p
+    const usados = new Set(d.aparelhos.map(a => a.id))
+    const sobra = Object.keys(d.prefs).filter(k => k !== id && !usados.has(k)) // aparelhos que saíram; guarda só os últimos
+    for (const k of sobra.slice(0, Math.max(0, sobra.length - 20))) delete d.prefs[k]
+  }
+
+  async function api(req, res, rota) {
+    const responder = (status, corpo, extra = {}) => { res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', ...extra }); res.end(JSON.stringify(corpo)) }
+    let b = {}
+    if (req.method === 'POST') {
+      // JSON obrigatório: formulário de outro site não consegue enviar isso.
+      if (!/^application\/json/.test(req.headers['content-type'] || '')) return responder(415, { erro: 'Formato inválido.' })
+      let texto = ''
+      for await (const parte of req) { texto += parte; if (texto.length > 20000) return responder(413, { erro: 'Grande demais.' }) }
+      try { b = JSON.parse(texto || '{}') } catch (e) { return responder(400, { erro: 'JSON inválido.' }) }
+      if (!b || typeof b !== 'object') return responder(400, { erro: 'JSON inválido.' })
+    }
+    const chave = `${req.method} ${rota}`
+    const id = /^[\w-]{8,64}$/.exec(req.headers['x-aparelho'] || '')?.[0] || ''
+    if (chave === 'POST /api/acesso') {
+      erros = erros.filter(t => Date.now() - t < 15 * 60000)
+      if (erros.length >= 10) return responder(429, { erro: 'Muitas tentativas. Espere 15 minutos.' })
+      if (!iguais(String(b.senha || ''), senhaApp)) { erros.push(Date.now()); return responder(401, { erro: 'Senha do app incorreta.' }) }
+      const ate = String(Date.now() + SESSAO_MS)
+      return responder(200, { ok: true }, { 'set-cookie': `ronda=${ate}.${assinar(ate)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSAO_MS / 1000}${cookieSeguro ? '; Secure' : ''}` })
+    }
+    if (!autorizado(req)) return responder(401, { erro: 'Entre no app.' })
+    if (chave === 'GET /api/estado') return responder(200, estado(id))
+    if (chave === 'POST /api/aparelho') {
+      const i = b.inscricao
+      if (!i || !/^https:\/\//.test(i.endpoint || '') || !i.keys || !i.keys.p256dh || !i.keys.auth) return responder(400, { erro: 'Inscrição inválida.' })
+      if (id && !d.prefs[id]) {
+        const semId = d.aparelhos.some(a => a.endpoint === i.endpoint && !a.id)
+        guardarPref(id, structuredClone(semId && d.antigo || PREF_PADRAO))
+      }
+      d.aparelhos = [...d.aparelhos.filter(a => a.endpoint !== i.endpoint && !(id && a.id === id)), { ...(id && { id }), mostraNumero: b.numero === true, numero: 0, endpoint: i.endpoint, keys: { p256dh: i.keys.p256dh, auth: i.keys.auth } }].slice(-20)
+      cofre.salvar()
+      return responder(200, { ok: true })
+    }
+    if (chave === 'POST /api/teste') {
+      const n = await mandar({ id: crypto.randomUUID(), titulo: 'Ronda: teste', texto: 'Se você está vendo isto, os avisos chegam neste aparelho.' }, a => a.endpoint === String(b.endpoint || ''))
+      return n ? responder(200, { ok: true }) : responder(502, { erro: 'A inscrição deste aparelho venceu. Toque em Ligar notificações de novo.' })
+    }
+    if (chave === 'POST /api/ajustes') {
+      if (!id) return responder(400, { erro: 'Feche o Ronda e abra de novo.' }) // página de uma versão antiga
+      const p = structuredClone(prefDe(id))
+      for (const t of TIPOS) if (typeof b[t] === 'boolean') p.tipos[t] = b[t]
+      if (typeof b.ligado === 'boolean') p.ligado = b.ligado
+      guardarPref(id, p)
+      cofre.salvar()
+      conferirNumero()
+      return responder(200, estado(id))
+    }
+    if (chave === 'POST /api/casas') {
+      let origem = ''
+      try { origem = new URL(/^https?:\/\//.test(b.endereco) ? b.endereco : `https://${b.endereco}`).origin } catch (e) { /* inválido */ }
+      if (!/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(origem)) return responder(400, { erro: 'Endereço inválido. Exemplo: suacentral.com' })
+      const recusa = () => d.casas.some(c => c.origem === origem) ? 'Essa central já está na lista.' : d.casas.length >= 20 ? 'Limite de 20 centrais.' : ''
+      if (recusa()) return responder(400, { erro: recusa() })
+      const problema = await new Painel(origem).incompativel()
+      if (problema) return responder(400, { erro: problema })
+      const nome = String(b.nome || '').trim().slice(0, 40) || await marca.nome(origem) || new URL(origem).hostname
+      if (recusa()) return responder(400, { erro: recusa() }) // outro pedido pode ter entrado durante a checagem
+      const casa = { id: `casa${Date.now()}`, nome, origem }
+      d.casas.push(casa)
+      montar(casa)
+      cofre.salvar()
+      return responder(200, estado(id))
+    }
+    const mi = /^GET \/api\/casas\/(\w+)\/icone$/.exec(chave)
+    if (mi) {
+      const dona = d.casas.find(c => c.id === mi[1])
+      const i = dona && await iconeDe(dona)
+      if (!i) return responder(404, { erro: 'Sem ícone.' })
+      // SVG vem de outro site: isolado, não roda nada mesmo aberto direto.
+      res.writeHead(200, { 'content-type': i.tipo, 'cache-control': 'private, max-age=86400', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" })
+      return res.end(i.corpo)
+    }
+    const m = /^POST \/api\/casas\/(\w+)\/(entrar|sair|remover)$/.exec(chave)
+    const casa = m && d.casas.find(c => c.id === m[1])
+    if (!casa) return responder(404, { erro: 'Não encontrado.' })
+    if (m[2] === 'entrar') {
+      if (!b.usuario || !b.senha) return responder(400, { erro: 'Preencha usuário e senha.' })
+      const r = await vigias[casa.id].painel.entrar(String(b.usuario).trim(), String(b.senha), String(b.codigo || '').trim())
+      if (!r.ok) return responder(r.precisaCodigo && !r.erro ? 200 : 400, r)
+      d.estado[casa.id] = { avisouFalha: vigias[casa.id].avisouFalha } // se estava parada, o vigia avisa todos que voltou
+      montar(casa)
+      cofre.salvar()
+      return responder(200, { ok: true })
+    }
+    // Se houver outro aparelho ligado, ele fica sabendo que esta central parou.
+    const parou = (titulo, texto) => emitir({ tipo: 'falha', titulo, texto, casa: casa.id, casaNome: casa.nome, em: Date.now() }, id)
+    if (m[2] === 'sair') {
+      delete d.sessoes[casa.id]
+      delete d.estado[casa.id]
+      montar(casa)
+      parou('conta desconectada', 'Você saiu desta conta no Ronda. Os avisos dela pararam.')
+    }
+    if (m[2] === 'remover') {
+      vigias[casa.id].desligar()
+      delete vigias[casa.id]; delete d.sessoes[casa.id]; delete d.estado[casa.id]; delete icones[casa.id]
+      d.casas = d.casas.filter(c => c !== casa)
+      parou('removida da lista', 'Você tirou esta central do Ronda. Os avisos dela pararam.')
+    }
+    cofre.salvar()
+    conferirNumero()
+    return responder(200, estado(id))
+  }
+
+  const servidor = http.createServer(async (req, res) => {
+    res.setHeader('x-content-type-options', 'nosniff')
+    res.setHeader('referrer-policy', 'no-referrer')
+    res.setHeader('content-security-policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+    const rota = new URL(req.url, 'http://x').pathname
+    try {
+      if (rota === '/saude') { res.writeHead(200); return res.end('ok') } // o Railway reinicia quem falha aqui; disco com problema avisa por push
+      if (rota.startsWith('/api/')) return await api(req, res, rota)
+      const e = req.method === 'GET' && ESTATICOS[rota]
+      if (!e) { res.writeHead(404); return res.end('Não encontrado') }
+      res.writeHead(200, { 'content-type': e[1], 'cache-control': 'no-cache' })
+      res.end(fs.readFileSync(path.join(__dirname, 'public', e[0])))
+    } catch (err) {
+      console.error('erro', rota, err.message)
+      if (!res.headersSent) res.writeHead(500, { 'content-type': 'application/json' })
+      res.end('{"erro":"Erro no servidor."}')
+    }
+  })
+  servidor.encerrar = () => { clearInterval(rotina); acertos.forEach(x => clearTimeout(x.relogio)); d.vivoEm = Date.now(); Object.values(vigias).forEach(v => v.desligar()); cofre.gravar(); servidor.close() }
+  return servidor
+}
+
+// Aceita o nome da variável sem ligar para maiúscula, hífen ou underline: Secret-Key = SECRET_KEY.
+function variavel(env, ...nomes) {
+  const limpar = n => n.toLowerCase().replace(/[-_ ]/g, '')
+  for (const nome of nomes) {
+    const chave = Object.keys(env).find(k => limpar(k) === limpar(nome) && env[k])
+    if (chave) return env[chave]
+  }
+}
+
+module.exports = { criar, variavel }
+
+if (require.main === module) {
+  const env = process.env
+  const s = criar({
+    senhaApp: variavel(env, 'SENHA_APP', 'Password'), segredo: variavel(env, 'SEGREDO', 'Secret-Key'), pasta: env.PASTA_DADOS || path.join(__dirname, 'dados'),
+    intervaloMs: Math.max(1000, Number(env.INTERVALO_MS) || 2000), contato: env.CONTATO || (env.RAILWAY_PUBLIC_DOMAIN ? `https://${env.RAILWAY_PUBLIC_DOMAIN}` : undefined),
+  })
+  const porta = env.PORT || 3000
+  s.listen(porta, () => console.log(`Ronda no ar na porta ${porta}`))
+  for (const sinal of ['SIGTERM', 'SIGINT']) process.on(sinal, () => { s.encerrar(); process.exit(0) })
+}

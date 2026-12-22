@@ -1,0 +1,16 @@
+{
+  "name": "ronda",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Central de notificações em tempo real para painéis de atendimento, com push no celular.",
+  "main": "server.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "local": "node test/local.js",
+    "test": "node --test test/ronda.test.js",
+    "pacote": "node scripts/pacote.js"
+  },
+  "dependencies": { "web-push": "^3.6.7" }
+}
