@@ -78,7 +78,7 @@ Um servidor Node.js consulta as centrais a cada 2 segundos e manda Web Push para
 - **Equipe**: cada pessoa com o próprio login, vendo e recebendo só o que é dela.
 - **Vários negócios no mesmo app**: separe a loja da clínica, filtre a tela e silencie cada um, por aparelho.
 - **Privacidade na tela bloqueada**: o aviso mostra só a casa e o tipo. Nome, valor e mensagem, só para quem ligar.
-- **Fila e relatório**: passe a parte colorida para o lado e veja quem espera há mais tempo, com valor e filtro por saque ou mensagem, e o relatório de hoje, de ontem ou de um período.
+- **Fila e relatório**: passe a parte colorida para o lado e veja quem espera há mais tempo, com valor e filtro por saque ou mensagem, e o relatório de hoje, de ontem ou de um período, com saques pagos, recusados e com falha lidos do painel. Tocar num saque mostra os sinais de risco que o painel aponta.
 - **Seis cores de fundo**, além dos modos claro e escuro.
 - **Liga e desliga por aparelho**, sem desconectar as centrais.
 - **Login com 2FA** pelo app. A senha do painel nunca é gravada; só a sessão, cifrada.
@@ -126,6 +126,7 @@ lib/painel.js        conector do servidor: login com 2FA e consultas ao painel
 lib/cofre.js         estado do servidor em disco, com sessões cifradas e cópia de segurança
 lib/entrada.js       entrada universal: outro sistema manda o que ficou pendente e o que foi resolvido
 lib/pessoas.js       pessoas, senhas e aparelhos conectados
+lib/saques.js        detalhe de um saque e contas de pagos, recusados e falhas (só leitura)
 lib/marca.js         nome e ícone oficiais da central, lidos do site
 server.js            servidor HTTP, API, push e regras dos avisos
 public/              app web do servidor (HTML, CSS e JS sem framework) e service worker

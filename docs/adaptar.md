@@ -60,6 +60,10 @@ As listas são paginadas com `pagina` (começa em 1) e trazem `total`.
 
 Pagamento confirmado há mais de 30 minutos nunca vira aviso, para não avisar de coisa antiga.
 
+**Saques decididos** (opcional, para o relatório): a mesma lista com `status=pago`, `recusado` ou `falhou`, do pedido mais novo para o mais antigo. Usa `valor`, `status`, `created_at` e `decidido_em`. Sem isso, o relatório mostra os saques que saíram da fila.
+
+**Detalhe de um saque** (opcional): `GET /api/admin/saques/<id>`, com `saque`, `jogador`, `sinais` (`texto` e `tom`) e `outrosSaques`. Sem isso, a tela do saque mostra só o valor e o botão para abrir o painel.
+
 ### Nome e ícone
 
 `lib/marca.js` lê `/manifest.webmanifest` (campos `short_name` e `icons`) e, se não achar, os `<link rel="icon">` da página inicial. Só aceita ícones do próprio site.

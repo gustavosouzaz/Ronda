@@ -372,16 +372,18 @@ function linhaFila(f, c) {
   const oque = [f.titulo || (f.valor ? reais(f.valor) : TIPO_FILA[f.tipo]), f.quem].filter(Boolean).join(' · ')
   const passou = st.agora - f.desde
   const conteudo = [marcaDe(c), el('span', { className: 'info' }, el('strong', {}, c.nome, ...(f.vip ? [el('span', { className: 'vip', textContent: 'VIP' })] : [])), el('small', { textContent: oque })), el('time', { textContent: espera(passou), className: passou > 15 * 60000 ? 'demora' : '' })]
-  const destino = c.entrada ? f.link : `${c.origem}/admin/${f.tipo === 's' ? 'financeiro' : 'mensagens'}`
+  if (f.tipo === 's') return el('button', { type: 'button', className: 'espera-linha', onclick: () => abrirSaque(f, c) }, ...conteudo)
+  const destino = c.entrada ? f.link : `${c.origem}/admin/mensagens`
   return destino ? el('a', { className: 'espera-linha', href: destino, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo)
     : el('button', { type: 'button', className: 'espera-linha', onclick: () => { $('#janelaFila').close(); abrirItens(c.id) } }, ...conteudo)
 }
 function desenharTempo() {
+  buscarPagos()
   const casas = new Map(naVista().map(c => [c.id, c]))
   const todos = st.fila.filter(f => casas.has(f.casa))
   if (filtroFila && !todos.some(f => f.tipo === filtroFila)) filtroFila = ''
   const fila = todos.filter(f => !filtroFila || f.tipo === filtroFila)
-  const assinatura = JSON.stringify([filtroFila, filtro, st.dia, dias, rel && [rel.chave, rel.em], todos.map(f => [f, espera(st.agora - f.desde)]), st.hoje, [...casas.values()].map(c => c.nome)])
+  const assinatura = JSON.stringify([filtroFila, filtro, st.dia, dias, rel && [rel.chave, rel.em], pagos && [pagos.chave, pagos.em, !!pagos.casas], todos.map(f => [f, espera(st.agora - f.desde)]), st.hoje, [...casas.values()].map(c => c.nome)])
   if (assinatura === ultimoTempo) return
   ultimoTempo = assinatura
 
@@ -403,6 +405,45 @@ function ficha(texto, ligada, aoTocar) {
   b.setAttribute('aria-pressed', ligada)
   return b
 }
+// ---- saque em detalhe: os sinais de risco que o painel mostra, sem CPF, telefone nem PIX ----
+const TOM = t => /perig|danger|ruim|crit|risco|alto|erro|verm|red|negat|bad/i.test(t) ? 'ruim' : /aten|alert|avis|warn|medi|méd|amar|yellow|orange/i.test(t) ? 'atencao' : /ok|bom|bem|good|posit|verde|green|succ|baixo/i.test(t) ? 'bom' : ''
+const quandoFoi = x => { const ms = Date.parse(x); return Number.isNaN(ms) ? '' : `${/^\d/.test(dia(ms)) ? new Date(ms).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : dia(ms).toLowerCase()}, ${new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` }
+const NOME_STATUS = { pago: 'Pago', recusado: 'Recusado', falhou: 'Falhou', processando: 'Processando', aguardando_aprovacao: 'Aguardando' }
+let saqueAberto = ''
+async function abrirSaque(f, c) {
+  const id = f.item.slice(1)
+  saqueAberto = `${c.id}|${id}`
+  const este = saqueAberto
+  $('#saqueIcone').replaceChildren(marcaDe(c))
+  $('#saqueCasa').textContent = c.nome
+  $('#saqueValor').textContent = f.valor ? reais(f.valor) : 'Saque'
+  $('#saqueQuem').textContent = [f.quem, f.vip && 'VIP', `esperando há ${espera(st.agora - f.desde).replace('agora', 'menos de 1 min')}`].filter(Boolean).join(' · ')
+  $('#saqueAbrir').href = `${c.origem}/admin/financeiro`
+  $('#saqueCorpo').replaceChildren(el('p', { className: 'buscando', textContent: 'Buscando os sinais no painel…' }))
+  $('#janelaSaque').showModal()
+  let partes
+  try { partes = detalheSaque(await pedir(`/api/casas/${c.id}/saque/${id}`)) } catch (e) { partes = [el('p', { className: 'nota aEsquerda', textContent: e.message })] }
+  if (saqueAberto === este) $('#saqueCorpo').replaceChildren(...partes)
+}
+$('#janelaSaque').addEventListener('close', () => { saqueAberto = ''; $('#saqueCorpo').replaceChildren() })
+function detalheSaque(s) {
+  const sinais = [...(s.terceiro ? [{ texto: 'A chave PIX é de outra pessoa.', tom: 'ruim' }] : []), ...(s.revisao ? [{ texto: s.revisao, tom: 'atencao' }] : []), ...s.sinais]
+  const k = s.conta
+  const dados = [
+    ['Conta criada há', k.dias !== null && plural(k.dias, 'dia', 'dias')], ['Saldo', k.saldo !== null && reais(k.saldo)],
+    ['Depositou no total', k.depositado !== null && reais(k.depositado)], ['Já sacou', k.sacado !== null && reais(k.sacado)],
+    ['Apostou no total', k.apostado !== null && reais(k.apostado)], ['Lucro do jogador', k.lucro !== null && reais(k.lucro)],
+    ['Último depósito', k.ultimoDeposito !== null && [reais(k.ultimoDeposito), quandoFoi(k.ultimoDepositoEm)].filter(Boolean).join(', ')], ['Apostou depois dele', k.apostadoDepois !== null && reais(k.apostadoDepois)],
+  ].filter(x => x[1])
+  return [
+    el('h3', { textContent: 'Sinais do painel' }),
+    sinais.length ? el('div', { className: 'sinais' }, ...sinais.map(x => el('div', { className: `sinal ${TOM(x.tom)}`, textContent: x.texto }))) : el('p', { className: 'nota aEsquerda', textContent: 'O painel não apontou nenhum sinal.' }),
+    ...(dados.length ? [el('h3', { textContent: 'Conta' }), el('dl', { className: 'dados' }, ...dados.map(([n, v]) => el('div', {}, el('dt', { textContent: n }), el('dd', { textContent: v }))))] : []),
+    el('h3', { textContent: 'Outros saques' }),
+    ...(s.outros.length ? s.outros.map(o => el('div', { className: 'outroSaque' }, el('b', { textContent: o.valor === null ? '–' : reais(o.valor) }), el('span', { textContent: [NOME_STATUS[o.status] || o.status, quandoFoi(o.em)].filter(Boolean).join(' · ') }))) : [el('p', { className: 'nota aEsquerda', textContent: 'É o primeiro.' })]),
+  ]
+}
+
 $('#verFila').onclick = () => $('#janelaFila').showModal()
 
 // ---- relatório: hoje, ontem, os dois dias antes e um período à escolha ----
@@ -426,6 +467,35 @@ async function buscarRelatorio() {
   } catch (e) { if (rel.chave === chave) { rel.dias = rel.dias || []; $('#janelaRelatorio .erro').textContent = e.message } }
   desenharTempo()
 }
+// Pagos, recusados e falhas vêm do painel, e só quando o relatório está na tela: não pesa para ninguém.
+let pagos = null
+const relatorioNaTela = () => $('#janelaRelatorio').open || Math.round($('#paginas').scrollLeft / ($('#paginas').clientWidth || 1)) === 2
+async function buscarPagos() {
+  if (!relatorioNaTela() || document.visibilityState !== 'visible') return
+  const [de, ate] = faixa()
+  const chave = `${de}|${ate}`
+  if (pagos?.chave === chave && Date.now() - pagos.em < 60000) return
+  const este = pagos = { chave, em: Date.now(), casas: pagos?.chave === chave ? pagos.casas : null }
+  try {
+    const r = await pedir(`/api/relatorio/saques?de=${de}&ate=${ate}`)
+    if (pagos !== este) return
+    pagos = { chave, em: Date.now(), casas: r.casas }
+    desenharTempo()
+  } catch (e) { /* fica com a conta do próprio Ronda */ }
+}
+// { pago: { n, v }, recusado, falhou } das centrais na tela, ou null se o painel de alguma não respondeu.
+function decididosEm(casas, umDia) {
+  const lidas = [...casas.values()].filter(c => !c.entrada && c.situacao === 'ok')
+  if (!pagos?.casas || pagos.chave !== faixa().join('|') || !lidas.length || lidas.some(c => !pagos.casas[c.id])) return null
+  const t = { pago: { n: 0, v: 0 }, recusado: { n: 0, v: 0 }, falhou: { n: 0, v: 0 }, completo: true }
+  for (const c of lidas) {
+    t.completo = t.completo && pagos.casas[c.id].completo
+    for (const [dia, x] of Object.entries(pagos.casas[c.id].dias)) if (!umDia || dia === umDia) for (const s of ['pago', 'recusado', 'falhou']) if (x[s]) { t[s].n += x[s].n; t[s].v += x[s].v }
+  }
+  return t
+}
+const naoPagos = t => [t.recusado.n && plural(t.recusado.n, 'recusado', 'recusados'), t.falhou.n && plural(t.falhou.n, 'falhou', 'falharam')].filter(Boolean).join(' · ')
+
 function escolherDia(qual) {
   dias = qual === 'periodo' ? { qual, de: dias.de || diaMenos(6), ate: dias.ate || st.dia } : { ...dias, qual }
   if (qual === 'periodo') {
@@ -445,7 +515,7 @@ $('#datas').onchange = () => {
   desenharTempo()
 }
 $('#datas').onsubmit = e => e.preventDefault()
-$('#verRelatorio').onclick = () => $('#janelaRelatorio').showModal()
+$('#verRelatorio').onclick = () => { $('#janelaRelatorio').showModal(); desenharTempo() }
 
 const somar = (lista, tipo) => lista.reduce((a, c) => { for (const [k, n] of Object.entries(c[tipo] || {})) a[k] = (a[k] || 0) + n; return a }, { chegou: 0, resolvidos: 0, tempo: 0, medidos: 0, valor: 0 })
 function resumir(lista) {
@@ -453,10 +523,10 @@ function resumir(lista) {
   const medidos = m.medidos + s.medidos + e.medidos
   return { m, s, e, d, media: medidos ? espera((m.tempo + s.tempo + e.tempo) / medidos).replace('agora', '< 1 min') : '–' }
 }
-function contas(r, completo) {
-  const uma = (valor, nome, extra) => el('div', { className: 'conta' }, el('b', { textContent: valor }), el('span', { textContent: nome }), ...(extra ? [el('small', { textContent: extra })] : []))
+function contas(r, completo, dec) {
+  const uma = (valor, nome, extra) => el('div', { className: 'conta' }, el('b', { textContent: valor }), el('span', { textContent: nome }), ...[extra].flat().filter(Boolean).map(x => el('small', { textContent: x })))
   return [
-    uma(r.s.resolvidos, r.s.resolvidos === 1 ? 'saque resolvido' : 'saques resolvidos', r.s.valor && reais(r.s.valor)),
+    dec ? uma(dec.pago.n, dec.pago.n === 1 ? 'saque pago' : 'saques pagos', [dec.pago.v && reais(dec.pago.v), ...naoPagos(dec).split(' · ')]) : uma(r.s.resolvidos, r.s.resolvidos === 1 ? 'saque resolvido' : 'saques resolvidos', r.s.valor && reais(r.s.valor)),
     uma(r.m.resolvidos, r.m.resolvidos === 1 ? 'mensagem respondida' : 'mensagens respondidas'),
     uma(r.d.chegou, r.d.chegou === 1 ? 'depósito' : 'depósitos', r.d.valor && reais(r.d.valor)),
     uma(r.media, 'tempo médio'),
@@ -479,24 +549,30 @@ function desenharRelatorio(casas) {
   }
   const daVista = x => Object.entries(x.casas).filter(([id]) => casas.has(id))
   const r = resumir(porDia.flatMap(x => daVista(x).map(y => y[1])))
-  $('#hoje').replaceChildren(...contas(r))
+  const dec = decididosEm(casas)
+  $('#hoje').replaceChildren(...contas(r, false, dec))
 
-  const partesRel = [el('div', { className: 'contas' }, ...contas(r, true))]
-  if (porDia.length > 1 && porDia.length <= 31) {
-    const totais = porDia.map(x => { const y = resumir(daVista(x).map(z => z[1])); return y.m.resolvidos + y.s.resolvidos + y.e.resolvidos })
-    const maior = Math.max(1, ...totais)
-    const passo = Math.ceil(porDia.length / 8)
-    partesRel.push(el('h3', { textContent: 'Resolvidos por dia' }), el('div', { className: 'barras' }, ...porDia.map((x, i) => {
-      const barra = el('i', { title: `${nomeDia(x.dia, curto)}: ${totais[i]}` })
-      barra.style.height = `${totais[i] / maior * 78}%`
-      return el('div', {}, String(porDia.length <= 10 ? totais[i] : ''), barra, el('span', { textContent: i % passo ? '\u00a0' : nomeDia(x.dia, { day: 'numeric' }) }))
+  const partesRel = [el('div', { className: 'contas' }, ...contas(r, true, dec))]
+  const barras = (titulo, lista) => { // lista: [{ dia, n }]
+    const maior = Math.max(1, ...lista.map(x => x.n))
+    const passo = Math.ceil(lista.length / 8)
+    partesRel.push(el('h3', { textContent: titulo }), el('div', { className: 'barras' }, ...lista.map((x, i) => {
+      const barra = el('i', { title: `${nomeDia(x.dia, curto)}: ${x.n}` })
+      barra.style.height = `${x.n / maior * 78}%`
+      return el('div', {}, String(lista.length <= 10 ? x.n : ''), barra, el('span', { textContent: i % passo ? '\u00a0' : nomeDia(x.dia, { day: 'numeric' }) }))
     })))
   }
-  const linhas = [...casas.values()].map(c => [c, resumir(porDia.map(x => x.casas[c.id]).filter(Boolean))]).filter(([, y]) => y.m.chegou + y.s.chegou + y.e.chegou + y.d.chegou + y.m.resolvidos + y.s.resolvidos + y.e.resolvidos)
-  if (linhas.length) partesRel.push(el('h3', { textContent: 'Por central' }), ...linhas.map(([c, y]) => el('div', { className: 'porCasa' }, marcaDe(c), el('span', { className: 'info' }, el('strong', { textContent: c.nome }), el('small', { textContent: [
-    y.s.resolvidos && `${plural(y.s.resolvidos, 'saque', 'saques')}${y.s.valor ? ` (${reais(y.s.valor)})` : ''}`, y.m.resolvidos && plural(y.m.resolvidos, 'mensagem', 'mensagens'), y.e.resolvidos && plural(y.e.resolvidos, 'outro', 'outros'), y.d.chegou && `${plural(y.d.chegou, 'depósito', 'depósitos')}${y.d.valor ? ` (${reais(y.d.valor)})` : ''}`, y.media !== '–' && `média ${y.media}`,
+  const todosDias = []
+  for (let x = new Date(`${de}T12:00:00Z`); x.toISOString().slice(0, 10) <= ate && todosDias.length < 32; x.setUTCDate(x.getUTCDate() + 1)) todosDias.push(x.toISOString().slice(0, 10))
+  if (dec && todosDias.length > 1 && todosDias.length < 32) barras('Saques pagos por dia', todosDias.map(x => ({ dia: x, n: decididosEm(casas, x).pago.n })))
+  else if (porDia.length > 1 && porDia.length <= 31) {
+    barras('Resolvidos por dia', porDia.map(x => { const y = resumir(daVista(x).map(z => z[1])); return { dia: x.dia, n: y.m.resolvidos + y.s.resolvidos + y.e.resolvidos } }))
+  }
+  const linhas = [...casas.values()].map(c => [c, resumir(porDia.map(x => x.casas[c.id]).filter(Boolean)), dec && decididosEm(new Map([[c.id, c]]))]).filter(([, y, z]) => (z && z.pago.n + z.recusado.n + z.falhou.n) || y.m.chegou + y.s.chegou + y.e.chegou + y.d.chegou + y.m.resolvidos + y.s.resolvidos + y.e.resolvidos)
+  if (linhas.length) partesRel.push(el('h3', { textContent: 'Por central' }), ...linhas.map(([c, y, z]) => el('div', { className: 'porCasa' }, marcaDe(c), el('span', { className: 'info' }, el('strong', { textContent: c.nome }), el('small', { textContent: [
+    z ? z.pago.n && `${plural(z.pago.n, 'saque pago', 'saques pagos')} (${reais(z.pago.v)})` : y.s.resolvidos && `${plural(y.s.resolvidos, 'saque', 'saques')}${y.s.valor ? ` (${reais(y.s.valor)})` : ''}`, z && naoPagos(z), y.m.resolvidos && plural(y.m.resolvidos, 'mensagem', 'mensagens'), y.e.resolvidos && plural(y.e.resolvidos, 'outro', 'outros'), y.d.chegou && `${plural(y.d.chegou, 'depósito', 'depósitos')}${y.d.valor ? ` (${reais(y.d.valor)})` : ''}`, y.media !== '–' && `média ${y.media}`,
   ].filter(Boolean).join(' · ') || 'Chegou, ainda sem resolver' })))))
-  partesRel.push(el('p', { className: 'nota aEsquerda', textContent: `Saque resolvido é o que saiu da fila: o Ronda ainda não sabe se foi aprovado ou recusado.${rel?.primeiro && de < rel.primeiro ? ` A contagem começou em ${nomeDia(rel.primeiro, curto)}.` : ''}` }))
+  partesRel.push(el('p', { className: 'nota aEsquerda', textContent: `${dec ? `Os saques vêm direto do painel, pelo dia da decisão.${dec.completo ? '' : ' São muitos neste período, então a conta pode estar incompleta: escolha menos dias.'}` : 'Saque resolvido é o que saiu da fila, pago ou não.'}${rel?.primeiro && de < rel.primeiro ? ` Mensagens, depósitos e tempo médio o Ronda conta desde ${nomeDia(rel.primeiro, curto)}.` : ''}` }))
   $('#relatorio').replaceChildren(...partesRel)
 }
 const paginas = $('#paginas')
@@ -506,6 +582,8 @@ function marcarPagina() {
   pontos.forEach((p, i) => p.setAttribute('aria-current', i === n))
 }
 paginas.addEventListener('scroll', marcarPagina, { passive: true })
+let parouDeRolar
+paginas.addEventListener('scroll', () => { clearTimeout(parouDeRolar); parouDeRolar = setTimeout(() => { if (st) desenharTempo() }, 120) }, { passive: true })
 pontos.forEach((p, i) => { p.onclick = () => paginas.scrollTo({ left: i * paginas.clientWidth, behavior: semMovimento() ? 'auto' : 'smooth' }) })
 marcarPagina()
 

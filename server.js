@@ -8,6 +8,7 @@ const { Cofre } = require('./lib/cofre')
 const { Painel } = require('./lib/painel')
 const { Vigia } = require('./lib/vigia')
 const { Entrada, novaChave, hash } = require('./lib/entrada')
+const { resumirSaque, contarDecididos } = require('./lib/saques')
 const marca = require('./lib/marca')
 const { DONO, NINGUEM, SENHA_MIN, PARADO_MS, resumo, iguais, senhaNova, cifrarSenha, conferirSenha, nomeDoAparelho, lerPessoa } = require('./lib/pessoas')
 
@@ -19,7 +20,8 @@ const ESTATICOS = {
   '/selo.png': ['selo.png', 'image/png'], '/icone-180.png': ['icone-180.png', 'image/png'], '/icone-192.png': ['icone-192.png', 'image/png'], '/icone-512.png': ['icone-512.png', 'image/png'],
 }
 // O aviso sai curto: a casa e o que chegou. Nome, valor e mensagem só para quem pedir.
-const CURTO = { mensagem: 'Nova mensagem', saque: 'Saque para aprovar', deposito: 'Depósito confirmado' }
+const CURTO = { mensagem: '💬 Mensagem nova', saque: '💰 Saque para aprovar', deposito: '✅ Depósito confirmado' }
+const EMOJI = { mensagem: '💬', saque: '💰', deposito: '✅' }
 const MAX_DIAS = 92 // contas por dia, sem dado de cliente
 const MAX_ABERTOS = 2200 // o push inteiro tem de caber em 4 KB
 const lerPublico = arquivo => fs.readFileSync(path.join(__dirname, 'public', arquivo))
@@ -170,7 +172,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     const aviso = { id: d.historico[0].id, tipo: ev.tipo, titulo: dono ? `${dono}: ${ev.titulo}` : ev.titulo, texto: ev.texto || '', casa: ev.casa, ...(ev.item && { chave: `${ev.casa}.${ev.item}` }) }
     const comum = ev.tipo !== 'falha' && ev.tipo !== 'acesso'
     if (comum) aviso.nuncaDetalhar = !!g?.discreto
-    if (comum) aviso.curto = { titulo: dono, texto: ev.quantos ? ev.titulo : CURTO[ev.tipo] || ev.tipoNome }
+    if (comum) aviso.curto = { titulo: dono, texto: ev.quantos ? `${EMOJI[ev.tipo]} ${ev.titulo}` : CURTO[ev.tipo] || `🔔 ${ev.tipoNome}` }
     if (ev.tipo === 'deposito' && ev.casa) contar(ev.casa, 'd', { chegou: ev.quantos || 1, valor: ev.valor || 0 })
     // Espera a consulta terminar de atualizar as listas, para o número sair certo.
     setImmediate(() => mandar(aviso, a => quer(a, ev) && !(menos && a.id === menos), comum ? 3600 : 86400))
@@ -215,8 +217,18 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   function filaDe(p, pes) {
     return casasDe(pes).filter(c => !mudo(p, c)).flatMap(c => {
       const v = vigias[c.id]
-      return v.abertos(tiposDe(p, c)).filter(i => d.esperas[c.id]?.itens[i]).map(i => ({ casa: c.id, tipo: i[0], ...v.info(i), desde: d.esperas[c.id].itens[i].desde }))
+      return v.abertos(tiposDe(p, c)).filter(i => d.esperas[c.id]?.itens[i]).map(i => ({ casa: c.id, item: i, tipo: i[0], ...v.info(i), desde: d.esperas[c.id].itens[i].desde }))
     }).sort((a, b) => a.desde - b.desde).slice(0, 100)
+  }
+
+  // ---- saques decididos: contas lidas do painel quando alguém abre o relatório, guardadas por pouco tempo na memória ----
+  const decididos = {} // central -> { desde, em, busca }
+  function decididosDe(casa, desde, temHoje) {
+    const g = decididos[casa.id]
+    if (g && g.desde <= desde && Date.now() - g.em < (temHoje ? 60000 : 600000)) return g.busca
+    const novo = decididos[casa.id] = { desde: g && g.desde < desde && Date.now() - g.em < 3600000 ? g.desde : desde, em: Date.now() }
+    novo.busca = contarDecididos(vigias[casa.id].painel, novo.desde, diaDe).catch(() => null).then(r => { if (!r && decididos[casa.id] === novo) delete decididos[casa.id]; return r })
+    return novo.busca
   }
 
   // ---- casas ----
@@ -462,11 +474,18 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       cofre.salvar()
       return responder(200, { ok: true })
     }
-    if (chave === 'GET /api/relatorio') {
+    if (chave === 'GET /api/relatorio' || chave === 'GET /api/relatorio/saques') {
       const q = new URL(req.url, 'http://x').searchParams
       const [de, ate] = [q.get('de') || '', q.get('ate') || '']
       const vale = x => /^\d{4}-\d\d-\d\d$/.test(x) && !Number.isNaN(Date.parse(x))
       if (!vale(de) || !vale(ate) || de > ate) return responder(400, { erro: 'Confira as datas do período.' })
+      if (Date.parse(ate) - Date.parse(de) > 92 * 86400000) return responder(400, { erro: 'Escolha um período de até 3 meses.' })
+      if (rota === '/api/relatorio/saques') {
+        const lidas = casasDe(eu).filter(c => !c.entrada && vigias[c.id].situacao === 'ok')
+        const r = await Promise.all(lidas.map(c => decididosDe(c, de, ate >= diaDe(Date.now()))))
+        const doPeriodo = x => x && { completo: x.completo, dias: Object.fromEntries(Object.entries(x.dias).filter(([dia]) => dia >= de && dia <= ate)) }
+        return responder(200, { casas: Object.fromEntries(lidas.map((c, i) => [c.id, doPeriodo(r[i])]).filter(x => x[1])) })
+      }
       const minhas = casasDe(eu).map(c => c.id)
       const dias = Object.keys(d.dias).filter(x => x >= de && x <= ate).sort()
       return responder(200, { dias: dias.map(x => ({ dia: x, casas: Object.fromEntries(minhas.filter(c => d.dias[x][c]).map(c => [c, d.dias[x][c]])) })), primeiro: Object.keys(d.dias).sort()[0] || '' })
@@ -625,6 +644,16 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       cofre.salvar()
       return responder(200, estado(id))
     }
+    // Detalhe de um saque que está na fila. Vem do painel na hora e não fica guardado.
+    const ms = /^GET \/api\/casas\/(\w+)\/saque\/([\w-]{1,64})$/.exec(chave)
+    if (ms) {
+      const dona = casasDe(eu).find(c => c.id === ms[1] && !c.entrada)
+      if (!dona || !vigias[dona.id].saques?.includes(ms[2])) return responder(404, { erro: 'Esse saque já saiu da fila.' })
+      const r = await vigias[dona.id].painel.pedir(`/api/admin/saques/${ms[2]}`)
+      const resumoDele = r.ok && resumirSaque(r.json)
+      if (!resumoDele) return responder(502, { erro: 'O painel não mostrou os detalhes agora. Abra o saque no painel.' })
+      return responder(200, resumoDele)
+    }
     const mi = /^GET \/api\/casas\/(\w+)\/icone$/.exec(chave)
     if (mi) {
       const dona = casasDe(eu).find(c => c.id === mi[1])
@@ -685,6 +714,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       delete vigias[casa.id]; delete d.sessoes[casa.id]; delete d.estado[casa.id]; delete icones[casa.id]
       d.casas = d.casas.filter(c => c !== casa)
       delete d.esperas[casa.id]
+      delete decididos[casa.id]
       for (const dia of Object.values(d.dias)) delete dia[casa.id]
       d.historico = d.historico.filter(h => h.casa !== casa.id) // os avisos dela saem junto
       esquecerMudos(k => k === `c:${casa.id}` || k.startsWith(`t:${casa.id}:`))

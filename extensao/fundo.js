@@ -79,7 +79,7 @@ function guardarNoHistorico(item) {
 
 // ---- notificações ----
 // Uma por central e por tipo: a nova substitui a anterior, nada empilha. "Voltou" substitui "parou".
-const CURTO = { mensagem: 'Nova mensagem', saque: 'Saque para aprovar', deposito: 'Depósito confirmado' }
+const CURTO = { mensagem: '💬 Mensagem nova', saque: '💰 Saque para aprovar', deposito: '✅ Depósito confirmado' }
 async function notificar(ev, detalhes = true) {
   const curto = !detalhes && CURTO[ev.tipo] // problema de conexão continua explicado
   const id = `${ev.casa}|${ev.tipo}`

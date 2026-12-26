@@ -2,7 +2,7 @@
 const http = require('node:http')
 const ICONE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#0a7d5a"/><circle cx="5" cy="5" r="2.6" fill="#ffd23c"/></svg>'
 function painelFalso({ nome = 'Casa Falsa', icone = ICONE } = {}) {
-  const p = { conversas: [], saques: [], depositos: [], sessaoValida: true, forcar: 0, escritas: 0, csrfOk: true }
+  const p = { conversas: [], saques: [], depositos: [], decididos: [], detalhe: null, sessaoValida: true, forcar: 0, escritas: 0, csrfOk: true }
   const s = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x')
     const json = (st, b, h = {}) => { res.writeHead(st, { 'content-type': 'application/json', ...h }); res.end(JSON.stringify(b)) }
@@ -29,9 +29,11 @@ function painelFalso({ nome = 'Casa Falsa', icone = ICONE } = {}) {
     const fatia = (l, n) => l.slice((pag - 1) * n, pag * n)
     if (u.pathname === '/api/admin/mensagens') return json(200, { conversas: fatia(p.conversas, 20), total: p.conversas.length })
     if (u.pathname === '/api/admin/financeiro') {
-      const l = u.searchParams.get('tipo') === 'saques' ? p.saques : p.depositos
+      const status = u.searchParams.get('status')
+      const l = u.searchParams.get('tipo') !== 'saques' ? p.depositos : status === 'aguardando_aprovacao' ? p.saques : p.decididos.filter(x => x.status === status)
       return json(200, { itens: fatia(l, Number(u.searchParams.get('porPagina'))), total: l.length })
     }
+    if (u.pathname.startsWith('/api/admin/saques/') && p.detalhe) return json(200, p.detalhe(u.pathname.split('/').pop()))
     json(404, {})
   })
   return new Promise(ok => s.listen(0, '127.0.0.1', () => ok(Object.assign(p, { origem: `http://127.0.0.1:${s.address().port}`, fechar: () => { s.closeAllConnections(); s.close() } }))))

@@ -114,6 +114,22 @@ dialog .demora{background:var(--perigo);color:var(--fundo)}
 .vip{margin-left:6px;padding:1px 7px;border-radius:8px;background:rgb(255 255 255/.22);font-size:12px;font-weight:600;vertical-align:1px}
 dialog .vip{background:var(--linha)}
 #filaToda{margin-top:14px}
+/* saque em detalhe */
+#saqueCasa{color:var(--fraco);font-size:15px}
+#janelaSaque h2{font-size:32px;font-variant-numeric:tabular-nums}
+#janelaSaque .principal{margin-top:22px}
+.sinais{display:grid;gap:8px;margin-top:10px}
+.sinal{display:flex;gap:11px;padding:12px 14px;border-radius:16px;background:var(--toque);font-size:16px}
+.sinal::before{content:"";flex:none;width:10px;height:10px;margin-top:7px;border-radius:50%;background:var(--fraco)}
+.sinal.bom::before{background:#12a47c}.sinal.atencao::before{background:#e39a14}.sinal.ruim::before{background:var(--perigo)}
+.dados{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;margin:10px 0 0}
+.dados div{min-width:0}
+.dados dt{font-size:14px;color:var(--fraco)}
+.dados dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.outroSaque{display:flex;justify-content:space-between;gap:12px;padding:9px 0;font-size:16px}
+.outroSaque+.outroSaque{border-top:1px solid var(--linha)}
+.outroSaque span{color:var(--fraco);text-align:right}
+.buscando{padding:26px 0;text-align:center;color:var(--fraco);animation:indo 1.2s ease-in-out infinite}
 /* relatório */
 .datas{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .datas input{min-width:0;padding:0 12px;-webkit-appearance:none;appearance:none}

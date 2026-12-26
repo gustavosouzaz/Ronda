@@ -600,14 +600,14 @@ test('aviso padrão é curto: só a casa e o tipo; detalhes só para quem ligar'
   await c.manda({ id: 9, tipo: 'Pedido novo', titulo: 'Pedido da Ana', texto: 'Rua X' })
   const meus = () => c.pushes.filter(x => x.a.endpoint.endsWith('/eu') && !x.soNumero)
   await ate(() => meus().length === 3)
-  assert.deepEqual(meus().map(x => [x.titulo, x.texto]).sort(), [['Casa', 'Nova mensagem'], ['Casa', 'Saque para aprovar'], ['Minha loja', 'Pedido novo']])
+  assert.deepEqual(meus().map(x => [x.titulo, x.texto]).sort(), [['Casa', '💬 Mensagem nova'], ['Casa', '💰 Saque para aprovar'], ['Minha loja', '🔔 Pedido novo']])
   assert.doesNotMatch(JSON.stringify(meus().map(({ a, o, ...x }) => x)), /Ana|Rua|"s7"|u8|10,00|"oi"/)
   await c.pedir('/api/ajustes', { detalhes: true }, DE.eu)
   c.p.saques = [sq(9), ...c.p.saques]
   await ate(() => meus().some(x => /R\$/.test(x.titulo)))
   await c.pedir('/api/ajustes', { detalhes: false }, DE.eu)
   c.p.conversas = Array.from({ length: 6 }, (_, i) => msg(i + 20))
-  await ate(() => meus().some(x => x.titulo === 'Casa' && x.texto === '6 mensagens novas'))
+  await ate(() => meus().some(x => x.titulo === 'Casa' && x.texto === '💬 6 mensagens novas'))
   c.p.sessaoValida = false
   await ate(() => meus().some(x => /Entre de novo/.test(x.titulo)))
 })
@@ -660,7 +660,7 @@ test('negócios: esconder detalhes na clínica vale para todos os aparelhos e n�
   const { c, Loja, Clínica } = await tresNegocios(t)
   await c.pedir(`/api/grupos/${Clínica.g}/editar`, { discreto: true }, DE.eu)
   await Clínica.manda({ id: 1, tipo: 'Consulta', titulo: 'Maria, retorno' }); await Loja.manda({ id: 1, titulo: 'Pedido da Ana' })
-  await ate(() => c.pushes.filter(x => x.titulo === 'Clínica · Sistema' && x.texto === 'Consulta').length === 3 && quem(c, /Pedido da Ana/).length === 3)
+  await ate(() => c.pushes.filter(x => x.titulo === 'Clínica · Sistema' && x.texto === '🔔 Consulta').length === 3 && quem(c, /Pedido da Ana/).length === 3)
   assert.doesNotMatch(JSON.stringify(c.pushes.map(({ a, o, ...x }) => x)), /Maria/)
 })
 
@@ -851,6 +851,47 @@ test('fila de espera e resumo do dia: contam certo, sem nome de cliente e só do
   c.p.sessaoValida = false // sem conexão, nada vira "resolvido"
   await ate(async () => (await c.pedir('/api/estado', undefined, dono)).casas.find(x => x.id === 'casa').situacao === 'deslogado')
   assert.equal((await c.pedir('/api/estado', undefined, dono)).hoje.casa.m.resolvidos, 1)
+})
+
+test('saque em detalhe: mostra o risco, nunca CPF, telefone, nome ou PIX, e só para quem vê a central', async t => {
+  const { c, dono, ana } = await equipe(t)
+  await c.pedir('/api/casas/casa/entrar', { usuario: 'ana', senha: 'senha-certa', codigo: '123456' }, dono)
+  const id = '6d1837cb-d85e-45db-a5a1-86c4c0d66065'
+  c.p.saques = [{ ...sq(1), id }]
+  c.p.detalhe = x => ({
+    saque: { id: x, valor: '150.00', status: 'aguardando_aprovacao', cpf: '11122233344', nome: 'Maria Silva', chave: 'maria@pix.com', chave_tipo: 'email', terceiro: true, created_at: '2026-12-26T10:00:00Z', revisao_motivo: null },
+    jogador: { username: 'maria1', nome_completo: 'Maria Silva', phone: '11999998888', cpf: '11122233344', saldo: '10.50', depositado: '300', idade_dias: 3 },
+    sinais: [{ chave: 'conta_nova', texto: 'Conta nova', tom: 'alerta' }, { texto: '' }, null], historico: [{ descricao: 'pix maria@pix.com' }], outrosSaques: [{ id: 'z', valor: '20', status: 'pago', created_at: '2026-12-01T10:00:00Z' }], pix: { planos: [] },
+  })
+  await ate(async () => (await c.pedir('/api/estado', undefined, dono)).fila.some(f => f.item === `s${id}`))
+  const r = await c.pedir(`/api/casas/casa/saque/${id}`, undefined, dono)
+  assert.deepEqual([r.status, r.quem, r.valor, r.terceiro, r.sinais, r.conta.dias, r.conta.saldo, r.conta.sacado, r.outros], ['aguardando_aprovacao', 'maria1', 150, true, [{ texto: 'Conta nova', tom: 'alerta' }], 3, 10.5, null, [{ valor: 20, status: 'pago', em: '2026-12-01T10:00:00Z' }]])
+  assert.doesNotMatch(JSON.stringify(r), /11122233344|Maria Silva|pix\.com|99999/)
+  assert.equal((await c.pedir(`/api/casas/casa/saque/${id}`, undefined, ana)).status, 404)
+  assert.equal((await c.pedir('/api/casas/casa/saque/outro-id', undefined, dono)).status, 404) // só o que está na fila
+  c.p.detalhe = null
+  assert.equal((await c.pedir(`/api/casas/casa/saque/${id}`, undefined, dono)).status, 502)
+  assert.equal(c.p.escritas, 0)
+})
+
+test('saques pagos, recusados e com falha: contados pelo dia da decisão, em várias páginas, sem repetir a consulta', async t => {
+  const { c, dono, ana } = await equipe(t)
+  await c.pedir('/api/casas/casa/entrar', { usuario: 'ana', senha: 'senha-certa', codigo: '123456' }, dono)
+  await ate(async () => (await c.pedir('/api/estado', undefined, dono)).casas.find(x => x.id === 'casa').situacao === 'ok')
+  const s = (id, status, pedido, decidido, valor = '10.10') => ({ id, status, valor, created_at: pedido, decidido_em: decidido })
+  c.p.decididos = [
+    ...Array.from({ length: 130 }, (_, i) => s(`a${i}`, 'pago', '2026-12-20T15:00:00Z', '2026-12-20T16:00:00Z')),
+    s('b', 'pago', '2026-12-18T15:00:00Z', '2026-12-20T02:00:00Z'), // 23h do dia 19 em São Paulo
+    s('c', 'recusado', '2026-12-20T15:00:00Z', '2026-12-20T16:00:00Z', '500'), s('d', 'falhou', '2026-12-19T15:00:00Z', '2026-12-19T16:00:00Z'),
+    s('velho', 'pago', '2026-11-01T15:00:00Z', '2026-11-01T16:00:00Z'),
+  ]
+  const ver = (q, h = dono) => c.pedir(`/api/relatorio/saques?${q}`, undefined, h)
+  const r = await ver('de=2026-12-19&ate=2026-12-20')
+  assert.deepEqual(r.casas.casa, { completo: true, dias: { '2026-12-19': { pago: { n: 1, v: 10.1 }, falhou: { n: 1, v: 10.1 } }, '2026-12-20': { pago: { n: 130, v: 1313 }, recusado: { n: 1, v: 500 } } } })
+  c.p.decididos = []
+  assert.equal((await ver('de=2026-12-20&ate=2026-12-20')).casas.casa.dias['2026-12-20'].pago.n, 130) // ainda vale a leitura de agora há pouco
+  assert.deepEqual((await ver('de=2026-12-19&ate=2026-12-20', ana)).casas, {})
+  assert.equal((await ver('de=2026-01-01&ate=2026-12-20')).status, 400)
 })
 
 test('contas da primeira versão do resumo continuam depois de atualizar', async t => {
