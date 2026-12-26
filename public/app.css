@@ -126,9 +126,16 @@ dialog .vip{background:var(--linha)}
 .alca svg{width:24px;height:24px}
 .ordemItem.solto{transition:transform .28s var(--mola),box-shadow .2s}
 .ordemItem.preso{z-index:1;transition:box-shadow .2s,background .2s;background:var(--toque);box-shadow:0 10px 30px rgb(5 6 14/.22);cursor:grabbing}
+/* linha que está saindo da lista: some no lugar, sem empurrar as outras */
+#fila,#filaToda{position:relative}
+.saiu{position:absolute!important;left:0;right:0;width:100%;margin:0!important;z-index:-1}
+#fila,#filaToda{isolation:isolate}
 /* resolvidos há pouco */
 .jaFoi{background:none;box-shadow:inset 0 0 0 1px rgb(255 255 255/.2)}
 .jaFoi time{font-weight:400;opacity:.85}
+.falhou{display:inline-block;padding:0 9px;border-radius:9px;background:#d02a16;color:#fff;font-weight:600}
+.espera-linha small:has(.falhou){opacity:1}
+:root:has([data-estado=parado]) #campo .falhou{background:#fff;color:#c22412}
 dialog .jaFoi{background:none;box-shadow:inset 0 0 0 1px var(--linha)}
 .subtitulo{margin:14px 0 8px;font-size:15px;opacity:.88;text-align:left}
 dialog .subtitulo{color:var(--fraco);opacity:1}
@@ -147,6 +154,7 @@ dialog .subtitulo{color:var(--fraco);opacity:1}
 .outroSaque{display:flex;justify-content:space-between;gap:12px;padding:9px 0;font-size:16px}
 .outroSaque+.outroSaque{border-top:1px solid var(--linha)}
 .outroSaque span{color:var(--fraco);text-align:right}
+.outroSaque .deuErrado{color:var(--perigo);font-weight:600}
 .buscando{padding:26px 0;text-align:center;color:var(--fraco);animation:indo 1.2s ease-in-out infinite}
 /* saque na fila: tocar na linha abre os detalhes; os botões decidem */
 .espera-linha.saque{padding:0 10px 0 0;gap:8px}
@@ -401,6 +409,8 @@ dialog::backdrop{background:rgb(5 6 14/.55);opacity:0;transition:opacity .38s,di
 dialog[open]::backdrop{opacity:1}
 @starting-style{dialog[open]{transform:translateY(100%)}dialog[open]::backdrop{opacity:0}}
 dialog.arrastando{transition:none}
+dialog.saindo{transform:translateY(100%);pointer-events:none}
+dialog.saindo::backdrop{opacity:0}
 /* Janela com campos: ocupa a tela toda e os campos ficam em cima, longe do teclado. --topo compensa se o iPhone ainda assim deslizar. */
 dialog.alta{bottom:calc(-1*var(--topo,0px));height:calc(100svh - env(safe-area-inset-top) - 8px);max-height:none;padding-bottom:calc(24px + max(env(safe-area-inset-bottom),var(--teclado,0px)))}
 .fechar{position:absolute;top:20px;right:16px;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--fraco);z-index:1}
@@ -480,6 +490,7 @@ input{width:100%;height:56px;border-radius:18px;border:1px solid transparent;bac
   dialog::before{display:none}
   dialog.alta{inset:0;height:fit-content;padding-bottom:32px}
   dialog[open]{opacity:1}
+  dialog.saindo{transform:translateY(24px);opacity:0}
   @starting-style{dialog[open]{transform:translateY(24px);opacity:0}}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after,::backdrop{animation:none!important;transition:none!important}}
