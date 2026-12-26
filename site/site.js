@@ -1,4 +1,5 @@
-// Página do Ronda: detecta navegador e sistema, monta as instruções de instalação e anima a demonstração.
+// Página do Ronda: a ronda do início, com os sons da extensão, e a instalação para o navegador de quem visita.
+/* global tocarSom */
 const $ = (s, el = document) => el.querySelector(s)
 const $$ = (s, el = document) => [...el.querySelectorAll(s)]
 const semMovimento = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -20,28 +21,7 @@ function el(tag, props = {}, ...filhos) { const e = Object.assign(document.creat
 const kb = n => `${Math.max(1, Math.round(n / 1024))} KB`
 let versao = null
 
-// ---- topo: transparente sobre o azul, sólido sobre a folha ----
-new IntersectionObserver(([e]) => $('#topo').classList.toggle('solido', !e.isIntersecting), { rootMargin: '-72px 0px 0px 0px' }).observe($('.campo'))
-const rolou = () => document.documentElement.classList.toggle('rolou', scrollY > 40)
-addEventListener('scroll', rolou, { passive: true }); rolou()
-
-// ---- surgir ao rolar (quando o navegador não tem animação ligada à rolagem) ----
-for (const grupo of $$('.passos, .grade, .garantias, .perguntas')) $$('.revelar', grupo).forEach((e, i) => e.style.setProperty('--atraso', `${(i % 3) * 0.08}s`))
-if (!CSS.supports('animation-timeline: view()')) {
-  const olho = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visto'); olho.unobserve(e.target) } }), { rootMargin: '0px 0px -8% 0px' })
-  $$('.revelar').forEach(e => olho.observe(e))
-}
-
-// ---- brilho que segue o ponteiro ----
-document.addEventListener('pointermove', e => {
-  const alvo = e.target.closest?.('.botao, .cartao')
-  if (!alvo) return
-  const r = alvo.getBoundingClientRect()
-  alvo.style.setProperty('--x', `${e.clientX - r.left}px`)
-  alvo.style.setProperty('--y', `${e.clientY - r.top}px`)
-}, { passive: true })
-
-// ---- instalar: quatro passos, o primeiro já com o download ----
+// ---- instalar ----
 // O passo da vez fica em destaque; baixar e copiar fazem ele andar.
 let feitos = 0
 function marcarPassos() {
@@ -65,7 +45,7 @@ function montar(chave) {
   const n = NAVS[chave]
   const t = $('#t-instalar').content.cloneNode(true)
   const baixar = $('[data-t-baixar]', t)
-  if (versao) $('[data-t-tamanho]', t).textContent = ` (${kb(versao.zip)})`
+  if (versao) $('[data-t-tamanho]', t).textContent = `, ${kb(versao.zip)}`
   baixar.addEventListener('click', () => avancar(1))
   $('[data-t-nome]', t).textContent = n.nome
   $('[data-t-endereco]', t).textContent = n.endereco
@@ -139,46 +119,83 @@ acertarChamada()
 fetch('/downloads/versao.json', { cache: 'no-cache' }).then(r => r.json()).then(v => {
   versao = v
   $('[data-versao-rodape]').textContent = `Versão ${v.versao}`
-  $('[data-versao]').textContent = `Grátis · versão ${v.versao} · Chrome, Edge, Brave, Opera e Vivaldi`
+  $('[data-versao]').textContent = `Grátis e sem cadastro. Versão ${v.versao}.`
   montar(escolhido)
 }).catch(() => {})
 
-// ---- demonstração ao vivo ----
-const CENAS = [
-  { toast: ['Loja Aurora: Mensagem de bruno.lima', 'Meu pedido já saiu?'], aviso: ['mensagem', 'Mensagem de bruno.lima', 'Loja Aurora · Meu pedido já saiu?'], numero: 2, legenda: '2 conversas' },
-  { toast: ['Pulso Pay: Saque para aprovar: R$ 150,00', 'carla.dias'], aviso: ['saque', 'Saque para aprovar: R$ 150,00', 'Pulso Pay · carla.dias'], numero: 3, legenda: '2 conversas\n1 saque' },
-  { numero: 1, legenda: '1 conversa' }, // resolvido no painel: o número cai sozinho
-  { toast: ['Loja Aurora: Depósito confirmado: R$ 240,00', 'elisa.rocha'], aviso: ['deposito', 'Depósito confirmado: R$ 240,00', 'Loja Aurora · elisa.rocha'], numero: 1, legenda: '1 conversa' },
-]
-function demo() {
-  const num = $('[data-numero]')
-  const selo = $('[data-selo]')
-  const toast = $('[data-toast]')
-  const lista = $('[data-avisos]')
-  let i = 0
-  let esconder
-  const passo = () => {
-    const c = CENAS[i++ % CENAS.length]
-    if (c.toast) {
-      $('[data-toast-titulo]').textContent = c.toast[0]
-      $('[data-toast-texto]').textContent = c.toast[1]
-      toast.classList.add('ver')
-      clearTimeout(esconder)
-      esconder = setTimeout(() => toast.classList.remove('ver'), 2800)
-      const eco = $('.eco')
-      eco.classList.remove('vai'); void eco.getBBox(); eco.classList.add('vai')
-      const li = el('li', { className: 'chegou', innerHTML: `<svg viewBox="0 0 24 24"><use href="#i-${c.aviso[0]}"/></svg>` }, el('span', {}, el('b', { textContent: c.aviso[1] }), el('small', { textContent: c.aviso[2] })))
-      lista.prepend(li)
-      while (lista.children.length > 3) lista.lastElementChild.remove()
-    }
-    if (num.textContent !== String(c.numero)) {
-      num.textContent = c.numero
-      num.classList.remove('troca'); void num.offsetWidth; num.classList.add('troca')
-      selo.textContent = c.numero
-      selo.classList.remove('pula'); void selo.offsetWidth; selo.classList.add('pula')
-    }
-    $('[data-legenda]').textContent = c.legenda
+// ---- a ronda: o ponto dá a volta e, a cada posto, o posto acende, solta uma onda e muda a frase ----
+const VOLTA_MS = 9000
+const ABERTURA_MS = 1500
+const POSTOS = { mensagem: { graus: 55, palavra: 'mensagem.', som: 'chat' }, saque: { graus: 180, palavra: 'saque.', som: 'alarme' }, deposito: { graus: 305, palavra: 'depósito.', som: 'moeda' } }
+const inicio = $('#inicio')
+const ronda = $('.ronda')
+const postoDe = tipo => $(`.posto[data-tipo=${tipo}]`)
+let palavraAtual = 'mensagem.'
+
+function dizer(palavra) {
+  if (palavra === palavraAtual) return
+  palavraAtual = palavra
+  const caixa = $('.palavra')
+  for (const b of $$('b', caixa)) {
+    if (semMovimento || b.className === 'sai') { b.remove(); continue }
+    b.className = 'sai'
+    b.onanimationend = () => b.remove()
   }
-  setTimeout(() => { passo(); setInterval(passo, 4200) }, 2200)
+  caixa.append(el('b', { textContent: palavra, className: 'entra' }))
 }
-if (!semMovimento) demo()
+function acender(tipo) {
+  const posto = postoDe(tipo)
+  dizer(POSTOS[tipo].palavra)
+  posto.classList.add('acende')
+  clearTimeout(posto.apagar)
+  posto.apagar = setTimeout(() => posto.classList.remove('acende'), 900)
+  if (semMovimento) return
+  const { x, y } = Object.fromEntries(['x', 'y'].map(k => [k, getComputedStyle(posto).getPropertyValue(`--${k}`)]))
+  for (let i = 0; i < 3; i++) {
+    const onda = el('span', { className: 'onda', onanimationend: () => onda.remove() })
+    for (const [k, v] of [['--x', x], ['--y', y], ['--espera', `${i * 0.16}s`]]) onda.style.setProperty(k, v)
+    ronda.prepend(onda)
+  }
+}
+for (const posto of $$('.posto')) {
+  posto.addEventListener('click', () => {
+    acender(posto.dataset.tipo)
+    tocarSom(POSTOS[posto.dataset.tipo].som, 0.6)
+  })
+}
+
+// Na abertura o ponto corre e desenha o anel; depois segue no passo de ronda. Fora da tela, para.
+let tempo = 0
+let anterior = 0
+let grausAntes = 0
+let naTela = true
+const suave = x => x < 0.5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2
+function andar(agora) {
+  if (!naTela) { anterior = 0; return }
+  tempo += anterior ? Math.min(agora - anterior, 60) : 0
+  anterior = agora
+  const abrindo = tempo < ABERTURA_MS
+  const graus = abrindo ? suave(tempo / ABERTURA_MS) * 360 : 360 + (tempo - ABERTURA_MS) / VOLTA_MS * 360
+  ronda.style.setProperty('--a', `${graus % 360}deg`)
+  ronda.style.setProperty('--falta', abrindo ? 1 - graus / 360 : 0)
+  for (const [tipo, p] of Object.entries(POSTOS)) {
+    if (Math.floor((graus - p.graus) / 360) <= Math.floor((grausAntes - p.graus) / 360)) continue
+    if (graus < 360) postoDe(tipo).classList.add('nasceu')
+    else acender(tipo)
+  }
+  if (!abrindo) inicio.classList.add('pronto')
+  grausAntes = graus
+  requestAnimationFrame(andar)
+}
+document.documentElement.classList.add('js')
+if (semMovimento) {
+  inicio.classList.add('pronto')
+  for (const p of $$('.posto')) p.classList.add('nasceu')
+} else {
+  new IntersectionObserver(([e]) => {
+    const voltou = e.isIntersecting && !naTela
+    naTela = e.isIntersecting
+    if (voltou) requestAnimationFrame(andar)
+  }).observe(ronda)
+  requestAnimationFrame(andar)
+}

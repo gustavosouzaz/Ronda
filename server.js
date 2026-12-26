@@ -44,7 +44,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   const d = cofre.dados
   d.vapid = vapid || d.vapid || webpush.generateVAPIDKeys()
   // As centrais são adicionadas pelo app. Toda central da lista é vigiada (versões antigas guardavam um liga/desliga).
-  d.casas = (d.casas || casasPadrao).map(({ ligada, ...c }) => c)
+  d.casas = (d.casas || casasPadrao).map(({ ligada, aprovar, ...c }) => c)
   // Cada aparelho tem o seu liga/desliga e os seus tipos. Antes era um só para todos: vale para quem ainda não se identificou.
   d.prefs = d.prefs || {}
   if (d.tipos) { d.antigo = { ligado: d.ligado ?? true, tipos: d.tipos }; delete d.tipos; delete d.ligado }
@@ -263,7 +263,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   function filaDe(p, pes) {
     return casasDe(pes).filter(c => !mudo(p, c)).flatMap(c => {
       const v = vigias[c.id]
-      return v.abertos(tiposDe(p, c)).filter(i => d.esperas[c.id]?.itens[i]).map(i => ({ casa: c.id, item: i, tipo: i[0], ...v.info(i), desde: d.esperas[c.id].itens[i].desde }))
+      return v.abertos(tiposDe(p, c)).filter(i => d.esperas[c.id]?.itens[i]).map(i => ({ casa: c.id, item: i, tipo: i[0], ...v.info(i), desde: d.esperas[c.id].itens[i].desde, ...(i[0] === 's' && pes === dono && aprovador.jaEnviado(i.slice(1)) && { enviado: true }) }))
     }).sort((a, b) => a.desde - b.desde).slice(0, 100)
   }
 
@@ -441,7 +441,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     d.aparelhos = []
     d.sessoes = {}
     d.digitais = []
-    for (const c of d.casas) { delete c.aprovar; delete d.estado[c.id]; if (!c.entrada) montar(c) }
+    for (const c of d.casas) { delete d.estado[c.id]; if (!c.entrada) montar(c) }
     cofre.gravar()
   }
 
@@ -710,13 +710,12 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       if (!novo || d.digitais.some(x => x.id === novo.id)) return responder(400, { erro: 'Não cadastrou. Tente de novo.' })
       d.digitais = [...d.digitais, { ...novo, nome: pedinte.sessao.nome, criado: Date.now() }].slice(-10)
       if (!cofre.gravar()) return responder(500, { erro: 'Ronda sem espaço.' })
-      emitir({ tipo: 'acesso', titulo: 'Aprovação de saque ligada', texto: `${pedinte.sessao.nome}. Não foi você? Troque a senha.`, em: Date.now() }, id)
+      emitir({ tipo: 'acesso', titulo: 'Aparelho novo para aprovar saque', texto: `${pedinte.sessao.nome}. Não foi você? Troque a senha.`, em: Date.now() }, id)
       return responder(200, estado(id))
     }
-    if (chave === 'POST /api/digital/remover') { // desliga a aprovação em tudo, de uma vez
+    if (chave === 'POST /api/digital/remover') { // nenhum aparelho aprova até cadastrar de novo, com a senha
       d.digitais = []
       pedidos.clear()
-      for (const c of d.casas) delete c.aprovar
       cofre.gravar()
       return responder(200, estado(id))
     }
@@ -845,29 +844,23 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       const r = await vigias[dona.id].painel.pedir(`/api/admin/saques/${ms[2]}`)
       const resumoDele = r.ok && resumirSaque(r.json)
       if (!resumoDele) return responder(502, { erro: 'Sem detalhes agora. Veja no painel.' })
-      const visto = dona.aprovar && eu === dono ? conferirSaque(r.json, ms[2]) : null
+      const visto = eu === dono ? conferirSaque(r.json, ms[2]) : null
       return responder(200, { ...resumoDele, ...(visto && { aprovar: { motivo: aprovador.jaEnviado(ms[2]) ? 'Já foi enviado. Veja no painel.' : visto.motivo || '' } }) })
     }
-    const mv = /^POST \/api\/casas\/(\w+)\/(aprovacao|saque\/([\w-]{1,64})\/(preparar|aprovar))$/.exec(chave)
+    const mv = /^POST \/api\/casas\/(\w+)\/saque\/([\w-]{1,64})\/(preparar|aprovar)$/.exec(chave)
     if (mv) {
       // Só quem entrou no painel com o próprio login aprova: o painel registra o nome dele.
       if (eu !== dono) return responder(403, { erro: 'Você não aprova saques aqui.' })
       const dona = d.casas.find(c => c.id === mv[1] && !c.entrada)
       if (!dona) return responder(404, { erro: 'Não encontrado.' })
-      if (mv[2] === 'aprovacao') {
-        if (b.ligar === true && !d.digitais.length) return responder(400, { erro: 'Cadastre este aparelho primeiro.' })
-        if (b.ligar === true) dona.aprovar = true
-        else { delete dona.aprovar; pedidos.clear() }
-        cofre.gravar()
-        return responder(200, estado(id))
-      }
       const v = vigias[dona.id]
-      const saque = mv[3]
+      const saque = mv[2]
       const p = pedidos.get(pedinte.h)
       pedidos.delete(pedinte.h) // vale uma vez só, dê certo ou não
-      if (!dona.aprovar || !d.digitais.length) return responder(403, { erro: 'Aprovação desligada nesta casa.' })
+      // Aprovar vem junto com "Saques para aprovar": quem desligou os saques da casa neste aparelho não aprova por ele.
+      if (!tiposDe(prefDe(id), dona).saque) return responder(403, { erro: 'Saques desligados nesta casa.' })
       if (v.situacao !== 'ok') return responder(409, { erro: 'Casa sem conexão. Aprove pelo painel.' })
-      if (mv[4] === 'preparar') {
+      if (mv[3] === 'preparar') {
         if (!v.saques?.includes(saque)) return responder(404, { erro: 'Esse saque já saiu da fila.' })
         const x = await aprovador.olhar(v.painel, saque)
         if (x.motivo) return responder(409, { erro: x.motivo })
