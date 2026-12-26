@@ -18,7 +18,8 @@ const ESTATICOS = {
   '/icone.svg': ['icone.svg', 'image/svg+xml'], '/fonte.woff2': ['fonte.woff2', 'font/woff2'],
   '/selo.png': ['selo.png', 'image/png'], '/icone-180.png': ['icone-180.png', 'image/png'], '/icone-192.png': ['icone-192.png', 'image/png'], '/icone-512.png': ['icone-512.png', 'image/png'],
 }
-const OCULTO = { mensagem: 'Mensagem nova', saque: 'Saque para aprovar', deposito: 'Depósito confirmado' }
+// O aviso sai curto: a casa e o que chegou. Nome, valor e mensagem só para quem pedir.
+const CURTO = { mensagem: 'Nova mensagem', saque: 'Saque para aprovar', deposito: 'Depósito confirmado' }
 const MAX_ABERTOS = 2200 // o push inteiro tem de caber em 4 KB
 const lerPublico = arquivo => fs.readFileSync(path.join(__dirname, 'public', arquivo))
 function versaoPublica() {
@@ -29,7 +30,7 @@ function versaoPublica() {
 const PREF_PADRAO = { ligado: true, tipos: { mensagem: true, saque: true, deposito: true } }
 const hora = ms => new Date(ms).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })
 
-function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [], enviarPush = webpush.sendNotification.bind(webpush), cookieSeguro = true, contato = 'mailto:ronda@example.com', rotinaMs = 60000, lembreteMs = 3600000, quedaMs = 180000, numeroMs = 300, abertoMs = 6000, historicoMs = 7 * 86400000, paradoMs = PARADO_MS, retentarMs }) {
+function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [], enviarPush = webpush.sendNotification.bind(webpush), cookieSeguro = true, contato = 'mailto:ronda@example.com', rotinaMs = 60000, lembreteMs = 3600000, quedaMs = 180000, numeroMs = 300, abertoMs = 6000, historicoMs = 7 * 86400000, paradoMs = PARADO_MS, detalhesPadrao = false, retentarMs }) {
   if (!senhaApp || senhaApp.length < 8) throw new Error('Defina Password (ou SENHA_APP) com pelo menos 8 caracteres.')
   if (!segredo || segredo.length < 24) throw new Error('Defina Secret-Key (ou SEGREDO) com pelo menos 24 caracteres aleatórios.')
   const cofre = new Cofre(pasta, segredo)
@@ -74,7 +75,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   // ---- push ----
   const recusas = new Map() // endpoint -> por que o último envio não chegou
   async function mandar(aviso, quem = () => true, ttl = 3600, topic) {
-    const { oculto, sempreOculto, ...resto } = aviso // oculto: o que aparece para quem escondeu os detalhes
+    const { curto, nuncaDetalhar, ...resto } = aviso
     const alvos = d.aparelhos.filter(quem)
     const r = await Promise.all(alvos.map(async a => {
       for (let tentativa = 0; tentativa < 3; tentativa++) {
@@ -86,7 +87,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
           const cabe = JSON.stringify(lista).length <= MAX_ABERTOS
           // urgency high: entrega na hora mesmo com o aparelho em repouso. topic: parado na fila, só o último vale.
           // A Apple recusa o push com topic (400 BadWebPushTopic). Sem ele, a ordem fica por conta do "em", conferido no sw.js.
-          await enviarPush(a, JSON.stringify({ ...resto, ...((p.discreto || sempreOculto) && oculto), em: Date.now(), numero: a.numero, ...(cabe && { abertos: lista }) }), { vapidDetails, TTL: ttl, urgency: 'high', timeout: 10000, ...(topic && !/\.apple\.com$/.test(new URL(a.endpoint).hostname) && { topic }) })
+          await enviarPush(a, JSON.stringify({ ...resto, ...((nuncaDetalhar || !(p.detalhes ?? detalhesPadrao)) && curto), em: Date.now(), numero: a.numero, ...(cabe && { abertos: lista }) }), { vapidDetails, TTL: ttl, urgency: 'high', timeout: 10000, ...(topic && !/\.apple\.com$/.test(new URL(a.endpoint).hostname) && { topic }) })
           recusas.delete(a.endpoint)
           return true
         } catch (e) {
@@ -167,24 +168,63 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     const dono = g && !ev.casaNome.toLowerCase().includes(g.nome.toLowerCase()) ? `${g.nome} · ${ev.casaNome}` : ev.casaNome
     const aviso = { id: d.historico[0].id, tipo: ev.tipo, titulo: dono ? `${dono}: ${ev.titulo}` : ev.titulo, texto: ev.texto || '', casa: ev.casa, ...(ev.item && { chave: `${ev.casa}.${ev.item}` }) }
     const comum = ev.tipo !== 'falha' && ev.tipo !== 'acesso'
-    if (comum) aviso.sempreOculto = !!g?.discreto
-    if (comum) aviso.oculto = { titulo: `${dono}: ${OCULTO[ev.tipo] || ev.tipoNome}`, texto: 'Abra o Ronda para ver.' }
+    if (comum) aviso.nuncaDetalhar = !!g?.discreto
+    if (comum) aviso.curto = { titulo: dono, texto: ev.quantos ? ev.titulo : CURTO[ev.tipo] || ev.tipoNome }
+    if (ev.tipo === 'deposito' && ev.casa) contarHoje(ev.casa, 'depositos', ev.quantos || 1)
     // Espera a consulta terminar de atualizar as listas, para o número sair certo.
     setImmediate(() => mandar(aviso, a => quer(a, ev) && !(menos && a.id === menos), comum ? 3600 : 86400))
+  }
+
+  // ---- espera: quem está há mais tempo e como foi o dia. Só contas e horários, sem nome nem mensagem ----
+  d.esperas = d.esperas || {} // central -> { conhece: { m, s, e }, itens: { item: { desde, novo } } }
+  d.dias = d.dias || {} // dia -> central -> contas
+  const diaDe = ms => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
+  function contarHoje(casa, campo, n) {
+    const dia = d.dias[diaDe(Date.now())] = d.dias[diaDe(Date.now())] || {}
+    const c = dia[casa] = dia[casa] || { chegou: 0, resolvidos: 0, tempo: 0, medidos: 0, depositos: 0 }
+    c[campo] += n
+  }
+  function acompanhar(casa, v) {
+    const lista = v.abertos({ mensagem: true, saque: true })
+    const antes = d.esperas[casa.id] || { conhece: {}, itens: {} }
+    const sabe = letra => !lista.includes(`${letra}?`)
+    const itens = {}
+    for (const i of lista) {
+      if (i.endsWith('?')) continue
+      if (antes.itens[i]) { itens[i] = antes.itens[i]; continue }
+      // O que já estava lá quando o Ronda chegou entra na fila, mas não conta como novo de hoje.
+      const novo = !!antes.conhece[i[0]]
+      itens[i] = { desde: Math.min(Date.now(), v.desde(i) || Date.now()), novo }
+      if (novo) contarHoje(casa.id, 'chegou', 1)
+    }
+    for (const [i, x] of Object.entries(antes.itens)) {
+      if (itens[i]) continue
+      if (!sabe(i[0])) { itens[i] = x; continue } // central sem conexão: ainda não se sabe
+      contarHoje(casa.id, 'resolvidos', 1)
+      if (x.novo) { contarHoje(casa.id, 'tempo', Date.now() - x.desde); contarHoje(casa.id, 'medidos', 1) }
+    }
+    d.esperas[casa.id] = { conhece: casa.entrada ? { e: true } : { m: sabe('m'), s: sabe('s') }, itens }
+  }
+  function filaDe(p, pes) {
+    return casasDe(pes).filter(c => !mudo(p, c)).flatMap(c => {
+      const v = vigias[c.id]
+      return v.abertos(tiposDe(p, c)).filter(i => d.esperas[c.id]?.itens[i]).map(i => ({ casa: c.id, tipo: i[0], desde: d.esperas[c.id].itens[i].desde, ...(c.entrada && { nome: v.itens.get(i)?.titulo, link: v.itens.get(i)?.link }) }))
+    }).sort((a, b) => a.desde - b.desde).slice(0, 40)
   }
 
   // ---- casas ----
   function montar(casa) {
     if (vigias[casa.id]) vigias[casa.id].desligar()
     if (casa.entrada) {
-      const v = vigias[casa.id] = new Entrada({ casa, salvo: d.estado[casa.id], emitir, aoMudar: () => { d.estado[casa.id] = v.estadoParaSalvar(); cofre.salvar(); conferirNumero() } })
+      const v = vigias[casa.id] = new Entrada({ casa, salvo: d.estado[casa.id], emitir, aoMudar: () => { d.estado[casa.id] = v.estadoParaSalvar(); acompanhar(casa, v); cofre.salvar(); conferirNumero() } })
+      acompanhar(casa, v)
       return
     }
     const painel = new Painel(casa.origem, cofre.abrir(d.sessoes[casa.id]), cookies => { d.sessoes[casa.id] = cofre.fechar(cookies); cofre.salvar() })
     const v = new Vigia({
       casa, painel, salvo: d.estado[casa.id], intervaloMs, retentarMs, emitir,
       tipos: tiposVigiados,
-      aoMudar: () => { d.estado[casa.id] = v.estadoParaSalvar(); cofre.salvar(); conferirNumero() },
+      aoMudar: () => { d.estado[casa.id] = v.estadoParaSalvar(); acompanhar(casa, v); cofre.salvar(); conferirNumero() },
     })
     vigias[casa.id] = v
     if (d.sessoes[casa.id] && !painel.temSessao) { delete d.sessoes[casa.id]; v.falhou('deslogado', 'A chave do servidor mudou.') } // SEGREDO trocado
@@ -200,6 +240,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   // Privacidade: aviso guardado tem prazo, e aparelho esquecido sai sozinho.
   function limparAntigos() {
     d.historico = d.historico.filter(h => Date.now() - h.em < historicoMs)
+    for (const dia of Object.keys(d.dias).sort().slice(0, -7)) delete d.dias[dia]
     for (const [k, ate] of Object.entries(d.revogados)) if (ate < Date.now()) delete d.revogados[k]
     for (const [h, s] of Object.entries(d.acessos)) {
       if (Date.now() - s.visto < paradoMs) continue
@@ -313,7 +354,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     ...(eu.admin && { pessoas: d.pessoas.map(({ id: pid, nome, usuario, admin, grupos }) => ({ id: pid, nome, usuario, admin, grupos })), senhaCurta: senhaApp.length < 16 }),
     ...prefDe(id), pendentes: pendentes(prefDe(id), eu), abertos: abertos(prefDe(id), eu), inscrito: d.aparelhos.some(a => a.id === id), aparelhos: d.aparelhos.length, chavePush: d.vapid.publicKey, agora: Date.now(),
     historico: d.historico.filter(h => noHistorico(h, prefDe(id), eu)).slice(0, d.grupos.length ? 100 : 30),
-    casas: casasDe(eu).map(c => casaPara(c, prefDe(id))), grupos: d.grupos.filter(g => !eu.grupos || eu.grupos.includes(g.id)),
+    casas: casasDe(eu).map(c => casaPara(c, prefDe(id))), fila: filaDe(prefDe(id), eu), hoje: Object.fromEntries(casasDe(eu).map(c => [c.id, d.dias[diaDe(Date.now())]?.[c.id]]).filter(x => x[1])), grupos: d.grupos.filter(g => !eu.grupos || eu.grupos.includes(g.id)),
   })
 
   function guardarPref(id, p) {
@@ -495,7 +536,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       const p = structuredClone(prefDe(id))
       for (const t of TIPOS) if (typeof b[t] === 'boolean') p.tipos[t] = b[t]
       if (typeof b.ligado === 'boolean') p.ligado = b.ligado
-      if (typeof b.discreto === 'boolean') p.discreto = b.discreto
+      if (typeof b.detalhes === 'boolean') p.detalhes = b.detalhes
       for (const [k, v] of Object.entries(b.mudos && typeof b.mudos === 'object' ? b.mudos : {})) {
         const [, letra, alvo, tipo] = /^([gct]):(\w+)(?::([\w-]+))?$/.exec(k) || []
         const c = casasDe(eu).find(x => x.id === alvo)
@@ -627,6 +668,8 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       vigias[casa.id].desligar()
       delete vigias[casa.id]; delete d.sessoes[casa.id]; delete d.estado[casa.id]; delete icones[casa.id]
       d.casas = d.casas.filter(c => c !== casa)
+      delete d.esperas[casa.id]
+      for (const dia of Object.values(d.dias)) delete dia[casa.id]
       d.historico = d.historico.filter(h => h.casa !== casa.id) // os avisos dela saem junto
       esquecerMudos(k => k === `c:${casa.id}` || k.startsWith(`t:${casa.id}:`))
       parou('removida da lista', 'Você tirou esta central do Ronda. Os avisos dela pararam.')

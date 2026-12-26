@@ -12,6 +12,7 @@ Este documento tem duas partes: o que o Ronda guarda e um modelo de política pa
 | Sessão das centrais | É a do navegador | Cifrada (AES-256-GCM) |
 | Avisos (nome do cliente, trecho da mensagem, valor) | No navegador, por 7 dias | Cifrados, por 7 dias |
 | Pendências mandadas por outros sistemas | Não se aplica | Cifradas, até serem resolvidas |
+| Fila de espera e resumo do dia | Não se aplica | Só horários e contas, sem nome, por 7 dias |
 | Lista de centrais | No navegador, com cópia opcional na conta do navegador | No servidor |
 | Pessoas e senhas do app | Não se aplica | Senha só como resumo (scrypt) |
 | Aparelhos conectados | Não se aplica | Tipo do aparelho e último uso, sem endereço IP |
@@ -20,14 +21,14 @@ Este documento tem duas partes: o que o Ronda guarda e um modelo de política pa
 
 **Como apagar:** Ajustes › **Apagar o histórico de avisos**. Remover uma central, uma pessoa ou um aparelho apaga os dados dele. Para apagar tudo, exclua o volume do servidor.
 
-**Tela bloqueada:** Ajustes › **Esconder detalhes nos avisos**, ou "Esconder detalhes sempre" num negócio inteiro.
+**Tela bloqueada:** o aviso mostra só a casa e o tipo, como "Nave · Saque para aprovar". Nome, valor e mensagem só aparecem para quem ligar **Mostrar detalhes nos avisos** nos ajustes. Num negócio com dados sensíveis, ligue **Nunca mostrar detalhes**: vale para todos.
 
 ## Antes de oferecer para outras empresas
 
 - [ ] Autorização por escrito do dono de cada painel para o Ronda ler as listas.
 - [ ] Contrato dizendo que a empresa é a controladora dos dados e você é o operador (LGPD, art. 5º).
 - [ ] Um login por pessoa, só com os negócios de que ela cuida. Nada de senha compartilhada.
-- [ ] Clínicas e outros serviços de saúde: dados de saúde são sensíveis (LGPD, art. 11). Ligue "Esconder detalhes sempre" e mande o mínimo, como "Consulta das 15h", sem nome nem motivo.
+- [ ] Clínicas e outros serviços de saúde: dados de saúde são sensíveis (LGPD, art. 11). Ligue "Nunca mostrar detalhes" e mande o mínimo, como "Consulta das 15h", sem nome nem motivo.
 - [ ] Um contato para pedidos de titulares e um plano para avisar em caso de vazamento.
 
 ## Modelo de política de privacidade

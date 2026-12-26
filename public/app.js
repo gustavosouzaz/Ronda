@@ -56,10 +56,30 @@ async function agir(rota, corpo, adiantar) {
   return true
 }
 
+// ---- atualização: o app abre da cópia guardada, então troca sozinho quando chega uma versão nova ----
+let acabouDeAtualizar = false
+try { acabouDeAtualizar = !!sessionStorage.atualizou; sessionStorage.removeItem('atualizou') } catch (e) { /* sem armazenamento */ }
+let versaoNova = false
+if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { versaoNova = true; trocarVersao() })
+function trocarVersao() {
+  // Nunca no meio de um login ou de um ajuste: espera a pessoa terminar.
+  if (!versaoNova || document.querySelector('dialog[open]') || document.activeElement?.tagName === 'INPUT') return
+  versaoNova = false
+  try { sessionStorage.atualizou = '1' } catch (e) { /* sem armazenamento */ }
+  location.reload()
+}
+let procurouEm = Date.now()
+function procurarVersao() {
+  if (!registro || Date.now() - procurouEm < 60000) return
+  procurouEm = Date.now()
+  registro.update().catch(() => {})
+}
+
 // ---- abertura: fica até a primeira tela estar pronta, e pelo menos o tempo do desenho ----
 const ABERTURA_MS = 1700
 const abriuEm = performance.now()
 let abertura = $('#abertura')
+if (acabouDeAtualizar) { abertura.remove(); abertura = null }
 const esperaAbertura = setTimeout(() => abertura?.classList.add('espera'), ABERTURA_MS) // servidor lento: o ponto continua a ronda
 function terminarAbertura() {
   if (!abertura) return
@@ -303,7 +323,8 @@ function desenhar() {
   if (!st) return
   acertarIcone()
   // Só redesenha quando algo mudou, para não atrapalhar quem está tocando.
-  const { agora, aparelhos, abertos, ...resto } = st
+  desenharTempo()
+  const { agora, aparelhos, abertos, fila, hoje, ...resto } = st
   const assinatura = JSON.stringify([resto, filtro, push, semRede, new Date().toDateString()], (k, v) => k === 'ultimoOk' ? !!v : v)
   if (assinatura === ultimoDesenho) return
   ultimoDesenho = assinatura
@@ -328,7 +349,7 @@ function desenhar() {
   marcar($('#energia'), st.ligado)
   $('#meusAvisos').hidden = push !== 'ligado' || semRede || !st.casas.some(c => c.situacao !== 'deslogado' || c.motivo)
   for (const b of document.querySelectorAll('[data-tipo]')) marcar(b, st.tipos[b.dataset.tipo] !== false)
-  marcar($('#discreto'), st.discreto)
+  marcar($('#detalhes'), st.detalhes)
   desenharItens()
   desenharOpcoes()
   desenharGrupo()
@@ -337,6 +358,41 @@ function desenhar() {
   $('#testar').textContent = push === 'falta' ? 'Ligar notificações' : 'Enviar aviso de teste'
   desenharCasa()
 }
+
+// ---- telas da parte colorida: agora, fila de espera e resumo do dia ----
+const espera = ms => {
+  const min = Math.floor(ms / 60000)
+  return min < 1 ? 'agora' : min < 60 ? `${min} min` : min < 1440 ? `${Math.floor(min / 60)} h` : plural(Math.floor(min / 1440), 'dia', 'dias')
+}
+const TIPO_FILA = { m: 'Mensagem', s: 'Saque' }
+let ultimoTempo = ''
+function desenharTempo() {
+  const casas = new Map(naVista().map(c => [c.id, c]))
+  const fila = st.fila.filter(f => casas.has(f.casa))
+  const hoje = Object.entries(st.hoje).filter(([id]) => casas.has(id)).map(x => x[1])
+  const assinatura = JSON.stringify([fila.map(f => [f, espera(st.agora - f.desde)]), hoje, [...casas.values()].map(c => c.nome)])
+  if (assinatura === ultimoTempo) return
+  ultimoTempo = assinatura
+  $('#fila').replaceChildren(...(fila.length ? fila.slice(0, 4).map(f => {
+    const c = casas.get(f.casa)
+    const conteudo = [marcaDe(c), el('span', { className: 'info' }, el('strong', { textContent: c.nome }), el('small', { textContent: f.nome || TIPO_FILA[f.tipo] })), el('time', { textContent: espera(st.agora - f.desde) })]
+    const destino = c.entrada ? f.link : `${c.origem}/admin/${f.tipo === 's' ? 'financeiro' : 'mensagens'}`
+    return destino ? el('a', { className: 'espera-linha', href: destino, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo) : el('button', { type: 'button', className: 'espera-linha', onclick: () => abrirItens(c.id) }, ...conteudo)
+  }) : [el('p', { className: 'vazia', textContent: 'Ninguém esperando.' })]))
+  const soma = campo => hoje.reduce((n, x) => n + x[campo], 0)
+  const conta = (valor, nome) => el('div', { className: 'conta' }, el('b', { textContent: valor }), el('span', { textContent: nome }))
+  const medidos = soma('medidos')
+  $('#hoje').replaceChildren(conta(soma('chegou'), 'chegaram'), conta(soma('resolvidos'), 'resolvidos'), conta(medidos ? espera(soma('tempo') / medidos).replace('agora', '< 1 min') : '–', 'tempo médio'), conta(soma('depositos'), 'depósitos'))
+}
+const paginas = $('#paginas')
+const pontos = [...document.querySelectorAll('#pontos button')]
+function marcarPagina() {
+  const n = Math.round(paginas.scrollLeft / (paginas.clientWidth || 1))
+  pontos.forEach((p, i) => p.setAttribute('aria-current', i === n))
+}
+paginas.addEventListener('scroll', marcarPagina, { passive: true })
+pontos.forEach((p, i) => { p.onclick = () => paginas.scrollTo({ left: i * paginas.clientWidth, behavior: semMovimento() ? 'auto' : 'smooth' }) })
+marcarPagina()
 
 // ---- janelas: sobem de baixo, fecham arrastando, tocando fora ou com Esc ----
 for (const j of document.querySelectorAll('dialog')) {
@@ -826,7 +882,7 @@ $('#abrirAjustes').onclick = () => $('#janelaAjustes').showModal()
 $('#energia').onclick = () => { const ligado = !st.ligado; agir('/api/ajustes', { ligado }, s => { s.ligado = ligado }) }
 function trocarTipo(t) { const v = st.tipos[t] === false; agir('/api/ajustes', { [t]: v }, s => { s.tipos[t] = v }) }
 for (const b of document.querySelectorAll('[data-tipo]')) b.onclick = () => trocarTipo(b.dataset.tipo)
-$('#discreto').onclick = () => { const discreto = !st.discreto; agir('/api/ajustes', { discreto }, s => { s.discreto = discreto }) }
+$('#detalhes').onclick = () => { const detalhes = !st.detalhes; agir('/api/ajustes', { detalhes }, s => { s.detalhes = detalhes }) }
 
 // ---- notificações ----
 const bytes = b64 => Uint8Array.from(atob((b64 + '='.repeat((4 - b64.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))
@@ -953,6 +1009,8 @@ async function atualizar() {
     semRede = true
   }
   desenhar()
+  trocarVersao()
+  procurarVersao()
   // O servidor perdeu a inscrição deste aparelho: refaz sozinho, sem esperar alguém perceber.
   if (!semRede && push === 'ligado' && !st.inscrito) inscrever().then(() => pedir('/api/estado')).then(novo => { st = novo; desenhar() }).catch(() => { push = 'falta'; desenhar() })
 }
@@ -974,6 +1032,7 @@ async function iniciar(semInstalar = false) {
   }
   mostrar('painel')
   desenhar()
+  if (acabouDeAtualizar) { acabouDeAtualizar = false; recado('Ronda atualizado.') }
   await prepararPush().catch(() => { push = 'semsuporte' })
   if (push === 'ligado') await atualizar() // já com as escolhas deste aparelho
   desenhar()

@@ -53,9 +53,9 @@ curl -X POST https://seu-ronda/api/entrada \
 Cuida de uma loja e de uma clínica ao mesmo tempo? Em **Ajustes › Criar negócio**, crie um para cada e mova as centrais pelos três pontinhos.
 
 - O alto da tela ganha um filtro com o número de cada negócio. Um **!** mostra qual tem problema.
-- O aviso diz de onde veio: `Loja · Estoque: Camiseta azul: 2 unidades`.
+- O aviso diz de onde veio: `Loja · Estoque`, com o tipo embaixo. Com **Mostrar detalhes nos avisos** ligado, traz também o título e o texto.
 - Cada aparelho pode silenciar um negócio, uma central ou só um tipo de aviso de uma central. O silenciado continua na lista, mas não avisa nem conta no ícone.
-- **Esconder detalhes sempre** vale para todos os aparelhos. Use em negócios com dados sensíveis, como saúde.
+- **Nunca mostrar detalhes** vale para todos os aparelhos. Use em negócios com dados sensíveis, como saúde.
 - Cada central tem a própria chave, então o mesmo `id` em dois sistemas nunca se confunde.
 
 Para cada pessoa ver só o negócio dela, crie um login em **Ajustes › Pessoas**. Quem entra com a senha do dono vê todos.

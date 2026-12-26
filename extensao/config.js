@@ -20,6 +20,7 @@ const SONS = {
 const PADRAO = {
   ligado: true,
   naTela: true,
+  detalhes: false, // nome, valor e mensagem no aviso da tela
   copia: true, // guarda a lista de centrais na conta do navegador
   tema: 'padrao',
   intervaloMs: 2000,
@@ -35,7 +36,7 @@ const PADRAO = {
 function mesclar(salva) {
   const c = structuredClone(PADRAO)
   if (!salva || typeof salva !== 'object') return c
-  for (const k of ['ligado', 'naTela', 'copia']) if (typeof salva[k] === 'boolean') c[k] = salva[k]
+  for (const k of ['ligado', 'naTela', 'detalhes', 'copia']) if (typeof salva[k] === 'boolean') c[k] = salva[k]
   if (['claro', 'escuro'].includes(salva.tema)) c.tema = salva.tema
   if (Array.isArray(salva.casas)) c.casas = salva.casas.filter(x => x && x.id && x.origem)
   for (const t of Object.keys(c.tipos)) {
@@ -52,7 +53,7 @@ function mesclar(salva) {
 const semBarra = o => String(o).replace(/\/+$/, '')
 
 // Cópia das centrais, para sobreviver à remoção da extensão. Nunca leva histórico, mensagem nem senha.
-const fazerCopia = c => ({ ronda: 1, em: Date.now(), config: { naTela: c.naTela, tema: c.tema, tipos: c.tipos, casas: c.casas } })
+const fazerCopia = c => ({ ronda: 1, em: Date.now(), config: { naTela: c.naTela, detalhes: c.detalhes, tema: c.tema, tipos: c.tipos, casas: c.casas } })
 // Lê uma cópia sem confiar nela: pode ter vindo de um arquivo mexido. Devolve null se não houver central válida.
 function lerCopia(o) {
   if (!o || o.ronda !== 1 || !o.config || !Array.isArray(o.config.casas)) return null

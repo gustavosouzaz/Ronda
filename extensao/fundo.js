@@ -79,15 +79,17 @@ function guardarNoHistorico(item) {
 
 // ---- notificações ----
 // Uma por central e por tipo: a nova substitui a anterior, nada empilha. "Voltou" substitui "parou".
-async function notificar(ev) {
+const CURTO = { mensagem: 'Nova mensagem', saque: 'Saque para aprovar', deposito: 'Depósito confirmado' }
+async function notificar(ev, detalhes = true) {
+  const curto = !detalhes && CURTO[ev.tipo] // problema de conexão continua explicado
   const id = `${ev.casa}|${ev.tipo}`
   await chrome.storage.session.set({ [`alvo:${id}`]: { origem: ev.origem, destino: DESTINOS[ev.tipo] || '/admin', tipo: ev.tipo, usuario: ev.usuario || '', item: ev.item || '', em: ev.em || Date.now() } })
   await chrome.notifications.clear(id)
   await chrome.notifications.create(id, {
     type: 'basic',
     iconUrl: 'icones/128.png',
-    title: `${ev.casaNome}: ${ev.titulo}`,
-    message: ev.texto || '',
+    title: curto ? ev.casaNome : `${ev.casaNome}: ${ev.titulo}`,
+    message: curto ? (ev.quantos ? ev.titulo : curto) : ev.texto || '',
     contextMessage: 'Clique para abrir o painel',
     priority: ev.tipo === 'falha' ? 2 : 1,
     requireInteraction: ev.tipo === 'falha' && !ev.volta, // problema fica na tela até alguém ver
@@ -310,7 +312,7 @@ chrome.runtime.onMessage.addListener((m, remetente, responder) => {
   if (m.cmd === 'aviso') {
     const { ev, mostrar, som } = m
     guardarNoHistorico({ id: crypto.randomUUID(), tipo: ev.tipo, titulo: ev.titulo, texto: ev.texto || '', casa: ev.casa, casaNome: ev.casaNome, origem: ev.origem, em: ev.em || Date.now(), usuario: ev.usuario || '', volta: !!ev.volta, som })
-    lerConfig().then(c => { if (mostrar && (c.naTela || ev.tipo === 'falha')) notificar(ev) })
+    lerConfig().then(c => { if (mostrar && (c.naTela || ev.tipo === 'falha')) notificar(ev, c.detalhes) })
     return
   }
   if (m.cmd === 'abrirPainel') { abrirPainel(m.origem, m.destino, m.alvo); return }
