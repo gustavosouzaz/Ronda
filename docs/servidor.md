@@ -4,16 +4,17 @@ Esta é a versão do Ronda que manda **notificação push para o celular**, mesm
 
 > Quer só o aviso com som no computador? A extensão não precisa de nada disto. Veja [extensao.md](extensao.md).
 
-## Cada pessoa, a sua infraestrutura
+## O servidor é seu
 
-Ninguém usa o servidor de outra pessoa. Quem monta o Ronda com servidor próprio:
+Quem monta o Ronda com servidor próprio:
 
 - cria **a própria conta** na hospedagem (Railway, Render, Fly.io, uma VPS ou um computador em casa);
 - define **as próprias variáveis** `SENHA_APP` e `SEGREDO`, que nunca devem ser compartilhadas;
 - entra nas centrais com **o próprio login**;
-- guarda tudo **no próprio volume**: ninguém mais vê as sessões, o histórico ou os aparelhos inscritos.
+- guarda tudo **no próprio volume**;
+- pode criar [contas](#contas-cada-atendente-com-o-próprio-login-nas-casas) para a equipe usar o mesmo servidor, cada uma com os dados separados.
 
-Não existe cadastro central, conta compartilhada nem chave embutida no código. As chaves de notificação (VAPID) são geradas na primeira vez que o servidor sobe e ficam só no seu volume. Clonar este repositório não dá acesso ao servidor de ninguém, e o servidor de ninguém dá acesso ao seu.
+Não existe cadastro central nem chave embutida no código. As chaves de notificação (VAPID) são geradas na primeira vez que o servidor sobe e ficam só no seu volume. Clonar este repositório não dá acesso ao servidor de ninguém, e o servidor de ninguém dá acesso ao seu.
 
 ## O que você precisa
 
@@ -24,7 +25,7 @@ Não existe cadastro central, conta compartilhada nem chave embutida no código.
 | **Um disco persistente (volume)** | Guarda sessões, histórico e inscrições entre atualizações |
 | **HTTPS** | Notificação push só funciona em endereço `https://` |
 
-**Banco de dados:** não precisa. O Ronda guarda tudo num arquivo só, `estado.json`, dentro da pasta de dados, com uma cópia de segurança ao lado (`estado.json.copia`). As sessões das centrais, o histórico e as pendências vão cifrados com AES-256-GCM. Para quem quer trocar por um banco, todo o acesso ao disco está em `lib/cofre.js`.
+**Banco de dados:** não precisa. Os dados do dono ficam em `estado.json`, na pasta de dados, com uma cópia de segurança ao lado (`estado.json.copia`). Cada conta tem os mesmos dois arquivos em `contas/<conta>/`, cifrados com uma chave só dela. Sessões das centrais, histórico, pendências e aprovações vão cifrados com AES-256-GCM. Para trocar por um banco, todo o acesso ao disco está em `lib/cofre.js`.
 
 **Não serve:** hospedagem que dorme sem visitas ou que só roda por requisição (Vercel, Netlify Functions e planos gratuitos que suspendem o serviço). O Vercel serve para a **página de download da extensão**, não para este servidor.
 
@@ -116,6 +117,11 @@ Os nomes não diferenciam maiúscula, hífen ou sublinhado: `Secret-Key`, `SECRE
 - **iPhone (iOS 16.4 ou mais novo):** abra o seu endereço no Safari e siga o tutorial da tela para adicionar à Tela de Início. Abra pelo ícone, digite a sua `SENHA_APP`, entre nas centrais e toque em **Ligar notificações**.
 - **Android:** no Chrome, toque em **Instalar agora** ou em ⋮ › Adicionar à tela inicial.
 
+<p align="center">
+  <img src="telas/instalar-iphone.png" alt="Passo a passo de instalação no iPhone" width="30%">
+  <img src="telas/instalar-android.png" alt="Passo a passo de instalação no Android" width="30%">
+</p>
+
 ## Contas: cada atendente com o próprio login nas casas
 
 Use quando cada pessoa tem o próprio usuário no painel. Cada conta é um Ronda separado, no mesmo servidor.
@@ -168,7 +174,7 @@ Puxe as mudanças deste repositório para o seu (no GitHub, **Sync fork**). O Ra
 
 ## Cópia de segurança e mudança de servidor
 
-Tudo o que o servidor sabe está em `estado.json`. Para mudar de hospedagem, copie esse arquivo para a pasta de dados nova e use o **mesmo** `SEGREDO`. Com outro segredo, as centrais e as pessoas continuam, mas é preciso entrar de novo nas centrais e com a senha do dono, e o histórico se perde.
+Tudo o que o servidor sabe está na pasta de dados: `estado.json`, do dono, e a pasta `contas/`, dos atendentes. Para mudar de hospedagem, copie **a pasta inteira** e use o **mesmo** `SEGREDO`. Com outro segredo, a lista de centrais e as senhas das contas continuam, mas todos precisam entrar de novo nas casas, e o histórico, as aprovações registradas e os aparelhos cadastrados se perdem.
 
 ## Problemas comuns
 

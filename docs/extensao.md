@@ -26,7 +26,7 @@ Funciona no Windows, no macOS e no Linux. Não funciona em celular, porque os na
 
 ## Instalar
 
-São quatro passos, iguais no Windows, no macOS e no Linux. A [página do Ronda](https://ronda-extensao.vercel.app) mostra os mesmos passos para o navegador que você escolher, com um botão para copiar o endereço.
+São quatro passos, iguais no Windows, no macOS e no Linux. A [página do Ronda](https://ronda-extensao.vercel.app) mostra esses passos para o navegador que você escolher, com um botão para copiar o endereço, e mais um para adicionar a primeira central.
 
 1. Baixe **ronda-extensao.zip** na página.
 2. Extraia numa pasta que você **não** vá apagar, por exemplo em Documentos. Não deixe em Downloads: o navegador usa essa pasta o tempo todo.
@@ -178,13 +178,13 @@ A pasta `site/` é uma página estática: HTML, CSS e JavaScript, sem compilaç�
 1. Crie uma conta no [Vercel](https://vercel.com) (a sua; o plano gratuito serve).
 2. Em `site/index.html`, troque os links do GitHub e o `og:url`/`og:image` pelo seu endereço.
 3. Rode `RONDA_PAGINA=https://seu-endereco npm run pacote` para o LEIA-ME apontar para a sua página.
-4. Publique:
+4. No painel do Vercel, importe o seu repositório e defina **Root Directory** como `site`. A partir daí, cada mudança na `main` publica a página sozinha.
+
+   Sem ligar o repositório, dá para publicar à mão:
 
    ```bash
    npx vercel login
    npx vercel deploy site --prod
    ```
-
-   Ou, no painel do Vercel, importe o seu repositório e defina **Root Directory** como `site`.
 
 Use **o seu** login do Vercel. Nunca coloque um token de acesso no repositório; em automação, passe pela variável de ambiente `VERCEL_TOKEN`.
