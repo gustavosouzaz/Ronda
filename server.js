@@ -627,6 +627,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       vigias[casa.id].desligar()
       delete vigias[casa.id]; delete d.sessoes[casa.id]; delete d.estado[casa.id]; delete icones[casa.id]
       d.casas = d.casas.filter(c => c !== casa)
+      d.historico = d.historico.filter(h => h.casa !== casa.id) // os avisos dela saem junto
       esquecerMudos(k => k === `c:${casa.id}` || k.startsWith(`t:${casa.id}:`))
       parou('removida da lista', 'Você tirou esta central do Ronda. Os avisos dela pararam.')
     }

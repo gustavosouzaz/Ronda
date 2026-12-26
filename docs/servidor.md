@@ -56,7 +56,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 `SENHA_APP` é a senha do **dono**: quem entra com ela vê e muda tudo. O endereço do app pode ser descoberto por qualquer um (num repositório público, o GitHub mostra o link do Railway), então use 16 caracteres ou mais. Para a equipe, não compartilhe essa senha: crie um login para cada pessoa no app.
 
-Guarde as duas num gerenciador de senhas. **Não coloque no código, num arquivo do repositório nem num print.** Se o `SEGREDO` mudar, todos entram de novo no app e nas centrais, e o histórico e as pendências guardadas se perdem.
+Guarde as duas num gerenciador de senhas. **Não coloque no código, num arquivo do repositório nem num print.** Se o `SEGREDO` mudar, é preciso entrar de novo nas centrais e com a senha do dono, e o histórico e as pendências guardadas se perdem.
 
 ## 3. Publicar
 
@@ -133,7 +133,7 @@ Puxe as mudanças deste repositório para o seu (no GitHub, **Sync fork**). O Ra
 
 ## Cópia de segurança e mudança de servidor
 
-Tudo o que o servidor sabe está em `estado.json`. Para mudar de hospedagem, copie esse arquivo para a pasta de dados nova e use o **mesmo** `SEGREDO`. Com outro segredo, as centrais e as pessoas continuam, mas é preciso entrar de novo em tudo, e o histórico se perde.
+Tudo o que o servidor sabe está em `estado.json`. Para mudar de hospedagem, copie esse arquivo para a pasta de dados nova e use o **mesmo** `SEGREDO`. Com outro segredo, as centrais e as pessoas continuam, mas é preciso entrar de novo nas centrais e com a senha do dono, e o histórico se perde.
 
 ## Problemas comuns
 
