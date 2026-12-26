@@ -426,7 +426,8 @@ function ficha(texto, ligada, aoTocar) {
   return b
 }
 // ---- saque em detalhe: os sinais de risco que o painel mostra, sem CPF, telefone nem PIX ----
-const TOM = t => /perig|danger|ruim|crit|risco|alto|erro|verm|red|negat|bad/i.test(t) ? 'ruim' : /aten|alert|avis|warn|medi|méd|amar|yellow|orange/i.test(t) ? 'atencao' : /ok|bom|bem|good|posit|verde|green|succ|baixo/i.test(t) ? 'bom' : ''
+const linhaSinal = x => el('div', { className: `sinal ${TOM(x.tom)}`, textContent: x.texto })
+const TOM = t => /grave|perig|danger|ruim|crit|risco|alto|erro|verm|red|negat|bad/i.test(t) ? 'ruim' : /aten|alert|avis|warn|medi|méd|amar|yellow|orange/i.test(t) ? 'atencao' : /ok|bom|bem|good|posit|verde|green|succ|baixo/i.test(t) ? 'bom' : ''
 const quandoFoi = x => { const ms = Date.parse(x); return Number.isNaN(ms) ? '' : `${/^\d/.test(dia(ms)) ? new Date(ms).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : dia(ms).toLowerCase()}, ${new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` }
 const NOME_STATUS = { pago: 'Pago', recusado: 'Recusado', falhou: 'Falhou', processando: 'Processando', aguardando_aprovacao: 'Aguardando' }
 let saqueAberto = ''
@@ -439,11 +440,25 @@ async function abrirSaque(f, c) {
   $('#saqueValor').textContent = f.valor ? reais(f.valor) : 'Saque'
   $('#saqueQuem').textContent = [f.quem, f.vip && 'VIP', `esperando há ${espera(st.agora - f.desde).replace('agora', 'menos de 1 min')}`].filter(Boolean).join(' · ')
   $('#saqueAbrir').href = `${c.origem}/admin/financeiro`
+  mostrarAprovar(null)
   $('#saqueCorpo').replaceChildren(el('p', { className: 'buscando', textContent: 'Buscando os sinais no painel…' }))
   $('#janelaSaque').showModal()
   let partes
-  try { partes = detalheSaque(await pedir(`/api/casas/${c.id}/saque/${id}`)) } catch (e) { partes = [el('p', { className: 'nota aEsquerda', textContent: e.message })] }
-  if (saqueAberto === este) $('#saqueCorpo').replaceChildren(...partes)
+  let s = null
+  try { s = await pedir(`/api/casas/${c.id}/saque/${id}`); partes = detalheSaque(s) } catch (e) { partes = [el('p', { className: 'nota aEsquerda', textContent: e.message })] }
+  if (saqueAberto !== este) return
+  $('#saqueCorpo').replaceChildren(...partes)
+  mostrarAprovar(s, () => abrirAprovar(c, id))
+}
+// Só aparece na casa em que a pessoa ligou. Quando não pode, diz por quê e o caminho é o painel.
+function mostrarAprovar(s, aoTocar) {
+  const pode = !!s?.aprovar && !s.aprovar.motivo
+  $('#saqueBloqueio').hidden = !s?.aprovar?.motivo
+  $('#saqueBloqueio').textContent = s?.aprovar?.motivo || ''
+  $('#saqueAprovar').hidden = !pode
+  $('#saqueAprovar').textContent = pode ? `Aprovar ${reais(s.valor)}` : ''
+  $('#saqueAprovar').onclick = aoTocar
+  $('#saqueAbrir').className = pode ? 'secundario' : 'principal'
 }
 $('#janelaSaque').addEventListener('close', () => { saqueAberto = ''; $('#saqueCorpo').replaceChildren() })
 function detalheSaque(s) {
@@ -457,7 +472,7 @@ function detalheSaque(s) {
   ].filter(x => x[1])
   return [
     el('h3', { textContent: 'Sinais do painel' }),
-    sinais.length ? el('div', { className: 'sinais' }, ...sinais.map(x => el('div', { className: `sinal ${TOM(x.tom)}`, textContent: x.texto }))) : el('p', { className: 'nota aEsquerda', textContent: 'O painel não apontou nenhum sinal.' }),
+    sinais.length ? el('div', { className: 'sinais' }, ...sinais.map(linhaSinal)) : el('p', { className: 'nota aEsquerda', textContent: 'O painel não apontou nenhum sinal.' }),
     ...(dados.length ? [el('h3', { textContent: 'Conta' }), el('dl', { className: 'dados' }, ...dados.map(([n, v]) => el('div', {}, el('dt', { textContent: n }), el('dd', { textContent: v }))))] : []),
     el('h3', { textContent: 'Outros saques' }),
     ...(s.outros.length ? s.outros.map(o => el('div', { className: 'outroSaque' }, el('b', { textContent: o.valor === null ? '–' : reais(o.valor) }), el('span', { textContent: [NOME_STATUS[o.status] || o.status, quandoFoi(o.em)].filter(Boolean).join(' · ') }))) : [el('p', { className: 'nota aEsquerda', textContent: 'É o primeiro.' })]),
@@ -654,6 +669,9 @@ function desarmar() {
   $('#sairApp span').textContent = 'Sair deste aparelho'
   $('#pessoaSenha span').textContent = 'Gerar senha nova'
   $('#pessoaRemover span').textContent = 'Remover pessoa'
+  $('#contaSenha b').textContent = 'Gerar senha nova'
+  $('#contaRemover b').textContent = 'Remover conta'
+  $('#digitalRemover span').textContent = 'Desligar em todas as casas'
   $('#desligarOutros').textContent = 'Desconectar todos os outros'
 }
 // Entrar de novo dá trabalho (senha e código), então pede um segundo toque.
@@ -674,6 +692,7 @@ function abrirOpcoes(id) {
   $('#casaChave').hidden = !c.entrada || !st.eu.admin
   $('#casaRemover').hidden = !st.eu.admin
   $('#casaOrdem').hidden = st.casas.length < 2
+  $('#opcoesAprovar').hidden = !!c.entrada || !st.eu.aprova
   desenharOpcoes()
   $('#janelaOpcoes').showModal()
 }
@@ -747,6 +766,7 @@ function desenharOpcoes() {
   const g = $('#opcoesGrupo')
   g.replaceChildren(new Option('Nenhum', ''), ...st.grupos.map(x => new Option(x.nome, x.id)), new Option('Criar negócio…', '+'))
   g.value = c.grupo || ''
+  marcar($('#casaAprovar'), !!c.aprovar)
   const grupoMudo = st.mudos?.[`g:${c.grupo}`]
   marcar($('#opcoesAvisar'), !c.mudo)
   $('#opcoesAvisar').disabled = !!grupoMudo
@@ -762,10 +782,209 @@ $('#opcoesGrupo').onchange = async e => {
   await agir(`/api/casas/${id}/editar`, { grupo: e.target.value })
 }
 
+// ---- aprovar saque: o servidor decide e confere tudo; aqui só se mostra, pergunta e pede o Face ID ----
+const ROSTO = ehIOS ? 'Face ID' : 'biometria'
+for (const x of document.querySelectorAll('[data-rosto]')) x.textContent = ROSTO
+$('#r-aprovar small').textContent = `Até R$ 700 cada, com ${ROSTO}`
+$('#aprovarSim').textContent = ehIOS ? 'Aprovar com Face ID' : 'Aprovar com biometria'
+$('#digitalCriar').textContent = `Usar ${ROSTO}`
+const paraTexto = x => btoa(String.fromCharCode(...new Uint8Array(x))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+let cadastro = null // desafio do cadastro, e a casa a ligar em seguida
+function abrirDigital(casa = '') {
+  if (!window.PublicKeyCredential) return recado('Este aparelho não serve para aprovar.')
+  for (const j of document.querySelectorAll('dialog[open]')) j.close()
+  cadastro = { casa }
+  $('#formDigital').reset()
+  $('#formDigital').hidden = false
+  $('#digitalCriar').hidden = true
+  $('#formDigital .erro').textContent = ''
+  $('#janelaDigital').showModal()
+}
+$('#formDigital').onsubmit = async e => {
+  e.preventDefault()
+  $('#formDigital .erro').textContent = ''
+  try {
+    Object.assign(cadastro, await pedir('/api/digital/iniciar', { senha: $('#digitalSenha').value }))
+    $('#formDigital').reset()
+    $('#formDigital').hidden = true
+    $('#digitalCriar').hidden = false // o iPhone só abre o Face ID direto de um toque
+    $('#digitalCriar').focus()
+  } catch (err) { $('#formDigital .erro').textContent = err.message }
+}
+$('#digitalCriar').onclick = async () => {
+  const { casa } = cadastro
+  try {
+    const c = await navigator.credentials.create({ publicKey: {
+      challenge: bytes(cadastro.desafio), rp: { name: 'Ronda' }, user: { id: crypto.getRandomValues(new Uint8Array(16)), name: cadastro.usuario, displayName: cadastro.nome },
+      pubKeyCredParams: cadastro.algoritmos.map(alg => ({ type: 'public-key', alg })), excludeCredentials: cadastro.jaTem.map(x => ({ type: 'public-key', id: bytes(x) })),
+      authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' }, timeout: 100000,
+    } })
+    const r = c.response
+    st = await pedir('/api/digital/salvar', { id: paraTexto(c.rawId), cliente: paraTexto(r.clientDataJSON), dados: paraTexto(r.getAuthenticatorData()), chave: paraTexto(r.getPublicKey()), alg: r.getPublicKeyAlgorithm() })
+  } catch (e) {
+    $('#janelaDigital').close()
+    return recado('status' in e ? e.message : e.name === 'InvalidStateError' ? 'Este aparelho já aprova.' : `O ${ROSTO} não confirmou.`.replace('O b', 'A b'))
+  }
+  $('#janelaDigital').close()
+  desenhar()
+  if (!casa || await agir(`/api/casas/${casa}/aprovacao`, { ligar: true })) recado('Aprovação ligada.')
+}
+$('#casaAprovar').onclick = () => {
+  const c = st.casas.find(x => x.id === opcoesDe)
+  if (!c.aprovar && !st.digitais) return abrirDigital(c.id)
+  agir(`/api/casas/${c.id}/aprovacao`, { ligar: !c.aprovar })
+}
+
+let aprovando = null
+async function abrirAprovar(c, id) {
+  let p
+  $('#saqueAprovar').disabled = true
+  try { p = await pedir(`/api/casas/${c.id}/saque/${id}/preparar`, {}) } catch (e) { return recado(e.message) } finally { $('#saqueAprovar').disabled = false }
+  aprovando = { ...p, casa: c.id, saque: id }
+  $('#janelaSaque').close()
+  $('#aprovarPedido').hidden = false
+  $('#aprovarFim').hidden = true
+  $('#aprovarIcone').replaceChildren(marcaDe(c))
+  $('#aprovarCasa').textContent = `Aprovar saque em ${c.nome}`
+  $('#aprovarValor').textContent = reais(p.valor)
+  $('#aprovarQuem').textContent = `Para ${p.quem || 'cliente sem nome'}`
+  $('#aprovarAlertas').hidden = !p.avisos.length
+  $('#aprovarAlertas .sinais').replaceChildren(...p.avisos.map(linhaSinal))
+  $('#janelaAprovar .erro').textContent = ''
+  marcar($('#aprovarVisto'), false)
+  $('#aprovarSim').disabled = p.avisos.length > 0
+  $('#janelaAprovar').showModal()
+}
+$('#aprovarVisto').onclick = () => { const v = $('#aprovarVisto').getAttribute('aria-checked') !== 'true'; marcar($('#aprovarVisto'), v); $('#aprovarSim').disabled = !v }
+const FINS = {
+  aprovado: ['Saque aprovado', 'O painel confirmou.'], recusado: ['Saque recusado', 'Alguém recusou no painel.'], falhou: ['O pagamento falhou', 'Veja o motivo no painel.'],
+  outro: ['Já estava aprovado', 'Alguém aprovou antes no painel.'], negado: ['O painel não deixou', 'Nada foi pago. Aprove por lá.'], incerto: ['Sem confirmação', 'Confira no painel. O Ronda não envia de novo.'],
+}
+$('#aprovarSim').onclick = async () => {
+  const p = aprovando
+  if (!p || p.indo) return
+  $('#janelaAprovar .erro').textContent = ''
+  p.indo = true // toque duplo não abre dois pedidos; o servidor também não aceita
+  const botao = $('#aprovarSim')
+  botao.disabled = true
+  $('#aprovarVisto').disabled = true
+  let fim
+  try {
+    let c
+    try {
+      c = await navigator.credentials.get({ publicKey: { challenge: bytes(p.desafio), allowCredentials: p.chaves.map(x => ({ type: 'public-key', id: bytes(x) })), userVerification: 'required', timeout: 100000 } })
+    } catch (e) { throw Object.assign(new Error('Não confirmou. Nada foi enviado.'), { antes: true }) }
+    botao.textContent = 'Enviando…'
+    const r = c.response
+    fim = (await pedir(`/api/casas/${p.casa}/saque/${p.saque}/aprovar`, { pedido: p.pedido, visto: $('#aprovarVisto').getAttribute('aria-checked') === 'true', prova: { id: paraTexto(c.rawId), cliente: paraTexto(r.clientDataJSON), dados: paraTexto(r.authenticatorData), assinatura: paraTexto(r.signature) } })).fim
+  } catch (e) {
+    // Sem resposta do servidor não quer dizer que não foi: nunca oferece tentar de novo.
+    if (!e.antes && (!e.status || e.status >= 500)) fim = 'incerto'
+    else {
+      if (aprovando === p) $('#janelaAprovar .erro').textContent = e.message
+      p.indo = !e.antes // cancelou o Face ID: pode tentar. Recusa do servidor: precisa abrir de novo
+    }
+  }
+  botao.textContent = `Aprovar com ${ROSTO}`
+  $('#aprovarVisto').disabled = false
+  botao.disabled = p.indo
+  if (!fim) return
+  const [titulo, texto] = FINS[fim] || FINS.incerto
+  if (aprovando !== p) return recado(`${titulo}. ${texto}`) // fechou a janela no meio
+  $('#aprovarPedido').hidden = true
+  $('#aprovarFim').hidden = false
+  $('#aprovarFim .selo').classList.toggle('bom', fim === 'aprovado')
+  $('#aprovarFim use').setAttribute('href', fim === 'aprovado' ? '#i-feito' : '#i-falha')
+  $('#aprovarFim h2').textContent = titulo
+  $('#aprovarFim p').textContent = texto
+  $('#aprovarFim h2').focus()
+  atualizar()
+}
+$('#janelaAprovar').addEventListener('close', () => { aprovando = null })
+$('#aprovarFim .principal').onclick = () => $('#janelaAprovar').close()
+
+$('#abrirAprovacoes').onclick = async () => {
+  let lista
+  try { lista = (await pedir('/api/aprovacoes')).aprovacoes } catch (e) { return recado(e.message) }
+  const nome = { aprovado: 'Aprovado', enviando: 'Enviando', incerto: 'Sem confirmação', negado: 'Painel não deixou', outro: 'Já estava aprovado', recusado: 'Recusado', falhou: 'Falhou' }
+  $('#aprovacoes').replaceChildren(...(lista.length ? lista.map(x => el('div', { className: `item${['aprovado', 'outro'].includes(x.fim) ? '' : ' ruim'}` }, el('span', { className: 'info' }, el('strong', { textContent: `${reais(x.valor)} · ${x.casaNome}` }), el('small', { textContent: `${nome[x.fim] || x.fim} · ${x.quem} · ${x.aparelho}` })), el('time', { textContent: quandoFoi(new Date(x.em).toISOString()) }))) : [el('p', { className: 'vazio', textContent: 'Nenhum ainda.' })]))
+  $('#janelaAjustes').close()
+  desarmar()
+  $('#janelaAprovacoes').showModal()
+}
+$('#digitalNovo').onclick = () => abrirDigital()
+$('#digitalRemover').onclick = async () => {
+  if (!segundoToque('digital', '#digitalRemover span', 'Toque de novo para desligar')) return
+  if (await agir('/api/digital/remover', {})) { $('#janelaAprovacoes').close(); recado('Aprovação desligada.') }
+}
+
+// ---- contas: cada atendente com tudo separado ----
+let contaAberta = ''
+function desenharContas() {
+  $('#contas').replaceChildren(...(st.contas.length ? st.contas.map(k => el('button', { type: 'button', className: 'item', onclick: () => abrirConta(k.id) }, el('span', { className: 'info' }, el('strong', { textContent: k.nome }), el('small', { textContent: `${k.usuario} · ${k.visto ? `usou ${quandoFoi(new Date(k.visto).toISOString())}` : 'ainda não entrou'}` })))) : [el('p', { className: 'vazio', textContent: 'Só você por enquanto.' })]))
+}
+$('#abrirContas').onclick = () => { $('#janelaAjustes').close(); $('#janelaContas').showModal() }
+function abrirConta(id) {
+  const k = st.contas.find(x => x.id === id)
+  contaAberta = id
+  $('#janelaContas').close()
+  $('#formConta .erro').textContent = ''
+  $('#contaTitulo').textContent = k ? k.nome : 'Criar conta'
+  $('#contaNome').value = k?.nome || ''
+  $('#contaUsuario').value = k?.usuario || ''
+  $('#contaOpcoes').hidden = !k
+  $('#contaNota').hidden = !!k
+  desarmar()
+  $('#janelaConta').showModal()
+}
+$('#novaConta').onclick = () => abrirConta('')
+$('#formConta').onsubmit = async e => {
+  e.preventDefault()
+  $('#formConta .erro').textContent = ''
+  try {
+    st = await pedir(contaAberta ? `/api/contas/${contaAberta}/editar` : '/api/contas', { nome: $('#contaNome').value, usuario: $('#contaUsuario').value })
+    $('#janelaConta').close()
+    desenhar()
+    if (st.senhaNova) mostrarAcesso('Conta criada')
+    else { recado('Salvo.'); $('#janelaContas').showModal() }
+  } catch (err) { $('#formConta .erro').textContent = err.message }
+}
+$('#contaSenha').onclick = async () => {
+  if (!segundoToque('contaSenha', '#contaSenha b', 'Toque de novo para trocar')) return
+  if (await agir(`/api/contas/${contaAberta}/senha`, {})) { $('#janelaConta').close(); mostrarAcesso('Senha nova') }
+}
+$('#contaRemover').onclick = async () => {
+  if (!segundoToque('contaRemover', '#contaRemover b', 'Toque de novo para apagar')) return
+  if (await agir(`/api/contas/${contaAberta}/remover`, {})) { $('#janelaConta').close(); recado('Conta removida.') }
+}
+// Primeiro acesso: a senha recebida só serve para criar a própria.
+let senhaRecebida = ''
+$('#janelaSenha').addEventListener('cancel', e => { if (st?.eu.trocar) e.preventDefault() })
+function pedirSenhaNova() {
+  const j = $('#janelaSenha')
+  if (!st.eu.trocar || j.open) return
+  prepararSenha(true)
+  j.showModal()
+}
+function prepararSenha(primeira) {
+  $('#formSenha').reset()
+  $('#formSenha .erro').textContent = ''
+  $('#senhaTitulo').textContent = primeira ? 'Crie a sua senha' : 'Trocar a minha senha'
+  $('#senhaNota').textContent = primeira ? 'Só você vai saber.' : 'Os outros aparelhos vão sair.'
+  $('#formSenha .principal').textContent = primeira ? 'Criar' : 'Trocar'
+  $('#janelaSenha .fechar').hidden = primeira
+  $('#senhaAtual').value = primeira ? senhaRecebida : ''
+  $('#senhaAtual').hidden = $('label[for=senhaAtual]').hidden = primeira && !!senhaRecebida
+}
+
 // ---- acesso: pessoas, aparelhos e senha ----
 function desenharAcesso() {
   $('#quemSou').textContent = st.eu.dono ? 'Você entrou com a senha do dono.' : `Você entrou como ${st.eu.nome} (${st.eu.usuario}).`
   $('#abrirSenha').hidden = st.eu.dono
+  $('#abrirContas').hidden = !st.contas
+  $('#abrirPessoas').hidden = !st.pessoas
+  $('#abrirAprovacoes').hidden = !st.digitais
+  if (st.contas) desenharContas()
   $('#senhaCurta').hidden = !st.senhaCurta
   if (!st.pessoas) return
   $('#pessoas').replaceChildren(...(st.pessoas.length ? st.pessoas.map(p => {
@@ -852,11 +1071,11 @@ $('#desligarOutros').onclick = async () => {
   try { await pedir('/api/acessos/outros', {}); await desenharAparelhos(); recado('Outros aparelhos desconectados.') } catch (e) { recado(e.message) }
 }
 
-$('#abrirSenha').onclick = () => { $('#janelaAjustes').close(); $('#formSenha').reset(); $('#formSenha .erro').textContent = ''; $('#janelaSenha').showModal() }
+$('#abrirSenha').onclick = () => { $('#janelaAjustes').close(); prepararSenha(false); $('#janelaSenha').showModal() }
 $('#formSenha').onsubmit = async e => {
   e.preventDefault()
   $('#formSenha .erro').textContent = ''
-  try { await pedir('/api/senha', { atual: $('#senhaAtual').value, nova: $('#senhaNova').value }); $('#janelaSenha').close(); $('#formSenha').reset(); recado('Senha trocada.') } catch (err) { $('#formSenha .erro').textContent = err.message }
+  try { await pedir('/api/senha', { atual: $('#senhaAtual').value, nova: $('#senhaNova').value }); st.eu.trocar = false; senhaRecebida = ''; $('#janelaSenha').close(); $('#formSenha').reset(); recado('Senha salva.') } catch (err) { $('#formSenha .erro').textContent = err.message }
 }
 $('#limparHistorico').onclick = async () => {
   if (!segundoToque('historico', '#limparHistorico span', 'Toque de novo para apagar')) return
@@ -1268,7 +1487,7 @@ $('#acesso').onsubmit = async e => {
   const erro = $('#acesso .erro')
   erro.textContent = ''
   botao.disabled = true
-  try { await pedir('/api/acesso', { usuario: $('#usuarioApp').value, senha: $('#senhaApp').value }); $('#acesso').reset(); await iniciar() } catch (err) {
+  try { await pedir('/api/acesso', { usuario: $('#usuarioApp').value, senha: $('#senhaApp').value }); senhaRecebida = $('#senhaApp').value; $('#acesso').reset(); await iniciar() } catch (err) {
     erro.textContent = err.message
     $('#senhaApp').classList.add('treme')
     $('#senhaApp').select()
@@ -1284,6 +1503,7 @@ async function atualizar() {
     semRede = true
   }
   desenhar()
+  pedirSenhaNova() // fechou sem criar: volta
   trocarVersao()
   procurarVersao()
   // O servidor perdeu a inscrição deste aparelho: refaz sozinho, sem esperar alguém perceber.
@@ -1307,6 +1527,7 @@ async function iniciar(semInstalar = false) {
   }
   mostrar('painel')
   desenhar()
+  pedirSenhaNova()
   if (acabouDeAtualizar) { acabouDeAtualizar = false; recado('Ronda atualizado.') }
   await prepararPush().catch(() => { push = 'semsuporte' })
   if (push === 'ligado') await atualizar() // já com as escolhas deste aparelho

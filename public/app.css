@@ -148,6 +148,25 @@ dialog .subtitulo{color:var(--fraco);opacity:1}
 .outroSaque+.outroSaque{border-top:1px solid var(--linha)}
 .outroSaque span{color:var(--fraco);text-align:right}
 .buscando{padding:26px 0;text-align:center;color:var(--fraco);animation:indo 1.2s ease-in-out infinite}
+/* aprovar saque */
+a.secundario{display:flex;align-items:center;justify-content:center;color:inherit;text-decoration:none}
+#janelaSaque .principal+.secundario{margin-top:10px}
+#saqueBloqueio{margin-top:20px;padding:14px 16px;border-radius:16px;background:var(--toque);font-weight:600}
+#saqueBloqueio+.principal,#saqueBloqueio~.principal{margin-top:12px}
+#opcoesAprovar{margin-top:0;border-top:1px solid var(--linha)}
+#aprovarCasa{color:var(--fraco);font-size:15px}
+#aprovarValor{font-size:40px;font-variant-numeric:tabular-nums}
+#aprovarAlertas .linha{margin-top:4px}
+#aprovarFim{padding-top:8px;text-align:center}
+#aprovarFim p{margin:8px 0 26px;color:var(--fraco)}
+.selo{display:grid;place-items:center;width:84px;height:84px;margin:0 auto 18px;border-radius:50%;background:#e39a14;color:#fff;animation:pousa .4s var(--mola)}
+.selo.bom{background:#12a47c}
+.selo svg{width:40px;height:40px}
+.regras{margin:14px 0 4px;padding-left:20px;color:var(--fraco);font-size:16px}
+.regras li+li{margin-top:4px}
+#aprovacoes,#contas{margin:12px 0}
+#janelaDigital>.principal{margin-top:24px}
+[hidden]{display:none!important}
 /* relatório */
 .datas{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .datas input{min-width:0;padding:0 12px;-webkit-appearance:none;appearance:none}
@@ -353,6 +372,7 @@ dialog.alta{bottom:calc(-1*var(--topo,0px));height:calc(100svh - env(safe-area-i
 .fechar svg{width:24px;height:24px}
 .quem{display:flex;align-items:center;gap:14px;padding-right:44px}
 .quem .marca{width:52px;height:52px}
+dialog h2,dialog p,.sinal,.linha span{overflow-wrap:anywhere;min-width:0}
 dialog h2{font-size:28px;letter-spacing:-.025em;font-weight:600;line-height:1.15}
 dialog h3{font-size:15px;color:var(--fraco);margin-top:24px}
 #casaSituacao{color:var(--fraco);font-size:15px}
