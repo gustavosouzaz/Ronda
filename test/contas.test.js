@@ -130,9 +130,9 @@ test('dois atendentes no mesmo saque ao mesmo tempo: sai um envio só, no nome d
   for (const h of [g.ana, g.bia]) await ate(async () => (await g.como(h, '/api/estado')).fila.length === 1)
   const p = await Promise.all([g.ana, g.bia].map(h => g.como(h, `/api/casas/casa/saque/${id}/preparar`, {})))
   // Face ID da Bia com a confirmação da Ana não passa.
-  const mandar = (h, x, f) => g.como(h, `/api/casas/casa/saque/${id}/aprovar`, { pedido: x.pedido, visto: true, prova: f.assinar(x.desafio) })
+  const mandar = (h, x, f) => g.como(h, `/api/casas/casa/saque/${id}/aprovar`, { pedido: x.pedido, prova: f.assinar(x.desafios.aprovar) })
   const r = await Promise.all([mandar(g.ana, p[0], face.ana), mandar(g.bia, p[1], face.bia)])
-  assert.deepEqual(r.map(x => x.fim || x.erro).sort(), ['Já foi enviado. Veja no painel.', 'aprovado'])
+  assert.deepEqual(r.map(x => x.fim || x.erro).sort(), ['Já foi enviado. Veja no painel.', 'feito'])
   assert.equal(g.c.p.posts.filter(x => x.rota.includes('saques')).length, 1)
   const quantos = await Promise.all([g.ana, g.bia].map(async h => (await g.como(h, '/api/aprovacoes')).aprovacoes.length))
   assert.deepEqual(quantos.sort(), [0, 1])
@@ -152,7 +152,7 @@ test('envio sem confirmação de uma atendente trava para a outra, inclusive dep
   const tenta = async (h, f) => {
     await ate(async () => { const e = await g.como(h, '/api/estado'); return e.casas[0].situacao === 'ok' && e.fila.length === 1 })
     const p = await g.como(h, `/api/casas/casa/saque/${id}/preparar`, {})
-    return p.erro ? p : g.como(h, `/api/casas/casa/saque/${id}/aprovar`, { pedido: p.pedido, visto: true, prova: f.assinar(p.desafio, { em: f.em }) })
+    return p.erro ? p : g.como(h, `/api/casas/casa/saque/${id}/aprovar`, { pedido: p.pedido, prova: f.assinar(p.desafios.aprovar, { em: f.em }) })
   }
   const enviados = () => g.c.p.posts.filter(x => x.rota.includes('saques')).length
   assert.equal((await tenta(g.ana, face.ana)).fim, 'incerto')

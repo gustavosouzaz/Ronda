@@ -64,7 +64,7 @@ Pagamento confirmado há mais de 30 minutos nunca vira aviso, para não avisar d
 
 **Detalhe de um saque** (opcional): `GET /api/admin/saques/<id>`, com `saque`, `jogador`, `sinais` (`texto` e `tom`) e `outrosSaques`. Sem isso, a tela do saque mostra só o valor e o botão para abrir o painel.
 
-**Aprovar um saque** (opcional): `POST /api/admin/saques/<uuid>` com `{"acao":"aprovar"}`. Os campos conferidos antes estão em `lib/aprovar.js`; se faltar algum, o Ronda não aprova.
+**Decidir um saque** (opcional): `POST /api/admin/saques/<uuid>` com `{"acao":"aprovar"}` ou `{"acao":"recusar","motivo":"..."}`, nesta ordem e sem mais nenhum campo. O que é conferido antes está em `lib/decidir.js`; se faltar algum campo, o Ronda não envia. A conta das últimas 24 horas usa `user_id`, `valor`, `status` e `created_at` da lista de saques.
 
 ### Nome e ícone
 

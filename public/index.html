@@ -191,11 +191,27 @@
   </div>
   <div id="opcoesTipos" class="lista"></div>
   <div class="lista">
+    <button id="casaLimite" type="button" class="linha comIcone"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-saque"/></svg><span>Limite de saque em 24 horas<small></small></span></button>
     <button id="casaOrdem" type="button" class="linha comIcone"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ordem"/></svg><span>Arrumar a lista</span></button>
     <button id="casaSair" type="button" class="linha comIcone"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sair"/></svg><span><b></b><small>Os avisos dela param</small></span></button>
     <button id="casaChave" type="button" class="linha comIcone"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chave"/></svg><span><b></b><small>A chave atual para de funcionar</small></span></button>
     <button id="casaRemover" type="button" class="linha comIcone perigo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-remover"/></svg><span></span></button>
   </div>
+</dialog>
+
+<dialog id="janelaLimite" class="alta" aria-labelledby="limiteTitulo">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <h2 id="limiteTitulo" tabindex="-1" autofocus>Limite em 24 horas</h2>
+  <p class="nota aEsquerda">Por cliente. O Ronda só avisa, quem decide é você.</p>
+  <form id="formLimite">
+    <label for="limiteQuantos">Quantos saques</label>
+    <input id="limiteQuantos" inputmode="numeric" autocomplete="off" maxlength="3" enterkeyhint="next">
+    <label for="limiteValor">Valor total, em reais</label>
+    <input id="limiteValor" inputmode="decimal" autocomplete="off" maxlength="12" enterkeyhint="done">
+    <p class="erro" role="alert"></p>
+    <button class="principal">Salvar</button>
+    <p class="nota">Zero é sem limite.</p>
+  </form>
 </dialog>
 
 <dialog id="janelaOrdem" aria-labelledby="ordemTitulo">
@@ -361,7 +377,7 @@
   <p id="saqueQuem" class="nota aEsquerda"></p>
   <div id="saqueCorpo" aria-live="polite"></div>
   <p id="saqueBloqueio" role="status" hidden></p>
-  <button id="saqueAprovar" type="button" class="principal" hidden></button>
+  <div id="saqueDecidir" class="dupla" hidden><button id="saqueRecusar" type="button" class="secundario perigo">Recusar</button><button id="saqueAprovar" type="button" class="principal">Aprovar</button></div>
   <a id="saqueAbrir" class="principal" target="_blank" rel="noopener noreferrer">Abrir no painel</a>
 </dialog>
 
@@ -388,15 +404,27 @@
     <p class="erro" role="alert"></p>
     <button id="digitalCriar" type="button" class="principal"></button>
   </div>
+  <div id="aprovarAlertas" class="sinais" data-etapa="pedido"></div>
+  <div id="decidirDia" data-etapa="pedido recusar"></div>
   <div data-etapa="pedido">
-    <div id="aprovarAlertas">
-      <div class="sinais"></div>
-      <div class="lista"><div class="linha"><span id="r-visto">Vi os alertas</span><button id="aprovarVisto" type="button" role="switch" aria-checked="false" class="chave" aria-labelledby="r-visto"></button></div></div>
-    </div>
+    <div id="decidirUltimos"></div>
+    <p id="decidirImpede" class="impede" role="status" hidden></p>
     <p class="erro" role="alert"></p>
-    <button id="aprovarSim" type="button" class="principal"></button>
-    <button id="aprovarDeNovo" type="button" class="texto" hidden>Cadastrar este aparelho de novo</button>
+    <div class="dupla"><button id="aprovarNao" type="button" class="secundario perigo">Recusar</button><button id="aprovarSim" type="button" class="principal">Aprovar</button><a id="decidirAbrir" class="principal" target="_blank" rel="noopener noreferrer" hidden>Abrir no painel</a></div>
+    <p class="nota">Confirma com <span data-rosto></span>.</p>
+    <button type="button" class="texto deNovo" hidden>Cadastrar este aparelho de novo</button>
   </div>
+  <form id="formRecusar" data-etapa="recusar">
+    <h3>Motivo da recusa</h3>
+    <div class="fichas" id="recusarProntos" role="group" aria-label="Textos prontos"></div>
+    <label for="recusarMotivo" class="soLeitor">Motivo da recusa</label>
+    <textarea id="recusarMotivo" rows="3" maxlength="300" placeholder="Escreva ou toque num texto pronto" enterkeyhint="done"></textarea>
+    <p class="nota aEsquerda" id="recusarNota">O cliente vê este texto. O valor volta para ele.</p>
+    <p class="erro" role="alert"></p>
+    <button id="recusarSim" class="principal vermelho" disabled></button>
+    <button id="recusarVoltar" type="button" class="texto">Voltar</button>
+    <button type="button" class="texto deNovo" hidden>Cadastrar este aparelho de novo</button>
+  </form>
   <div id="aprovarFim" data-etapa="fim">
     <span class="selo" aria-hidden="true"><svg viewBox="0 0 24 24"><use/></svg></span>
     <h2 tabindex="-1"></h2>
@@ -407,7 +435,7 @@
 
 <dialog id="janelaAprovacoes" aria-labelledby="aprovacoesTitulo">
   <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
-  <h2 id="aprovacoesTitulo" tabindex="-1" autofocus>Saques aprovados</h2>
+  <h2 id="aprovacoesTitulo" tabindex="-1" autofocus>Saques decididos</h2>
   <p class="nota aEsquerda">Feitos pelo Ronda, nos últimos 3 meses.</p>
   <div id="aprovacoes"></div>
   <div class="lista">
@@ -457,7 +485,7 @@
   <div class="lista">
     <button id="abrirContas" type="button" class="linha"><span>Contas<small>Cada atendente com o próprio login nas casas</small></span></button>
     <button id="abrirPessoas" type="button" class="linha so-admin"><span>Pessoas<small>Quem acompanha as suas casas com você</small></span></button>
-    <button id="abrirAprovacoes" type="button" class="linha"><span>Saques aprovados<small>O que foi aprovado pelo Ronda</small></span></button>
+    <button id="abrirAprovacoes" type="button" class="linha"><span>Saques decididos<small>O que foi aprovado ou recusado pelo Ronda</small></span></button>
     <button id="abrirAparelhos" type="button" class="linha"><span>Aparelhos conectados<small>Desconecte um celular perdido</small></span></button>
     <button id="abrirSenha" type="button" class="linha"><span>Trocar a minha senha</span></button>
     <button id="limparHistorico" type="button" class="linha perigo so-admin"><span></span></button>

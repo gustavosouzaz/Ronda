@@ -8,8 +8,9 @@ const { Cofre } = require('./lib/cofre')
 const { Painel } = require('./lib/painel')
 const { Vigia } = require('./lib/vigia')
 const { Entrada, novaChave, hash } = require('./lib/entrada')
-const { resumirSaque, contarDecididos } = require('./lib/saques')
-const { Aprovador, conferir: conferirSaque } = require('./lib/aprovar')
+const { resumirSaque, contarDecididos, ultimosDe } = require('./lib/saques')
+const { Decisor, conferir: conferirSaque } = require('./lib/decidir')
+const { limparMotivo, motivoVale, MOTIVO } = require('./lib/painel')
 const digital = require('./lib/digital')
 const marca = require('./lib/marca')
 const { DONO, NINGUEM, SENHA_MIN, PARADO_MS, resumo, iguais, senhaNova, cifrarSenha, conferirSenha, nomeDoAparelho, lerPessoa } = require('./lib/pessoas')
@@ -25,6 +26,7 @@ const ESTATICOS = {
 const CURTO = { mensagem: '💬 Mensagem nova', saque: '💰 Saque para aprovar', deposito: '✅ Depósito confirmado' }
 const EMOJI = { mensagem: '💬', saque: '💰', deposito: '✅' }
 const MAX_CONTAS = 10 // cada conta consulta os painéis por conta própria
+const LIMITE = { quantos: 5, valor: 5000 } // saques de um cliente em 24 horas, para quem não ajustou o da casa. Só informa: quem decide é a pessoa
 const PEDIDO_MS = 120000 // tempo para confirmar um saque depois de aberto
 const MAX_DIAS = 92 // contas por dia, sem dado de cliente
 const MAX_ABERTOS = 2200 // o push inteiro tem de caber em 4 KB
@@ -57,7 +59,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   d.revogados = d.revogados || {} // acessos do tempo da senha única que foram desligados
   d.grupos = d.grupos || [] // negócios: loja, clínica... cada central pode ficar em um
   d.contas = d.contas || [] // atendentes com tudo separado: cada um na sua pasta, com a sua chave
-  d.aprovacoes = d.aprovacoes || [] // saques aprovados por aqui: quem, quanto, quando e como terminou
+  d.aprovacoes = d.aprovacoes || [] // saques decididos por aqui: quem, quanto, quando, por que e como terminou
   d.digitais = d.digitais || []
   cofre.gravar()
   // Quem manda aqui: o dono do servidor, ou a pessoa da conta. Os dados das contas ficam em outra pasta, nunca neste arquivo.
@@ -263,7 +265,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   function filaDe(p, pes) {
     return casasDe(pes).filter(c => !mudo(p, c)).flatMap(c => {
       const v = vigias[c.id]
-      return v.abertos(tiposDe(p, c)).filter(i => d.esperas[c.id]?.itens[i]).map(i => ({ casa: c.id, item: i, tipo: i[0], ...v.info(i), desde: d.esperas[c.id].itens[i].desde, ...(i[0] === 's' && pes === dono && aprovador.jaEnviado(i.slice(1)) && { enviado: true }) }))
+      return v.abertos(tiposDe(p, c)).filter(i => d.esperas[c.id]?.itens[i]).map(i => ({ casa: c.id, item: i, tipo: i[0], ...v.info(i), desde: d.esperas[c.id].itens[i].desde, ...(i[0] === 's' && pes === dono && decisor.jaEnviado(i.slice(1)) && { enviado: true }) }))
     }).sort((a, b) => a.desde - b.desde).slice(0, 100)
   }
 
@@ -445,8 +447,8 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     cofre.gravar()
   }
 
-  // ---- aprovar saque: tudo que decide está em lib/aprovar.js; aqui ficam as portas de entrada ----
-  const aprovador = new Aprovador({ registros: d.aprovacoes, gravar: () => cofre.gravar(), travas, esperaMs: esperaAprovarMs })
+  // ---- aprovar e recusar: tudo que decide está em lib/decidir.js; aqui ficam as portas de entrada ----
+  const decisor = new Decisor({ registros: d.aprovacoes, gravar: () => cofre.gravar(), travas, esperaMs: esperaAprovarMs })
   const pedidos = new Map() // acesso -> confirmação aberta. Um por aparelho, vale uma vez só
   const cadastros = new Map() // acesso -> desafio do cadastro do Face ID
   const origemDe = req => { const o = req.headers.origin || ''; return /^https:\/\/[^/]+$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o) ? o : '' }
@@ -470,7 +472,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   function casaPara({ hashChave, ...c }, p) {
     const t = tiposDe(p, c, false)
     const r = vigias[c.id].resumo(t)
-    return { ...c, ...r, conversas: t.mensagem ? r.conversas : 0, saques: t.saque ? r.saques : 0, mudo: mudo(p, c), tipos: tiposDaCasa(c).map(codigo => ({ codigo, nome: vigias[c.id].nomes?.[codigo] || '', ligado: !p.mudos?.[`t:${c.id}:${codigo}`] })) }
+    return { ...c, ...(!c.entrada && { limite: c.limite || LIMITE }), ...r, conversas: t.mensagem ? r.conversas : 0, saques: t.saque ? r.saques : 0, mudo: mudo(p, c), tipos: tiposDaCasa(c).map(codigo => ({ codigo, nome: vigias[c.id].nomes?.[codigo] || '', ligado: !p.mudos?.[`t:${c.id}:${codigo}`] })) }
   }
   function noHistorico(h, p, pes) {
     const c = d.casas.find(x => x.id === h.casa)
@@ -686,7 +688,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
           if ([...d.pessoas, ...d.contas].some(x => x.usuario === usuario)) return responder(400, { erro: 'Esse usuário já existe.' })
           d.contas.push(ligarConta(nova))
           // Já vem com as mesmas casas, sem login nenhum: cada um entra com o seu.
-          abrirConta(nova, d.casas.filter(c => !c.entrada).map(({ id: idCasa, nome: nomeCasa, origem }) => ({ id: idCasa, nome: nomeCasa, origem })))
+          abrirConta(nova, d.casas.filter(c => !c.entrada).map(({ id: idCasa, nome: nomeCasa, origem, limite }) => ({ id: idCasa, nome: nomeCasa, origem, ...(limite && { limite }) })))
         }
       }
       cofre.gravar()
@@ -721,8 +723,8 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     }
     if (chave === 'GET /api/aprovacoes') {
       const duvidas = d.aprovacoes.filter(x => x.fim === 'incerto' && vigias[x.casa]?.painel?.temSessao).slice(0, 5)
-      await Promise.all(duvidas.map(x => aprovador.tirarDuvida(x, vigias[x.casa].painel)))
-      return responder(200, { aprovacoes: d.aprovacoes.slice(0, 100).map(({ casa, casaNome, valor, quem, aparelho, em, fim }) => ({ casa, casaNome, valor: valor / 100, quem, aparelho, em, fim })) })
+      await Promise.all(duvidas.map(x => decisor.tirarDuvida(x, vigias[x.casa].painel)))
+      return responder(200, { aprovacoes: d.aprovacoes.slice(0, 100).map(({ acao, porque, motivoChegou, casa, casaNome, valor, quem, aparelho, em, fim }) => ({ acao, porque, motivoChegou, casa, casaNome, valor: valor / 100, quem, aparelho, em, fim })) })
     }
     if (chave === 'GET /api/estado') return responder(200, estado(id))
     if (chave === 'POST /api/aparelho') {
@@ -845,11 +847,11 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       const resumoDele = r.ok && resumirSaque(r.json)
       if (!resumoDele) return responder(502, { erro: 'Sem detalhes agora. Veja no painel.' })
       const visto = eu === dono ? conferirSaque(r.json, ms[2]) : null
-      return responder(200, { ...resumoDele, ...(visto && { aprovar: { motivo: aprovador.jaEnviado(ms[2]) ? 'Já foi enviado. Veja no painel.' : visto.motivo || '' } }) })
+      return responder(200, { ...resumoDele, ...(visto && { decidir: { motivo: decisor.jaEnviado(ms[2]) ? 'Já foi enviado. Veja no painel.' : visto.motivo || '', impede: visto.impede || '' } }) })
     }
-    const mv = /^POST \/api\/casas\/(\w+)\/saque\/([\w-]{1,64})\/(preparar|aprovar)$/.exec(chave)
+    const mv = /^POST \/api\/casas\/(\w+)\/saque\/([\w-]{1,64})\/(preparar|aprovar|recusar)$/.exec(chave)
     if (mv) {
-      // Só quem entrou no painel com o próprio login aprova: o painel registra o nome dele.
+      // Só quem entrou no painel com o próprio login decide: o painel registra o nome dele.
       if (eu !== dono) return responder(403, { erro: 'Você não aprova saques aqui.' })
       const dona = d.casas.find(c => c.id === mv[1] && !c.entrada)
       if (!dona) return responder(404, { erro: 'Não encontrado.' })
@@ -857,25 +859,30 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       const saque = mv[2]
       const p = pedidos.get(pedinte.h)
       pedidos.delete(pedinte.h) // vale uma vez só, dê certo ou não
-      // Aprovar vem junto com "Saques para aprovar": quem desligou os saques da casa neste aparelho não aprova por ele.
+      // Decidir vem junto com "Saques para aprovar": quem desligou os saques da casa neste aparelho não decide por ele.
       if (!tiposDe(prefDe(id), dona).saque) return responder(403, { erro: 'Saques desligados nesta casa.' })
-      if (v.situacao !== 'ok') return responder(409, { erro: 'Casa sem conexão. Aprove pelo painel.' })
+      if (v.situacao !== 'ok') return responder(409, { erro: 'Casa sem conexão. Decida pelo painel.' })
       if (mv[3] === 'preparar') {
         if (!v.saques?.includes(saque)) return responder(404, { erro: 'Esse saque já saiu da fila.' })
-        const x = await aprovador.olhar(v.painel, saque)
+        const x = await decisor.olhar(v.painel, saque)
         if (x.motivo) return responder(409, { erro: x.motivo })
-        const novo = { id: crypto.randomUUID(), casa: dona.id, saque, marca: x.marca, avisos: x.avisos.length, desafio: digital.desafioNovo(), ate: Date.now() + PEDIDO_MS }
+        const { dia, ultimos } = await ultimosDe(v.painel, x.detalhe).catch(() => ({ dia: null, ultimos: [] })) // é só informação: sem ela, dá para decidir
+        // Um desafio para cada decisão: o Face ID dado para recusar não serve para aprovar, nem o contrário.
+        const novo = { id: crypto.randomUUID(), casa: dona.id, saque, marca: x.marca, desafios: { aprovar: x.impede ? '' : digital.desafioNovo(), recusar: digital.desafioNovo() }, ate: Date.now() + PEDIDO_MS }
         pedidos.set(pedinte.h, novo)
-        return responder(200, { pedido: novo.id, desafio: novo.desafio, chaves: d.digitais.map(y => y.id), valor: x.valor / 100, quem: x.quem, avisos: x.avisos })
+        return responder(200, { pedido: novo.id, desafios: novo.desafios, chaves: d.digitais.map(y => y.id), valor: x.valor / 100, quem: x.quem, avisos: x.avisos, impede: x.impede, dia, ultimos, limite: dona.limite || LIMITE })
       }
+      const acao = mv[3]
       if (!p || p.id !== b.pedido || p.casa !== dona.id || p.saque !== saque || p.ate < Date.now()) return responder(409, { erro: 'A confirmação venceu. Abra de novo.' })
-      if (p.avisos && b.visto !== true) return responder(400, { erro: 'Confirme que viu os alertas.' })
+      const porque = acao === 'recusar' ? limparMotivo(b.motivo) : ''
+      if (acao === 'recusar' && !motivoVale(porque)) return responder(400, { erro: porque.length > MOTIVO.max ? `Motivo com até ${MOTIVO.max} letras.` : 'Escreva o motivo da recusa.' })
+      if (!p.desafios[acao]) return responder(409, { erro: 'Aprove este saque pelo painel.' })
       const prova = b.prova && typeof b.prova === 'object' ? b.prova : {}
-      if (!digital.conferir(d.digitais.find(y => y.id === prova.id), prova, p.desafio)) return responder(403, { erro: 'Não conferiu. Nada foi enviado.' })
-      const feito = await aprovador.aprovar({ casa: dona, painel: v.painel, id: saque, marca: p.marca, aparelho: pedinte.sessao.nome })
+      if (!digital.conferir(d.digitais.find(y => y.id === prova.id), prova, p.desafios[acao])) return responder(403, { erro: 'Não conferiu. Nada foi enviado.' })
+      const feito = await decisor.decidir({ acao, porque, casa: dona, painel: v.painel, id: saque, marca: p.marca, aparelho: pedinte.sessao.nome })
       if (feito.motivo) return responder(409, { erro: feito.motivo })
-      emitir({ tipo: 'acesso', casa: dona.id, casaNome: dona.nome, titulo: feito.fim === 'aprovado' ? 'saque aprovado pelo Ronda' : 'confira um saque no painel', texto: `${pedinte.sessao.nome}. Não foi você? Desligue em Ajustes.`, em: Date.now() }, id)
-      return responder(200, { fim: feito.fim, valor: feito.valor / 100, quem: feito.quem })
+      emitir({ tipo: 'acesso', casa: dona.id, casaNome: dona.nome, titulo: feito.fim === 'feito' ? `saque ${acao === 'aprovar' ? 'aprovado' : 'recusado'} pelo Ronda` : 'confira um saque no painel', texto: `${pedinte.sessao.nome}. Não foi você? Desconecte em Ajustes.`, em: Date.now() }, id)
+      return responder(200, { fim: feito.fim, valor: feito.valor / 100, quem: feito.quem, ...(acao === 'recusar' && { motivoChegou: feito.motivoChegou }) })
     }
     const mi = /^GET \/api\/casas\/(\w+)\/icone$/.exec(chave)
     if (mi) {
@@ -899,6 +906,11 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       else if (b.grupo !== undefined) {
         if (!grupoPedido.grupo) return responder(400, { erro: 'Esse negócio foi removido.' })
         casa.grupo = b.grupo
+      }
+      if (b.limite !== undefined) { // zero é sem limite
+        const { quantos, valor } = b.limite || {}
+        if (casa.entrada || !Number.isInteger(quantos) || quantos < 0 || quantos > 100 || !Number.isFinite(valor) || valor < 0 || valor > 1000000) return responder(400, { erro: 'Limite inválido.' })
+        casa.limite = { quantos, valor: Math.round(valor * 100) / 100 }
       }
       cofre.salvar()
       conferirNumero()
