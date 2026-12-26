@@ -6,6 +6,8 @@ const MAX_PAGINAS = 20
 const MAX_DEPOSITOS = 1500
 const MAX_AVISOS_POR_VEZ = 3
 const RENOVAR_MS = 20 * 60000
+const RECUSAS_PARA_SAIR = 3 // 401/403 seguidos até concluir que a sessão acabou: um só pode ser tropeço do painel
+const RETENTAR_SESSAO_MS = 60000
 
 // Valores de ultimo_autor que indicam que o cliente falou por último (o painel original usa 'jogador').
 const AUTORES_CLIENTE = ['cliente', 'jogador']
@@ -13,8 +15,8 @@ const AUTORES_CLIENTE = ['cliente', 'jogador']
 const brl = v => Number.isFinite(Number(v)) ? Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : ''
 
 class Vigia {
-  constructor({ casa, painel, salvo, tipos, intervaloMs, emitir, aoMudar, comoVoltar = 'Abra o Ronda para voltar a receber avisos.' }) {
-    Object.assign(this, { casa, painel, tipos, intervaloMs, emitir, aoMudar, comoVoltar })
+  constructor({ casa, painel, salvo, tipos, intervaloMs, emitir, aoMudar, comoVoltar = 'Abra o Ronda para voltar a receber avisos.', retentarMs = RETENTAR_SESSAO_MS }) {
+    Object.assign(this, { casa, painel, tipos, intervaloMs, emitir, aoMudar, comoVoltar, retentarMs })
     const s = salvo || {}
     this.conversas = s.conversas || null // null = ainda sem referência inicial
     this.saques = s.saques || null
@@ -24,6 +26,8 @@ class Vigia {
     this.situacao = painel.temSessao ? 'iniciando' : 'deslogado' // ok | falha | deslogado | iniciando
     this.motivo = ''
     this.falhas = 0
+    this.recusas = 0
+    this.sumidos = { conversas: new Set(), saques: new Set() }
     this.ultimoOk = 0
     this.voltas = 0
     this.defasagemMs = 0
@@ -44,7 +48,9 @@ class Vigia {
       if (minha !== this.rodada) return
       const inicio = this.passoEm = Date.now()
       try { await this.checar(minha) } catch (e) { console.error(`[${this.casa.id}]`, e.message) }
-      if (minha !== this.rodada || this.situacao === 'deslogado') return // deslogado: espera novo login
+      if (minha !== this.rodada || !this.painel.temSessao) return // sem sessão: espera novo login
+      // Sessão recusada: confere de vez em quando, para voltar sozinho se o problema era do painel.
+      if (this.situacao === 'deslogado') { this.relogio = setTimeout(passo, this.retentarMs); return }
       // Painel fora do ar: espaça as tentativas até 30 s para não piorar a situação dele.
       const espera = this.falhas ? Math.min(30000, this.intervaloMs * 2 ** Math.min(this.falhas, 5)) : this.intervaloMs
       this.relogio = setTimeout(passo, Math.max(250, espera - (Date.now() - inicio)))
@@ -57,7 +63,8 @@ class Vigia {
   async todas(base, campo) {
     const itens = []
     let r
-    for (let p = 1; p <= MAX_PAGINAS; p++) {
+    let p
+    for (p = 1; p <= MAX_PAGINAS; p++) {
       r = await this.painel.pedir(`${base}&pagina=${p}`)
       if (!r.ok) return r
       const lista = r.json[campo]
@@ -65,7 +72,7 @@ class Vigia {
       itens.push(...lista)
       if (!lista.length || itens.length >= Number(r.json.total || 0)) break
     }
-    return { ...r, itens }
+    return { ...r, itens, paginada: p > 1 }
   }
 
   async checar(minha = this.rodada) {
@@ -86,9 +93,13 @@ class Vigia {
     if (!respostas.length) respostas.push(await this.painel.pedir('/api/admin/resumo'))
     if (minha !== this.rodada) return // desligada no meio da consulta
 
-    if (respostas.some(r => r.status === 401 || r.status === 403)) return this.falhou('deslogado', 'A sessão expirou ou foi encerrada.')
+    if (respostas.some(r => r.status === 401 || r.status === 403)) {
+      if (++this.recusas >= RECUSAS_PARA_SAIR) this.falhou('deslogado', 'A sessão expirou ou foi encerrada.')
+      return
+    }
     const ruim = respostas.find(r => !r.ok)
     if (ruim) {
+      if (this.situacao === 'deslogado') return // já avisou; o que falta é entrar de novo
       this.falhas++
       this.motivo = `Painel sem resposta: ${ruim.erro}.`
       if (this.falhas >= FALHAS_PARA_AVISAR) this.falhou('falha', this.motivo)
@@ -98,6 +109,7 @@ class Vigia {
     if (!Number.isNaN(servidor)) this.defasagemMs = servidor + 500 - (respostas[0].antes + respostas[0].depois) / 2
 
     this.falhas = 0
+    this.recusas = 0
     this.motivo = ''
     this.situacao = 'ok'
     this.ultimoOk = Date.now()
@@ -107,8 +119,8 @@ class Vigia {
       this.avisar({ tipo: 'falha', volta: true, titulo: 'Conexão de volta', texto: 'Os avisos voltaram a funcionar.' })
     }
     // Tipo desligado perde a referência: ao religar, não despeja o que passou nesse meio-tempo.
-    if (rm) this.mensagens(rm.itens); else this.conversas = null
-    if (rs) this.novosSaques(rs.itens); else this.saques = null
+    if (rm) this.mensagens(rm.itens, rm.paginada); else this.conversas = null
+    if (rs) this.novosSaques(rs.itens, rs.paginada); else this.saques = null
     if (rd) this.novosDepositos(rd.json.itens || []); else { this.depositos = null; this.vistos.clear() }
   }
 
@@ -134,7 +146,15 @@ class Vigia {
     else eventos.forEach(ev => this.avisar(ev))
   }
 
-  mensagens(lista) {
+  // Se alguém resolve um item entre a leitura de uma página e a da seguinte, outro item escapa da lista.
+  // Em lista paginada, só conta como resolvido o que faltou em duas leituras seguidas.
+  escaparam(campo, antes, agora, paginada) {
+    const faltam = paginada ? antes.filter(id => !agora.has(id) && !this.sumidos[campo].has(id)) : []
+    this.sumidos[campo] = new Set(faltam)
+    return faltam
+  }
+
+  mensagens(lista, paginada = false) {
     const antes = this.conversas
     const agora = {}
     const novas = []
@@ -145,22 +165,24 @@ class Vigia {
       if (!antes) continue
       if (!(id in antes) || (doCliente && Date.parse(c.ultima_em) > Date.parse(antes[id] || 0))) novas.push(c)
     }
+    for (const id of this.escaparam('conversas', Object.keys(antes || {}), new Set(Object.keys(agora)), paginada)) agora[id] = antes[id]
     this.conversas = agora
     if (JSON.stringify(antes) !== JSON.stringify(agora)) this.aoMudar()
     this.avisarLista(novas.map(c => ({
-      tipo: 'mensagem', conversa: String(c.id), usuario: c.username || '', titulo: `Mensagem${c.username ? ` de ${c.username}` : ' nova'}`, texto: String(c.previa || '').slice(0, 140),
+      tipo: 'mensagem', item: `m${c.id}`, conversa: String(c.id), usuario: c.username || '', titulo: `Mensagem${c.username ? ` de ${c.username}` : ' nova'}`, texto: String(c.previa || '').slice(0, 140),
       eventoEm: AUTORES_CLIENTE.includes(c.ultimo_autor) ? c.ultima_em : null,
-    })), () => ({ tipo: 'mensagem', titulo: `${novas.length} mensagens novas`, texto: novas.slice(0, 5).map(c => c.username).filter(Boolean).join(', ') }))
+    })), () => ({ tipo: 'mensagem', item: 'm*', titulo: `${novas.length} mensagens novas`, texto: novas.slice(0, 5).map(c => c.username).filter(Boolean).join(', ') }))
   }
 
-  novosSaques(lista) {
+  novosSaques(lista, paginada = false) {
     const antes = this.saques
     const novos = antes ? lista.filter(s => !antes.includes(String(s.id))) : []
-    this.saques = lista.map(s => String(s.id))
+    const ids = new Set(lista.map(s => String(s.id)))
+    this.saques = [...ids, ...this.escaparam('saques', antes || [], ids, paginada)]
     if (JSON.stringify(antes) !== JSON.stringify(this.saques)) this.aoMudar()
     this.avisarLista(novos.map(s => ({
-      tipo: 'saque', usuario: s.username || '', titulo: `Saque para aprovar: ${brl(s.valor)}`, texto: `${s.username || s.nome || 'Cliente'}${s.vip_prioritario ? ' (VIP)' : ''}`, eventoEm: s.created_at,
-    })), () => ({ tipo: 'saque', titulo: `${novos.length} saques para aprovar`, texto: `Total ${brl(novos.reduce((a, s) => a + Number(s.valor || 0), 0))}` }))
+      tipo: 'saque', item: `s${s.id}`, usuario: s.username || '', titulo: `Saque para aprovar: ${brl(s.valor)}`, texto: `${s.username || s.nome || 'Cliente'}${s.vip_prioritario ? ' (VIP)' : ''}`, eventoEm: s.created_at,
+    })), () => ({ tipo: 'saque', item: 's*', titulo: `${novos.length} saques para aprovar`, texto: `Total ${brl(novos.reduce((a, s) => a + Number(s.valor || 0), 0))}` }))
   }
 
   novosDepositos(lista) {
@@ -177,6 +199,12 @@ class Vigia {
     this.avisarLista(novos.map(d => ({
       tipo: 'deposito', usuario: d.username || '', titulo: `Depósito confirmado: ${brl(d.valor)}`, texto: d.username || 'Cliente', eventoEm: d.pago_em || d.created_at,
     })), () => ({ tipo: 'deposito', titulo: `${novos.length} depósitos confirmados`, texto: `Total ${brl(novos.reduce((a, d) => a + Number(d.valor || 0), 0))}` }))
+  }
+
+  // O que está pendente agora, item por item. "m?" e "s?" querem dizer "ainda não sei".
+  abertos(tipos) {
+    const de = (letra, ids) => ids ? ids.map(id => letra + id) : [`${letra}?`]
+    return [...(tipos.mensagem ? de('m', this.conversas && Object.keys(this.conversas)) : []), ...(tipos.saque ? de('s', this.saques) : [])]
   }
 
   resumo() {

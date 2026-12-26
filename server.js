@@ -16,11 +16,18 @@ const ESTATICOS = {
   '/icone.svg': ['icone.svg', 'image/svg+xml'], '/fonte.woff2': ['fonte.woff2', 'font/woff2'],
   '/selo.png': ['selo.png', 'image/png'], '/icone-180.png': ['icone-180.png', 'image/png'], '/icone-192.png': ['icone-192.png', 'image/png'], '/icone-512.png': ['icone-512.png', 'image/png'],
 }
+const MAX_ABERTOS = 2200 // o push inteiro tem de caber em 4 KB
 const SESSAO_MS = 180 * 86400000
+const lerPublico = arquivo => fs.readFileSync(path.join(__dirname, 'public', arquivo))
+function versaoPublica() {
+  const h = crypto.createHash('sha256')
+  for (const [arquivo] of Object.values(ESTATICOS)) h.update(lerPublico(arquivo))
+  return h.digest('hex').slice(0, 16)
+}
 const PREF_PADRAO = { ligado: true, tipos: { mensagem: true, saque: true, deposito: true } }
 const hora = ms => new Date(ms).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })
 
-function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [], enviarPush = webpush.sendNotification.bind(webpush), cookieSeguro = true, contato = 'mailto:ronda@example.com', rotinaMs = 60000, lembreteMs = 3600000, quedaMs = 180000, numeroMs = 1200 }) {
+function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [], enviarPush = webpush.sendNotification.bind(webpush), cookieSeguro = true, contato = 'mailto:ronda@example.com', rotinaMs = 60000, lembreteMs = 3600000, quedaMs = 180000, numeroMs = 1200, abertoMs = 6000, retentarMs }) {
   if (!senhaApp || senhaApp.length < 8) throw new Error('Defina Password (ou SENHA_APP) com pelo menos 8 caracteres.')
   if (!segredo || segredo.length < 24) throw new Error('Defina Secret-Key (ou SEGREDO) com pelo menos 24 caracteres aleatórios.')
   const cofre = new Cofre(pasta, segredo)
@@ -53,9 +60,13 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     const r = await Promise.all(alvos.map(async a => {
       for (let tentativa = 0; tentativa < 3; tentativa++) {
         try {
-          a.numero = pendentes(prefDoAparelho(a)) // todo push leva o número do momento
+          // Todo push leva o retrato do momento: o número e o que ainda está pendente, para o celular tirar o resolvido.
+          const p = prefDoAparelho(a)
+          a.numero = pendentes(p)
+          const lista = abertos(p)
+          const cabe = JSON.stringify(lista).length <= MAX_ABERTOS
           // urgency high: entrega na hora mesmo com o aparelho em repouso. topic: parado na fila, só o último vale.
-          await enviarPush(a, JSON.stringify({ ...aviso, numero: a.numero }), { vapidDetails, TTL: ttl, urgency: 'high', timeout: 10000, ...(topic && { topic }) })
+          await enviarPush(a, JSON.stringify({ ...aviso, em: Date.now(), numero: a.numero, ...(cabe && { abertos: lista }) }), { vapidDetails, TTL: ttl, urgency: 'high', timeout: 10000, ...(topic && { topic }) })
           return true
         } catch (e) {
           a.numero = null // não chegou: tenta de novo depois
@@ -87,6 +98,10 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       return !r || r.situacao === 'deslogado' ? n : n + (p.tipos.mensagem ? r.conversas : 0) + (p.tipos.saque ? r.saques : 0)
     }, 0)
   }
+  const abertos = p => p.ligado ? d.casas.flatMap(c => (vigias[c.id]?.abertos(p.tipos) || []).map(i => `${c.id}.${i}`)) : []
+  // Com o app na tela, ele mesmo acerta o ícone e confirma em /api/icone. Se fechar antes de confirmar, o push acerta.
+  const naTela = new Map() // id do aparelho -> última consulta
+  const folgaDaTela = a => a.id && naTela.has(a.id) ? Math.max(0, naTela.get(a.id) + abertoMs - Date.now()) : 0
   // Aviso novo já leva o número. Aqui é quando ele muda sem aviso: algo foi resolvido no site.
   const acertos = new Map() // endpoint -> { relogio, livreEm }
   function conferirNumero() {
@@ -97,6 +112,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       acertos.set(a.endpoint, x)
       // Junta mudanças seguidas; zerar não espera a folga.
       x.relogio = setTimeout(async () => {
+        if (folgaDaTela(a)) { x.relogio = null; return conferirNumero() }
         const agora = pendentes(prefDoAparelho(a))
         if (d.aparelhos.includes(a) && agora !== a.numero) {
           const ok = await mandar({ soNumero: true, titulo: 'Ronda', texto: agora ? `${agora} ${agora === 1 ? 'pendente' : 'pendentes'}` : 'Nada pendente' }, y => y === a, 86400, 'pendentes')
@@ -104,7 +120,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
         }
         x.relogio = null
         if (x.livreEm <= Date.now() + numeroMs * 4) conferirNumero() // mudou durante o envio; se falhou, a rotina tenta depois
-      }, Math.max(numeroMs, n ? x.livreEm - Date.now() : 0))
+      }, Math.max(numeroMs, n ? x.livreEm - Date.now() : 0, folgaDaTela(a)))
     }
   }
 
@@ -114,7 +130,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     d.historico.unshift({ id: crypto.randomUUID(), ...ev })
     d.historico.length = Math.min(d.historico.length, 200)
     cofre.salvar()
-    const aviso = { id: d.historico[0].id, tipo: ev.tipo, titulo: ev.casaNome ? `${ev.casaNome}: ${ev.titulo}` : ev.titulo, texto: ev.texto || '', casa: ev.casa }
+    const aviso = { id: d.historico[0].id, tipo: ev.tipo, titulo: ev.casaNome ? `${ev.casaNome}: ${ev.titulo}` : ev.titulo, texto: ev.texto || '', casa: ev.casa, ...(ev.item && { chave: `${ev.casa}.${ev.item}` }) }
     // Espera a consulta terminar de atualizar as listas, para o número sair certo.
     setImmediate(() => mandar(aviso, a => quer(a, ev.tipo) && !(menos && a.id === menos), ev.tipo === 'falha' ? 86400 : 3600))
   }
@@ -124,7 +140,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     if (vigias[casa.id]) vigias[casa.id].desligar()
     const painel = new Painel(casa.origem, cofre.abrir(d.sessoes[casa.id]), cookies => { d.sessoes[casa.id] = cofre.fechar(cookies); cofre.salvar() })
     const v = new Vigia({
-      casa, painel, salvo: d.estado[casa.id], intervaloMs, emitir,
+      casa, painel, salvo: d.estado[casa.id], intervaloMs, retentarMs, emitir,
       tipos: tiposVigiados,
       aoMudar: () => { d.estado[casa.id] = v.estadoParaSalvar(); cofre.salvar(); conferirNumero() },
     })
@@ -178,15 +194,16 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     const m = /(?:^|;\s*)ronda=(\d+)\.([\w-]+)/.exec(req.headers.cookie || '')
     return !!m && Number(m[1]) > Date.now() && iguais(m[2], assinar(m[1]))
   }
-  let erros = []
+  // Senha errada: cada aparelho que já entrou tem a sua conta; os desconhecidos dividem uma só.
+  // Assim, quem fica chutando senha de fora não tranca quem já usa o Ronda.
+  const erros = new Map()
+  const conhecido = id => !!id && (!!d.prefs[id] || d.aparelhos.some(a => a.id === id))
   function estado(id) {
-    // O app aberto acerta o próprio ícone com esta resposta: não precisa de push.
-    const numero = pendentes(prefDe(id))
-    for (const a of d.aparelhos) if (id && a.id === id && a.mostraNumero) a.numero = numero
-    return montarEstado(id, numero)
+    if (d.aparelhos.some(a => id && a.id === id)) naTela.set(id, Date.now())
+    return montarEstado(id, pendentes(prefDe(id)))
   }
   const montarEstado = (id, numero) => ({
-    ...prefDe(id), pendentes: numero, inscrito: d.aparelhos.some(a => a.id === id), aparelhos: d.aparelhos.length, chavePush: d.vapid.publicKey, agora: Date.now(),
+    ...prefDe(id), pendentes: numero, abertos: abertos(prefDe(id)), inscrito: d.aparelhos.some(a => a.id === id), aparelhos: d.aparelhos.length, chavePush: d.vapid.publicKey, agora: Date.now(),
     historico: d.historico.filter(h => h.tipo === 'falha' || prefDe(id).tipos[h.tipo]).slice(0, 30),
     casas: d.casas.map(c => ({ ...c, ...vigias[c.id].resumo() })),
   })
@@ -213,9 +230,11 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     const chave = `${req.method} ${rota}`
     const id = /^[\w-]{8,64}$/.exec(req.headers['x-aparelho'] || '')?.[0] || ''
     if (chave === 'POST /api/acesso') {
-      erros = erros.filter(t => Date.now() - t < 15 * 60000)
-      if (erros.length >= 10) return responder(429, { erro: 'Muitas tentativas. Espere 15 minutos.' })
-      if (!iguais(String(b.senha || ''), senhaApp)) { erros.push(Date.now()); return responder(401, { erro: 'Senha do app incorreta.' }) }
+      const conta = conhecido(id) ? id : 'desconhecidos'
+      const recentes = (erros.get(conta) || []).filter(t => Date.now() - t < 15 * 60000)
+      erros.set(conta, recentes)
+      if (recentes.length >= 10) return responder(429, { erro: 'Muitas tentativas. Espere 15 minutos.' })
+      if (!iguais(String(b.senha || ''), senhaApp)) { recentes.push(Date.now()); return responder(401, { erro: 'Senha do app incorreta.' }) }
       const ate = String(Date.now() + SESSAO_MS)
       return responder(200, { ok: true }, { 'set-cookie': `ronda=${ate}.${assinar(ate)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSAO_MS / 1000}${cookieSeguro ? '; Secure' : ''}` })
     }
@@ -230,6 +249,18 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       }
       d.aparelhos = [...d.aparelhos.filter(a => a.endpoint !== i.endpoint && !(id && a.id === id)), { ...(id && { id }), mostraNumero: b.numero === true, numero: 0, endpoint: i.endpoint, keys: { p256dh: i.keys.p256dh, auth: i.keys.auth } }].slice(-20)
       cofre.salvar()
+      return responder(200, { ok: true })
+    }
+    if (chave === 'POST /api/icone') { // o app conta o número que deixou no ícone, e avisa quando sai da tela
+      const a = id && d.aparelhos.find(x => x.id === id)
+      if (!a) return responder(200, { ok: false })
+      if (Number.isInteger(b.numero) && b.numero >= 0) a.numero = b.numero
+      if (b.saindo === true) {
+        naTela.delete(id)
+        const x = acertos.get(a.endpoint)
+        if (x?.relogio) { clearTimeout(x.relogio); x.relogio = null }
+      }
+      conferirNumero()
       return responder(200, { ok: true })
     }
     if (chave === 'POST /api/teste') {
@@ -305,6 +336,8 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   const servidor = http.createServer(async (req, res) => {
     res.setHeader('x-content-type-options', 'nosniff')
     res.setHeader('referrer-policy', 'no-referrer')
+    res.setHeader('permissions-policy', 'camera=(), microphone=(), geolocation=()')
+    if (cookieSeguro) res.setHeader('strict-transport-security', 'max-age=31536000')
     res.setHeader('content-security-policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
     const rota = new URL(req.url, 'http://x').pathname
     try {
@@ -313,7 +346,8 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       const e = req.method === 'GET' && ESTATICOS[rota]
       if (!e) { res.writeHead(404); return res.end('Não encontrado') }
       res.writeHead(200, { 'content-type': e[1], 'cache-control': 'no-cache' })
-      res.end(fs.readFileSync(path.join(__dirname, 'public', e[0])))
+      // O service worker leva a versão dos arquivos: mudou qualquer um, o celular baixa o conjunto novo.
+      res.end(rota === '/sw.js' ? lerPublico(e[0]).toString('utf8').replace("'local'", `'${versaoPublica()}'`) : lerPublico(e[0]))
     } catch (err) {
       console.error('erro', rota, err.message)
       if (!res.headersSent) res.writeHead(500, { 'content-type': 'application/json' })

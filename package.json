@@ -5,7 +5,7 @@
   "license": "MIT",
   "description": "Central de notificações em tempo real para painéis de atendimento, com push no celular.",
   "main": "server.js",
-  "engines": { "node": ">=20" },
+  "engines": { "node": ">=20.15" },
   "scripts": {
     "start": "node server.js",
     "local": "node test/local.js",

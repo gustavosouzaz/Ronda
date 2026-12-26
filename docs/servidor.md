@@ -19,7 +19,7 @@ Não existe cadastro central, conta compartilhada nem chave embutida no código.
 
 | Item | Para quê |
 |---|---|
-| **Node.js 20 ou mais novo** | Rodar no seu computador para testar. Em produção o Docker já traz o Node |
+| **Node.js 20.15 ou mais novo** | Rodar no seu computador para testar. Em produção o Docker já traz o Node |
 | **Uma hospedagem sempre ligada** que rode Docker | O servidor consulta as centrais a cada 2 segundos, sem parar |
 | **Um disco persistente (volume)** | Guarda sessões, histórico e inscrições entre atualizações |
 | **HTTPS** | Notificação push só funciona em endereço `https://` |
