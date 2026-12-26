@@ -363,7 +363,7 @@
   <div class="quem"><span id="saqueIcone"></span><div><p id="saqueCasa"></p><h2 id="saqueValor" tabindex="-1" autofocus></h2></div></div>
   <p id="saqueQuem" class="nota aEsquerda"></p>
   <div id="saqueCorpo" aria-live="polite"></div>
-  <p id="saqueBloqueio" class="nota aEsquerda" hidden></p>
+  <p id="saqueBloqueio" role="status" hidden></p>
   <button id="saqueAprovar" type="button" class="principal" hidden></button>
   <a id="saqueAbrir" class="principal" target="_blank" rel="noopener noreferrer">Abrir no painel</a>
 </dialog>
@@ -375,7 +375,7 @@
     <p id="aprovarQuem" class="nota aEsquerda"></p>
     <div id="aprovarAlertas">
       <div class="sinais"></div>
-      <div class="lista"><div class="linha"><span id="r-visto">Vi os alertas</span><button id="aprovarVisto" type="button" role="switch" class="chave" aria-labelledby="r-visto"></button></div></div>
+      <div class="lista"><div class="linha"><span id="r-visto">Vi os alertas</span><button id="aprovarVisto" type="button" role="switch" aria-checked="false" class="chave" aria-labelledby="r-visto"></button></div></div>
     </div>
     <p class="erro" role="alert"></p>
     <button id="aprovarSim" type="button" class="principal"></button>

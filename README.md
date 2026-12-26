@@ -75,6 +75,8 @@ Um servidor Node.js consulta as centrais a cada 2 segundos e manda Web Push para
 
 - **Push no iPhone e no Android**, com o número de pendências no ícone do app. Resolveu no painel, o aviso e o número somem sozinhos em poucos segundos.
 - **Qualquer sistema**, não só painéis compatíveis: ele avisa o que ficou pendente e o que foi resolvido, com os tipos de aviso que você inventar.
+- **Contas separadas**: cada atendente entra nas casas com o próprio login. Nada passa de uma conta para a outra.
+- **Aprovar saque no celular** (desligado por padrão): até R$ 700 por saque, um de cada vez, sempre com Face ID ou digital.
 - **Equipe**: cada pessoa com o próprio login, vendo e recebendo só o que é dela.
 - **Vários negócios no mesmo app**: separe a loja da clínica, filtre a tela e silencie cada um, por aparelho.
 - **Privacidade na tela bloqueada**: o aviso mostra só a casa e o tipo. Nome, valor e mensagem, só para quem ligar.
@@ -91,7 +93,7 @@ flowchart LR
     V[Vigia de cada central] --> E[Compara com o que já viu]
     E --> H[(O seu volume:<br>sessões cifradas,<br>histórico, inscrições)]
   end
-  P[Painéis] -- "consulta a cada 2 s<br>(só leitura)" --> V
+  P[Painéis] -- "consulta a cada 2 s" --> V
   E -- "Web Push (VAPID)" --> N[Serviço de push<br>Apple / Google]
   N --> C[O seu celular]
 ```
@@ -129,6 +131,8 @@ lib/painel.js        conector do servidor: login com 2FA e consultas ao painel
 lib/cofre.js         estado do servidor em disco, com sessões cifradas e cópia de segurança
 lib/entrada.js       entrada universal: outro sistema manda o que ficou pendente e o que foi resolvido
 lib/pessoas.js       pessoas, senhas e aparelhos conectados
+lib/aprovar.js       aprovar um saque: conferências, trava de envio único e registro
+lib/digital.js       Face ID e digital (WebAuthn), conferidos no servidor
 lib/saques.js        detalhe de um saque e contas de pagos, recusados e falhas (só leitura)
 lib/marca.js         nome e ícone oficiais da central, lidos do site
 server.js            servidor HTTP, API, push e regras dos avisos
@@ -142,7 +146,8 @@ docs/                guias e prints
 
 ## Segurança
 
-- **Só leitura:** o Ronda só pede listas aos painéis. Nunca abre conversa (isso marcaria como lida), aprova ou altera nada.
+- **Só leitura:** o Ronda só pede listas aos painéis. Nunca abre conversa (isso marcaria como lida) nem altera nada. A única exceção é aprovar saque, no app com servidor, para quem ligar.
+- **Aprovar saque:** a conexão com o painel recusa qualquer pedido que não seja leitura, login ou a aprovação de um saque específico. Cada envio exige Face ID conferido no servidor, é registrado antes de sair e nunca se repete. Como funciona: [docs/servidor.md](docs/servidor.md#aprovar-saque).
 - **Histórico de avisos:** cifrado no servidor e apagado depois de 7 dias. Detalhes e modelo de política em [docs/privacidade.md](docs/privacidade.md).
 - **Senha do painel:** a extensão nunca vê; o servidor usa só durante o login e guarda a sessão cifrada com AES-256-GCM.
 - **App do servidor:** um login por pessoa, que só vê os negócios liberados para ela. Aparelhos podem ser desconectados na hora, e o dono é avisado de cada acesso novo. Cookie `HttpOnly`, `Secure` e `SameSite=Strict`, e bloqueio depois de 10 tentativas erradas em 15 minutos. Tentativas de aparelhos desconhecidos não trancam quem já usa.

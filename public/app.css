@@ -151,6 +151,9 @@ dialog .subtitulo{color:var(--fraco);opacity:1}
 /* aprovar saque */
 a.secundario{display:flex;align-items:center;justify-content:center;color:inherit;text-decoration:none}
 #janelaSaque .principal+.secundario{margin-top:10px}
+#saqueBloqueio{margin-top:20px;padding:14px 16px;border-radius:16px;background:var(--toque);font-weight:600}
+#saqueBloqueio+.principal,#saqueBloqueio~.principal{margin-top:12px}
+#opcoesAprovar{margin-top:0;border-top:1px solid var(--linha)}
 #aprovarCasa{color:var(--fraco);font-size:15px}
 #aprovarValor{font-size:40px;font-variant-numeric:tabular-nums}
 #aprovarAlertas .linha{margin-top:4px}
@@ -369,6 +372,7 @@ dialog.alta{bottom:calc(-1*var(--topo,0px));height:calc(100svh - env(safe-area-i
 .fechar svg{width:24px;height:24px}
 .quem{display:flex;align-items:center;gap:14px;padding-right:44px}
 .quem .marca{width:52px;height:52px}
+dialog h2,dialog p,.sinal,.linha span{overflow-wrap:anywhere;min-width:0}
 dialog h2{font-size:28px;letter-spacing:-.025em;font-weight:600;line-height:1.15}
 dialog h3{font-size:15px;color:var(--fraco);margin-top:24px}
 #casaSituacao{color:var(--fraco);font-size:15px}

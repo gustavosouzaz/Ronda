@@ -858,11 +858,12 @@ async function abrirAprovar(c, id) {
 $('#aprovarVisto').onclick = () => { const v = $('#aprovarVisto').getAttribute('aria-checked') !== 'true'; marcar($('#aprovarVisto'), v); $('#aprovarSim').disabled = !v }
 const FINS = {
   aprovado: ['Saque aprovado', 'O painel confirmou.'], recusado: ['Saque recusado', 'Alguém recusou no painel.'], falhou: ['O pagamento falhou', 'Veja o motivo no painel.'],
-  outro: ['Já estava aprovado', 'Alguém aprovou antes no painel.'], negado: ['O painel não deixou', 'Nada foi pago. Aprove por lá.'], incerto: ['Sem confirmação', 'Confira no painel antes de aprovar de novo.'],
+  outro: ['Já estava aprovado', 'Alguém aprovou antes no painel.'], negado: ['O painel não deixou', 'Nada foi pago. Aprove por lá.'], incerto: ['Sem confirmação', 'Confira no painel. O Ronda não envia de novo.'],
 }
 $('#aprovarSim').onclick = async () => {
   const p = aprovando
   if (!p || p.indo) return
+  $('#janelaAprovar .erro').textContent = ''
   p.indo = true // toque duplo não abre dois pedidos; o servidor também não aceita
   const botao = $('#aprovarSim')
   botao.disabled = true

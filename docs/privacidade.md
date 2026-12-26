@@ -14,6 +14,9 @@ Este documento tem duas partes: o que o Ronda guarda e um modelo de política pa
 | Pendências mandadas por outros sistemas | Não se aplica | Cifradas, até serem resolvidas |
 | Fila de espera e últimos resolvidos | Não se aplica | Usuário, valor e horário, cifrados. Os resolvidos somem em 7 dias, ou com o botão de apagar o histórico |
 | Detalhe do saque (sinais de risco, saldo, saques anteriores) | Não se aplica | Lido do painel na hora e não guardado. CPF, telefone, nome completo e chave PIX nem chegam ao celular |
+| Saques aprovados pelo Ronda | Não se aplica | Casa, usuário, valor, aparelho, horário e resultado, cifrados, por 92 dias. Não saem com o histórico: são o registro de quem aprovou |
+| Face ID ou digital | Não se aplica | O rosto e a digital nunca saem do aparelho. Fica só uma chave pública, cifrada |
+| Contas dos atendentes | Não se aplica | Cada uma numa pasta, cifrada com chave própria. Remover a conta apaga a pasta |
 | Relatório por dia | Não se aplica | Só quantidades, valores somados e tempos, sem nome, por 92 dias |
 | Lista de centrais | No navegador, com cópia opcional na conta do navegador | No servidor |
 | Pessoas e senhas do app | Não se aplica | Senha só como resumo (scrypt) |

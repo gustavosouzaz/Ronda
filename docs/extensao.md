@@ -94,7 +94,7 @@ Na página de extensões, clique em **Remover** no Ronda e apague a pasta.
 - **Nenhuma senha passa pelo Ronda.** Ele usa a sessão que já existe no navegador, do mesmo jeito que o painel aberto numa aba.
 - **Só os sites que você adicionar.** O acesso a cada site é pedido na hora e devolvido quando você remove a central.
 - **Histórico com prazo.** Os avisos somem depois de 7 dias, ou na hora em ajustes › **Apagar o histórico de avisos**.
-- **Só leitura.** O Ronda pede as listas de pendências. Nunca abre uma conversa (isso a marcaria como lida), aprova ou muda nada.
+- **Só leitura.** A extensão pede as listas de pendências. Nunca abre uma conversa (isso a marcaria como lida), aprova ou muda nada.
 - **A página de download não recebe nada.** Ela só entrega os arquivos; a extensão nunca fala com ela.
 
 Duas pessoas no mesmo computador, com perfis diferentes do navegador, têm cada uma o seu Ronda, sem ver as centrais da outra.

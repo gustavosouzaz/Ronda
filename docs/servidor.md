@@ -116,7 +116,40 @@ Os nomes não diferenciam maiúscula, hífen ou sublinhado: `Secret-Key`, `SECRE
 - **iPhone (iOS 16.4 ou mais novo):** abra o seu endereço no Safari e siga o tutorial da tela para adicionar à Tela de Início. Abra pelo ícone, digite a sua `SENHA_APP`, entre nas centrais e toque em **Ligar notificações**.
 - **Android:** no Chrome, toque em **Instalar agora** ou em ⋮ › Adicionar à tela inicial.
 
-## Equipe
+## Contas: cada atendente com o próprio login nas casas
+
+Use quando cada pessoa tem o próprio usuário no painel. Cada conta é um Ronda separado, no mesmo servidor.
+
+1. **Ajustes › Contas › Criar conta**. Mande para a pessoa o texto que aparece.
+2. Ela abre o mesmo endereço, instala no celular, entra e cria a própria senha.
+3. As suas casas já estão na lista dela, sem login. Ela entra em cada uma com o usuário dela.
+
+- **Nada se mistura:** casas, sessões, avisos, histórico, relatório e aprovações são de cada conta, em pastas diferentes e com chaves diferentes.
+- **O que o dono vê:** nome, usuário e último uso. Mais nada.
+- **Gerar senha nova** tira a pessoa de todos os aparelhos e de todas as casas. Assim, quem gera a senha não consegue agir no painel no nome dela.
+- **Remover conta** apaga tudo o que é dela.
+- Limite de 10 contas. Cada uma consulta as casas por conta própria, então o movimento nos painéis cresce junto.
+- Quem hospeda guarda as sessões, cifradas, de todas as contas, e tem a chave do servidor. Combine isso com a equipe.
+
+## Aprovar saque
+
+Vem desligado. Cada pessoa liga na própria conta, casa por casa: três pontinhos › **Aprovar saques por aqui**. Pede a senha do Ronda e cadastra o Face ID ou a digital.
+
+**O que o Ronda faz a cada aprovação**
+
+1. Lê o saque no painel e mostra casa, valor, cliente e alertas.
+2. Pede o Face ID. A assinatura vale para aquele saque, uma vez, por 2 minutos, e é conferida no servidor.
+3. Lê o saque de novo. Se o valor, a chave PIX ou os alertas mudaram, para.
+4. Grava em disco que vai enviar. Só então envia, **uma vez**.
+5. Pergunta ao painel como ficou. Sem resposta clara, mostra **Sem confirmação** e nunca envia de novo.
+
+**Só pelo painel:** acima de R$ 700, PIX de outra pessoa, depósito feito por outra pessoa, envio incerto, conta do cliente inativa, saque já decidido ou painel com formato diferente do esperado. Outros alertas aparecem e pedem a confirmação de que você viu.
+
+**Quem aprova:** só o dono da conta, com o próprio login no painel. Quem entra por **Pessoas** divide o acesso de outro e não aprova.
+
+**Desligar:** na casa, ou **Ajustes › Saques aprovados › Desligar em todas as casas**. O limite fica em `MAXIMO`, em `lib/aprovar.js`.
+
+## Equipe que divide o mesmo acesso
 
 1. Em **Ajustes › Criar negócio**, separe as centrais (loja, clínica...).
 2. Em **Ajustes › Pessoas › Adicionar pessoa**, crie o login e escolha o que ela pode ver. A senha aparece uma vez: mande para ela.
