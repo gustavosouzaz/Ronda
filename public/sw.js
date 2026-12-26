@@ -42,8 +42,9 @@ async function receber(d) {
 
 // Tira da central de notificações a mensagem ou o saque que já foi resolvido no site. No Android é isso que apaga o número do ícone.
 function resolvido({ tipo, chave, em }, d) {
-  if (!/^(mensagem|saque)$/.test(tipo) || (d.em && em > d.em)) return false // o aviso é mais novo que este retrato
-  if (!chave || !d.abertos) return d.numero === 0
+  if (d.em && em > d.em) return false // o aviso é mais novo que este retrato
+  if (!chave) return /^(mensagem|saque)$/.test(tipo) && d.numero === 0 // versão antiga do servidor
+  if (!d.abertos) return d.numero === 0
   const base = chave.slice(0, chave.lastIndexOf('.') + 2) // central e tipo
   if (d.abertos.includes(`${base}?`)) return false // central ainda conectando: não sabe
   return chave.endsWith('*') ? !d.abertos.some(a => a.startsWith(base)) : !d.abertos.includes(chave)

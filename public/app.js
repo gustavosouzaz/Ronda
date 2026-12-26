@@ -30,7 +30,7 @@ function el(tag, props = {}, ...filhos) { const e = Object.assign(document.creat
 function svg(tag, atributos) { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(atributos)) e.setAttribute(k, v); return e }
 function simbolo(id, classe = '') { const s = svg('svg', { viewBox: '0 0 24 24', class: classe, 'aria-hidden': 'true' }); s.append(svg('use', { href: `#${id}` })); return s }
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`
-const partes = (conversas, saques) => [conversas && plural(conversas, 'conversa', 'conversas'), saques && plural(saques, 'saque', 'saques')].filter(Boolean)
+const partes = (conversas, saques, outros) => [conversas && plural(conversas, 'conversa', 'conversas'), saques && plural(saques, 'saque', 'saques'), outros && (conversas || saques ? plural(outros, 'outro', 'outros') : plural(outros, 'pendência', 'pendências'))].filter(Boolean)
 const marcar = (chave, ligada) => chave.setAttribute('aria-checked', !!ligada)
 
 let tempoRecado
@@ -122,8 +122,9 @@ function leitura() {
   const paradas = st.casas.filter(caiu)
   const conversas = ok.reduce((a, c) => a + c.conversas, 0)
   const saques = ok.reduce((a, c) => a + c.saques, 0)
-  const total = conversas + saques
-  const centro = total ? { grande: String(total), numero: true, legenda: partes(conversas, saques).join('\n') } : { grande: 'Tudo em dia' }
+  const outros = ok.reduce((a, c) => a + (c.outros || 0), 0)
+  const total = conversas + saques + outros
+  const centro = total ? { grande: String(total), numero: true, legenda: partes(conversas, saques, outros).join('\n') } : { grande: 'Tudo em dia' }
   const olho = `De olho em ${plural(ok.length, 'central', 'centrais')}`
 
   if (semRede) return { estado: 'pausa', grande: 'Sem conexão', frase: 'Tentando de novo.' }
@@ -153,7 +154,7 @@ function leitura() {
 
 function textoCasa(c) {
   if (c.situacao === 'deslogado') return c.motivo || 'Falta entrar'
-  if (c.situacao === 'ok') return partes(c.conversas, c.saques).join(' e ') || 'Tudo em dia'
+  if (c.situacao === 'ok') return partes(c.conversas, c.saques, c.outros).join(' e ') || (c.entrada && !c.ultimoOk ? 'Esperando o primeiro aviso' : 'Tudo em dia')
   return c.motivo || 'Conectando…'
 }
 // Ícone oficial da central; enquanto não carrega, ou se o site não tiver, fica a inicial do nome.
@@ -163,6 +164,7 @@ function marcaDe(c) {
   if (guardada) return guardada.cloneNode(true)
   const m = el('span', { className: 'marca', textContent: c.nome[0].toUpperCase() })
   m.setAttribute('aria-hidden', 'true')
+  if (c.entrada) return m // sem site, sem ícone oficial
   const img = el('img', { alt: '' })
   img.onload = () => {
     m.replaceChildren(img)
@@ -176,10 +178,11 @@ function marcaDe(c) {
 function linhaCasa(c) {
   const falta = c.situacao === 'deslogado'
   const conteudo = [marcaDe(c), el('span', { className: 'info' }, el('strong', { textContent: c.nome }), el('small', { textContent: textoCasa(c) }))]
-  const classe = `item${caiu(c) ? ' ruim' : ''}${c.situacao === 'ok' && c.conversas + c.saques ? ' espera' : ''}`
+  const classe = `item${caiu(c) ? ' ruim' : ''}${c.situacao === 'ok' && c.conversas + c.saques + (c.outros || 0) ? ' espera' : ''}`
   // Conectada, o toque abre o painel; sem conta, abre o login.
   const l = falta ? el('button', { type: 'button', className: classe, onclick: () => abrirCasa(c.id) }, ...conteudo, el('span', { className: 'entrar', textContent: 'Entrar' }))
-    : el('a', { className: classe, href: `${c.origem}/admin`, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo)
+    : c.entrada ? el('button', { type: 'button', className: classe, onclick: () => abrirItens(c.id) }, ...conteudo)
+      : el('a', { className: classe, href: `${c.origem}/admin`, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo)
   l.dataset.foco = c.id
   const mais = el('button', { type: 'button', className: 'mais', onclick: () => abrirOpcoes(c.id) }, simbolo('i-pontos'))
   mais.setAttribute('aria-label', `Opções de ${c.nome}`)
@@ -192,7 +195,7 @@ let primeiroHistorico = true
 function linhaAviso(h) {
   const casa = st.casas.find(c => c.id === h.casa)
   const conteudo = [
-    simbolo(`i-${['mensagem', 'saque', 'deposito'].includes(h.tipo) ? h.tipo : 'falha'}`, 'icone'),
+    simbolo(`i-${['mensagem', 'saque', 'deposito', 'falha'].includes(h.tipo) ? h.tipo : 'sino'}`, 'icone'),
     el('span', { className: 'info' }, el('strong', { textContent: h.titulo }), el('small', { textContent: [h.casaNome, h.texto].filter(Boolean).join(' · ') })),
     el('time', { textContent: new Date(h.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), dateTime: new Date(h.em).toISOString() }),
   ]
@@ -200,6 +203,7 @@ function linhaAviso(h) {
   vistos.add(h.id)
   // Aviso leva direto ao painel; se a central pede login, abre o login, que é onde se resolve.
   const l = !casa ? el('div', { className: classe }, ...conteudo)
+    : casa.entrada ? (h.link ? el('a', { className: classe, href: h.link, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo) : el('button', { type: 'button', className: classe, onclick: () => abrirItens(casa.id) }, ...conteudo))
     : h.tipo === 'falha' && casa.situacao === 'deslogado' ? el('button', { type: 'button', className: classe, onclick: () => abrirCasa(casa.id) }, ...conteudo)
       : el('a', { className: classe, href: `${casa.origem}/admin`, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo)
   l.dataset.foco = h.id
@@ -247,7 +251,7 @@ function desenhar() {
   acertarIcone()
   // Só redesenha quando algo mudou, para não atrapalhar quem está tocando.
   const { agora, aparelhos, abertos, ...resto } = st
-  const assinatura = JSON.stringify([resto, push, semRede, new Date().toDateString()], (k, v) => k === 'ultimoOk' ? undefined : v)
+  const assinatura = JSON.stringify([resto, push, semRede, new Date().toDateString()], (k, v) => k === 'ultimoOk' ? !!v : v)
   if (assinatura === ultimoDesenho) return
   ultimoDesenho = assinatura
 
@@ -268,7 +272,10 @@ function desenhar() {
 
   marcar($('#energia'), st.ligado)
   $('#meusAvisos').hidden = push !== 'ligado' || semRede || !st.casas.some(c => c.situacao !== 'deslogado' || c.motivo)
-  for (const b of document.querySelectorAll('[data-tipo]')) marcar(b, st.tipos[b.dataset.tipo])
+  desenharTiposLivres()
+  for (const b of document.querySelectorAll('[data-tipo]')) marcar(b, st.tipos[b.dataset.tipo] !== false)
+  marcar($('#discreto'), st.discreto)
+  desenharItens()
   $('#testar').hidden = push !== 'ligado' && push !== 'falta'
   $('#testar').textContent = push === 'falta' ? 'Ligar notificações' : 'Enviar aviso de teste'
   desenharCasa()
@@ -314,6 +321,7 @@ function desarmar() {
   if (confirmar) clearTimeout(confirmar.tempo)
   confirmar = null
   $('#casaSair b').textContent = 'Sair da conta'
+  $('#casaChave b').textContent = 'Gerar chave nova'
   $('#casaRemover span').textContent = 'Remover da lista'
 }
 // Entrar de novo dá trabalho (senha e código), então pede um segundo toque.
@@ -330,7 +338,8 @@ function abrirOpcoes(id) {
   desarmar()
   $('#opcoesNome').textContent = c.nome
   $('#opcoesIcone').replaceChildren(marcaDe(c))
-  $('#casaSair').hidden = c.situacao === 'deslogado'
+  $('#casaSair').hidden = c.situacao === 'deslogado' || !!c.entrada
+  $('#casaChave').hidden = !c.entrada
   $('#janelaOpcoes').showModal()
 }
 $('#janelaOpcoes').addEventListener('close', () => { opcoesDe = null; desarmar() })
@@ -338,6 +347,10 @@ $('#casaSair').onclick = async () => {
   if (!segundoToque('sair', '#casaSair b', 'Toque de novo para sair')) return
   const c = st.casas.find(x => x.id === opcoesDe)
   if (await agir(`/api/casas/${c.id}/sair`, {})) { $('#janelaOpcoes').close(); recado(`Você saiu de ${c.nome}.`) }
+}
+$('#casaChave').onclick = async () => {
+  if (!segundoToque('chave', '#casaChave b', 'Toque de novo para trocar a chave')) return
+  if (await agir(`/api/casas/${opcoesDe}/chave`, {})) { $('#janelaOpcoes').close(); mostrarChave() }
 }
 $('#casaRemover').onclick = async () => {
   if (!segundoToque('remover', '#casaRemover span', 'Toque de novo para remover')) return
@@ -478,8 +491,67 @@ $('#login').onsubmit = async e => {
   botao.textContent = 'Entrar'
 }
 
+// ---- outro sistema: a chave e as pendências que ele mandou ----
+async function copiar(texto, aviso) {
+  try { await navigator.clipboard.writeText(texto); recado(aviso) } catch (e) { recado('Não consegui copiar. Selecione o texto e copie.') }
+}
+function mostrarChave() {
+  const { chaveNova } = st
+  delete st.chaveNova // não fica na memória do app depois de mostrada
+  $('#chaveValor').value = chaveNova
+  $('#chaveExemplo').textContent = `curl -X POST ${location.origin}/api/entrada \\\n  -H "Authorization: Bearer ${chaveNova}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"id":"pedido-123","tipo":"Pedido novo","titulo":"Pedido 123","texto":"Ana, 2 itens"}'`
+  $('#janelaChave').showModal()
+}
+$('#copiarChave').onclick = () => copiar($('#chaveValor').value, 'Chave copiada.')
+$('#copiarExemplo').onclick = () => copiar($('#chaveExemplo').textContent, 'Exemplo copiado.')
+$('#janelaChave').addEventListener('close', () => { $('#chaveValor').value = ''; $('#chaveExemplo').textContent = '' })
+
+let itensDe = null
+function abrirItens(id) {
+  itensDe = id
+  desenharItens()
+  $('#janelaItens').showModal()
+}
+$('#janelaItens').addEventListener('close', () => { itensDe = null })
+function desenharItens() {
+  const c = itensDe && st.casas.find(x => x.id === itensDe)
+  if (!c) return
+  $('#itensTitulo').textContent = c.nome
+  $('#itensIcone').replaceChildren(marcaDe(c))
+  $('#itens').replaceChildren(...(c.itens.length ? c.itens.map(i => {
+    const conteudo = [el('span', { className: 'info' }, el('strong', { textContent: i.titulo }), el('small', { textContent: [i.tipoNome, i.texto].filter(Boolean).join(' · ') }))]
+    const feito = el('button', { type: 'button', className: 'feito', onclick: () => agir(`/api/casas/${c.id}/resolver`, { item: i.chave }) }, simbolo('i-feito'))
+    feito.setAttribute('aria-label', `Marcar como resolvido: ${i.titulo}`)
+    return el('div', { className: 'central' }, i.link ? el('a', { className: 'item', href: i.link, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo) : el('div', { className: 'item' }, ...conteudo), feito)
+  }) : [el('p', { className: 'vazio', textContent: c.ultimoOk ? 'Nada pendente.' : 'O seu sistema ainda não mandou nada. Perdeu a chave? Gere outra nas opções da central.' })]))
+}
+function desenharTiposLivres() {
+  const atuais = [...document.querySelectorAll('#tipos [data-livre]')].map(x => x.dataset.livre).join()
+  if (atuais === st.tiposLivres.map(t => t.codigo).join()) return
+  document.querySelectorAll('#tipos [data-livre]').forEach(x => x.remove())
+  for (const t of st.tiposLivres) {
+    const b = el('button', { type: 'button', className: 'chave', onclick: () => trocarTipo(t.codigo) })
+    b.setAttribute('role', 'switch')
+    b.setAttribute('aria-label', t.nome)
+    b.dataset.tipo = t.codigo
+    const linha = el('div', { className: 'linha' }, el('span', { textContent: t.nome }), b)
+    linha.dataset.livre = t.codigo
+    $('#tipos').append(linha)
+  }
+}
+
 // ---- central nova ----
-function abrirNova() { $('#janelaAjustes').close(); $('#formCasa').reset(); $('#formCasa .erro').textContent = ''; $('#janelaNova').showModal() }
+let novaEntrada = false
+function escolherCentral(qual) {
+  novaEntrada = qual === 'entrada'
+  for (const b of document.querySelectorAll('#qualCentral button')) b.setAttribute('aria-pressed', b.dataset.qual === qual)
+  $('#soPainel').hidden = novaEntrada
+  $('#nomeOpcional').hidden = novaEntrada
+  $('#formCasa .erro').textContent = ''
+  $('#notaCasa').textContent = novaEntrada ? 'Para loja, site ou sistema próprio: ele avisa o Ronda com um pedido HTTP.' : 'Funciona com sites que usam o mesmo sistema das suas outras centrais.'
+}
+for (const b of document.querySelectorAll('#qualCentral button')) b.onclick = () => escolherCentral(b.dataset.qual)
+function abrirNova() { $('#janelaAjustes').close(); $('#formCasa').reset(); escolherCentral('painel'); $('#janelaNova').showModal() }
 $('#novaCasa').onclick = abrirNova
 $('#formCasa').onsubmit = async e => {
   e.preventDefault()
@@ -488,9 +560,13 @@ $('#formCasa').onsubmit = async e => {
   botao.disabled = true
   botao.textContent = 'Conferindo…'
   try {
-    st = await pedir('/api/casas', { nome: $('#nomeCasa').value, endereco: $('#enderecoCasa').value.trim() })
+    if (novaEntrada) {
+      st = await pedir('/api/casas', { entrada: true, nome: $('#nomeCasa').value })
+      $('#janelaNova').close()
+      mostrarChave()
+    } else st = await pedir('/api/casas', { nome: $('#nomeCasa').value, endereco: $('#enderecoCasa').value.trim() })
     desenhar()
-    if ($('#janelaNova').open) { $('#janelaNova').close(); abrirCasa(st.casas.at(-1).id) } // já emenda no login
+    if (!novaEntrada && $('#janelaNova').open) { $('#janelaNova').close(); abrirCasa(st.casas.at(-1).id) } // já emenda no login
   } catch (err) { $('#formCasa .erro').textContent = err.message }
   botao.disabled = false
   botao.textContent = 'Adicionar'
@@ -499,10 +575,9 @@ $('#formCasa').onsubmit = async e => {
 // ---- ajustes ----
 $('#abrirAjustes').onclick = () => $('#janelaAjustes').showModal()
 $('#energia').onclick = () => { const ligado = !st.ligado; agir('/api/ajustes', { ligado }, s => { s.ligado = ligado }) }
-for (const b of document.querySelectorAll('[data-tipo]')) {
-  const t = b.dataset.tipo
-  b.onclick = () => { const v = !st.tipos[t]; agir('/api/ajustes', { [t]: v }, s => { s.tipos[t] = v }) }
-}
+function trocarTipo(t) { const v = st.tipos[t] === false; agir('/api/ajustes', { [t]: v }, s => { s.tipos[t] = v }) }
+for (const b of document.querySelectorAll('[data-tipo]')) b.onclick = () => trocarTipo(b.dataset.tipo)
+$('#discreto').onclick = () => { const discreto = !st.discreto; agir('/api/ajustes', { discreto }, s => { s.discreto = discreto }) }
 
 // ---- notificações ----
 const bytes = b64 => Uint8Array.from(atob((b64 + '='.repeat((4 - b64.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))

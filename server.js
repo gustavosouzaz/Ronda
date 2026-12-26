@@ -7,6 +7,7 @@ const webpush = require('web-push')
 const { Cofre } = require('./lib/cofre')
 const { Painel } = require('./lib/painel')
 const { Vigia } = require('./lib/vigia')
+const { Entrada, novaChave, hash } = require('./lib/entrada')
 const marca = require('./lib/marca')
 
 const TIPOS = ['mensagem', 'saque', 'deposito']
@@ -16,6 +17,7 @@ const ESTATICOS = {
   '/icone.svg': ['icone.svg', 'image/svg+xml'], '/fonte.woff2': ['fonte.woff2', 'font/woff2'],
   '/selo.png': ['selo.png', 'image/png'], '/icone-180.png': ['icone-180.png', 'image/png'], '/icone-192.png': ['icone-192.png', 'image/png'], '/icone-512.png': ['icone-512.png', 'image/png'],
 }
+const OCULTO = { mensagem: 'Mensagem nova', saque: 'Saque para aprovar', deposito: 'Depósito confirmado' }
 const MAX_ABERTOS = 2200 // o push inteiro tem de caber em 4 KB
 const SESSAO_MS = 180 * 86400000
 const lerPublico = arquivo => fs.readFileSync(path.join(__dirname, 'public', arquivo))
@@ -56,6 +58,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
 
   // ---- push ----
   async function mandar(aviso, quem = () => true, ttl = 3600, topic) {
+    const { oculto, ...resto } = aviso // oculto: o que aparece para quem escondeu os detalhes
     const alvos = d.aparelhos.filter(quem)
     const r = await Promise.all(alvos.map(async a => {
       for (let tentativa = 0; tentativa < 3; tentativa++) {
@@ -66,7 +69,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
           const lista = abertos(p)
           const cabe = JSON.stringify(lista).length <= MAX_ABERTOS
           // urgency high: entrega na hora mesmo com o aparelho em repouso. topic: parado na fila, só o último vale.
-          await enviarPush(a, JSON.stringify({ ...aviso, em: Date.now(), numero: a.numero, ...(cabe && { abertos: lista }) }), { vapidDetails, TTL: ttl, urgency: 'high', timeout: 10000, ...(topic && { topic }) })
+          await enviarPush(a, JSON.stringify({ ...resto, ...(p.discreto && oculto), em: Date.now(), numero: a.numero, ...(cabe && { abertos: lista }) }), { vapidDetails, TTL: ttl, urgency: 'high', timeout: 10000, ...(topic && { topic }) })
           return true
         } catch (e) {
           a.numero = null // não chegou: tenta de novo depois
@@ -94,6 +97,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   function pendentes(p) {
     if (!p.ligado) return 0
     return d.casas.reduce((n, c) => {
+      if (vigias[c.id]?.contar) return n + vigias[c.id].contar(p.tipos)
       const r = vigias[c.id]?.resumo()
       return !r || r.situacao === 'deslogado' ? n : n + (p.tipos.mensagem ? r.conversas : 0) + (p.tipos.saque ? r.saques : 0)
     }, 0)
@@ -125,12 +129,13 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   }
 
   // Problema chega a todos, até a quem desligou os avisos. O resto respeita a escolha de cada aparelho.
-  const quer = (a, tipo) => { const p = prefDoAparelho(a); return tipo === 'falha' || (p.ligado && p.tipos[tipo]) }
+  const quer = (a, tipo) => { const p = prefDoAparelho(a); return tipo === 'falha' || (p.ligado && p.tipos[tipo] !== false) }
   function emitir(ev, menos = '') {
     d.historico.unshift({ id: crypto.randomUUID(), ...ev })
     d.historico.length = Math.min(d.historico.length, 200)
     cofre.salvar()
     const aviso = { id: d.historico[0].id, tipo: ev.tipo, titulo: ev.casaNome ? `${ev.casaNome}: ${ev.titulo}` : ev.titulo, texto: ev.texto || '', casa: ev.casa, ...(ev.item && { chave: `${ev.casa}.${ev.item}` }) }
+    if (ev.tipo !== 'falha') aviso.oculto = { titulo: `${ev.casaNome}: ${OCULTO[ev.tipo] || ev.tipoNome}`, texto: 'Abra o Ronda para ver.' }
     // Espera a consulta terminar de atualizar as listas, para o número sair certo.
     setImmediate(() => mandar(aviso, a => quer(a, ev.tipo) && !(menos && a.id === menos), ev.tipo === 'falha' ? 86400 : 3600))
   }
@@ -138,6 +143,10 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   // ---- casas ----
   function montar(casa) {
     if (vigias[casa.id]) vigias[casa.id].desligar()
+    if (casa.entrada) {
+      const v = vigias[casa.id] = new Entrada({ casa, salvo: d.estado[casa.id], emitir, aoMudar: () => { d.estado[casa.id] = v.estadoParaSalvar(); cofre.salvar(); conferirNumero() } })
+      return
+    }
     const painel = new Painel(casa.origem, cofre.abrir(d.sessoes[casa.id]), cookies => { d.sessoes[casa.id] = cofre.fechar(cookies); cofre.salvar() })
     const v = new Vigia({
       casa, painel, salvo: d.estado[casa.id], intervaloMs, retentarMs, emitir,
@@ -180,6 +189,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   // ---- ícones: ficam na memória; falha é esquecida em 10 minutos ----
   const icones = {}
   function iconeDe(casa) {
+    if (casa.entrada) return null
     const i = icones[casa.id]
     if (i && (i.ok || Date.now() - i.em < 600000)) return i.busca
     const novo = icones[casa.id] = { em: Date.now(), ok: true }
@@ -202,10 +212,12 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     if (d.aparelhos.some(a => id && a.id === id)) naTela.set(id, Date.now())
     return montarEstado(id, pendentes(prefDe(id)))
   }
+  const tiposLivres = () => Object.assign({}, ...Object.values(vigias).map(v => v.nomes || {}))
   const montarEstado = (id, numero) => ({
     ...prefDe(id), pendentes: numero, abertos: abertos(prefDe(id)), inscrito: d.aparelhos.some(a => a.id === id), aparelhos: d.aparelhos.length, chavePush: d.vapid.publicKey, agora: Date.now(),
-    historico: d.historico.filter(h => h.tipo === 'falha' || prefDe(id).tipos[h.tipo]).slice(0, 30),
-    casas: d.casas.map(c => ({ ...c, ...vigias[c.id].resumo() })),
+    historico: d.historico.filter(h => h.tipo === 'falha' || prefDe(id).tipos[h.tipo] !== false).slice(0, 30),
+    casas: d.casas.map(({ hashChave, ...c }) => ({ ...c, ...vigias[c.id].resumo(prefDe(id).tipos) })),
+    tiposLivres: Object.entries(tiposLivres()).map(([codigo, nome]) => ({ codigo, nome })),
   })
 
   function guardarPref(id, p) {
@@ -237,6 +249,15 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       if (!iguais(String(b.senha || ''), senhaApp)) { recentes.push(Date.now()); return responder(401, { erro: 'Senha do app incorreta.' }) }
       const ate = String(Date.now() + SESSAO_MS)
       return responder(200, { ok: true }, { 'set-cookie': `ronda=${ate}.${assinar(ate)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSAO_MS / 1000}${cookieSeguro ? '; Secure' : ''}` })
+    }
+    // Entrada universal: outro sistema fala com a chave dele, que só serve para isto. No cabeçalho, ou no endereço para quem só aceita URL.
+    const me = /^POST \/api\/entrada(?:\/([\w-]{20,80}))?$/.exec(chave)
+    if (me) {
+      const usada = /^Bearer ([\w-]{20,80})$/i.exec(req.headers.authorization || '')?.[1] || me[1]
+      const h = usada && hash(usada)
+      const dona = h && d.casas.find(c => c.entrada && iguais(c.hashChave, h))
+      if (!dona) return responder(401, { erro: 'Chave inválida.' })
+      return responder(...vigias[dona.id].receber(b))
     }
     if (!autorizado(req)) return responder(401, { erro: 'Entre no app.' })
     if (chave === 'GET /api/estado') return responder(200, estado(id))
@@ -270,12 +291,24 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     if (chave === 'POST /api/ajustes') {
       if (!id) return responder(400, { erro: 'Feche o Ronda e abra de novo.' }) // página de uma versão antiga
       const p = structuredClone(prefDe(id))
-      for (const t of TIPOS) if (typeof b[t] === 'boolean') p.tipos[t] = b[t]
+      for (const t of [...TIPOS, ...Object.keys(tiposLivres())]) if (typeof b[t] === 'boolean') p.tipos[t] = b[t]
       if (typeof b.ligado === 'boolean') p.ligado = b.ligado
+      if (typeof b.discreto === 'boolean') p.discreto = b.discreto
       guardarPref(id, p)
       cofre.salvar()
       conferirNumero()
       return responder(200, estado(id))
+    }
+    if (chave === 'POST /api/casas' && b.entrada === true) {
+      const nome = String(b.nome || '').trim().slice(0, 40)
+      if (!nome) return responder(400, { erro: 'Dê um nome para reconhecer os avisos.' })
+      if (d.casas.length >= 20) return responder(400, { erro: 'Limite de 20 centrais.' })
+      const segredoNovo = novaChave()
+      const casa = { id: `casa${Date.now()}`, nome, entrada: true, hashChave: hash(segredoNovo) }
+      d.casas.push(casa)
+      montar(casa)
+      cofre.salvar()
+      return responder(200, { ...estado(id), chaveNova: segredoNovo, casaNova: casa.id }) // só aparece agora: aqui fica guardado o resumo dela
     }
     if (chave === 'POST /api/casas') {
       let origem = ''
@@ -302,9 +335,20 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       res.writeHead(200, { 'content-type': i.tipo, 'cache-control': 'private, max-age=86400', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" })
       return res.end(i.corpo)
     }
-    const m = /^POST \/api\/casas\/(\w+)\/(entrar|sair|remover)$/.exec(chave)
+    const m = /^POST \/api\/casas\/(\w+)\/(entrar|sair|remover|chave|resolver)$/.exec(chave)
     const casa = m && d.casas.find(c => c.id === m[1])
     if (!casa) return responder(404, { erro: 'Não encontrado.' })
+    if (!!casa.entrada !== ['chave', 'resolver'].includes(m[2]) && m[2] !== 'remover') return responder(400, { erro: 'Essa central não tem essa opção.' })
+    if (m[2] === 'chave') {
+      const segredoNovo = novaChave()
+      casa.hashChave = hash(segredoNovo)
+      cofre.salvar()
+      return responder(200, { ...estado(id), chaveNova: segredoNovo, casaNova: casa.id })
+    }
+    if (m[2] === 'resolver') {
+      vigias[casa.id].resolver(String(b.item || ''))
+      return responder(200, estado(id))
+    }
     if (m[2] === 'entrar') {
       if (!b.usuario || !b.senha) return responder(400, { erro: 'Preencha usuário e senha.' })
       const r = await vigias[casa.id].painel.entrar(String(b.usuario).trim(), String(b.senha), String(b.codigo || '').trim())

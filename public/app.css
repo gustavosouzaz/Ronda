@@ -119,6 +119,16 @@ body:not([data-tela=acesso]) .so-acesso,body:not([data-tela=instalar]) .so-insta
 .dica{font-size:15px;padding:16px 0;border-top:1px solid rgb(255 255 255/.28)}
 .semInstalar{display:block;width:100%;min-height:52px;font-weight:600}
 
+/* escolha entre painel e outro sistema */
+.escolha{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:18px;padding:4px;border-radius:26px;background:var(--toque)}
+.escolha button{min-height:44px;border-radius:22px;font-size:16px;font-weight:600;color:var(--fraco)}
+.escolha button[aria-pressed=true]{background:var(--azul);color:#fff}
+pre{margin:10px 0 0;padding:16px 18px;border-radius:18px;background:var(--toque);font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+#copiarChave{margin-top:12px}
+#itens{margin:12px 0 0}
+.feito{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--toque);color:var(--acao)}
+.feito svg{width:22px;height:22px}
+
 /* ilustrações dos passos: o que é branco é onde tocar */
 .cena{margin-top:14px;font-size:15px;color:#fff}
 .cena svg{width:22px;height:22px;flex:none}

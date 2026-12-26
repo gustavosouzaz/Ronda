@@ -41,6 +41,9 @@
   <symbol id="i-compartilhar" viewBox="0 0 24 24"><path d="M12 14V3M8 6.5 12 3l4 3.5M8 10H5.5v11h13V10H16"/></symbol>
   <symbol id="i-seta" viewBox="0 0 24 24"><path d="m6 9.5 6 6 6-6"/></symbol>
   <symbol id="i-quadrado" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/></symbol>
+  <symbol id="i-sino" viewBox="0 0 24 24"><path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15ZM10.500 21h3"/></symbol>
+  <symbol id="i-chave" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M15.500 7.500l3 3"/></symbol>
+  <symbol id="i-feito" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></symbol>
   <symbol id="i-pontos" viewBox="0 0 24 24"><path d="M12 5.5v.01M12 12v.01M12 18.5v.01" stroke-width="3.4"/></symbol>
   <symbol id="i-voltar" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></symbol>
   <symbol id="i-recarregar" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-3-5.7M12.5 3l4 3.2-3.6 3.6"/></symbol>
@@ -166,6 +169,7 @@
   <div class="quem"><span id="opcoesIcone"></span><h2 id="opcoesNome" tabindex="-1" autofocus></h2></div>
   <div class="lista">
     <button id="casaSair" type="button" class="linha comIcone"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sair"/></svg><span><b></b><small>Os avisos dela param</small></span></button>
+    <button id="casaChave" type="button" class="linha comIcone"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chave"/></svg><span><b></b><small>A chave atual para de funcionar</small></span></button>
     <button id="casaRemover" type="button" class="linha comIcone perigo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-remover"/></svg><span></span></button>
   </div>
 </dialog>
@@ -173,15 +177,39 @@
 <dialog id="janelaNova" class="alta" aria-labelledby="novaTitulo">
   <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
   <h2 id="novaTitulo" tabindex="-1" autofocus>Adicionar central</h2>
+  <div class="escolha" id="qualCentral" role="group" aria-label="Tipo de central">
+    <button type="button" data-qual="painel" aria-pressed="true">Painel compatível</button>
+    <button type="button" data-qual="entrada" aria-pressed="false">Outro sistema</button>
+  </div>
   <form id="formCasa">
+    <div id="soPainel">
     <label for="enderecoCasa">Link da central de atendimento</label>
-    <input id="enderecoCasa" placeholder="suacentral.com" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="url" enterkeyhint="next" required>
-    <label for="nomeCasa">Nome <span class="fraco">(opcional)</span></label>
+    <input id="enderecoCasa" placeholder="suacentral.com" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="url" enterkeyhint="next">
+    </div>
+    <label for="nomeCasa">Nome <span class="fraco" id="nomeOpcional">(opcional)</span></label>
     <input id="nomeCasa" maxlength="40" autocomplete="off" enterkeyhint="done">
     <p class="erro" role="alert"></p>
     <button class="principal">Adicionar</button>
-    <p class="nota">Funciona com sites que usam o mesmo sistema das suas outras centrais.</p>
+    <p class="nota" id="notaCasa">Funciona com sites que usam o mesmo sistema das suas outras centrais.</p>
   </form>
+</dialog>
+
+<dialog id="janelaChave" class="alta" aria-labelledby="chaveTitulo">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <h2 id="chaveTitulo" tabindex="-1" autofocus>Conecte o seu sistema</h2>
+  <p class="nota aEsquerda">Guarde esta chave agora. Ela não aparece de novo.</p>
+  <label for="chaveValor">Chave</label>
+  <input id="chaveValor" readonly>
+  <button id="copiarChave" type="button" class="principal">Copiar chave</button>
+  <h3>Exemplo: algo ficou pendente</h3>
+  <pre id="chaveExemplo" tabindex="0"></pre>
+  <p class="nota aEsquerda">Quando for resolvido, mande o mesmo id com "status": "resolvido". O aviso e o número somem.</p>
+  <button id="copiarExemplo" type="button" class="secundario">Copiar exemplo</button>
+</dialog>
+
+<dialog id="janelaItens" aria-labelledby="itensTitulo">
+  <div class="quem"><span id="itensIcone"></span><h2 id="itensTitulo" tabindex="-1" autofocus></h2></div>
+  <div id="itens"></div>
 </dialog>
 
 <dialog id="janelaAjustes" aria-labelledby="ajustesTitulo">
@@ -191,6 +219,10 @@
     <div class="linha"><span id="r-mensagem">Mensagens de clientes</span><button data-tipo="mensagem" type="button" role="switch" class="chave" aria-labelledby="r-mensagem"></button></div>
     <div class="linha"><span id="r-saque">Saques para aprovar</span><button data-tipo="saque" type="button" role="switch" class="chave" aria-labelledby="r-saque"></button></div>
     <div class="linha"><span id="r-deposito">Depósitos confirmados</span><button data-tipo="deposito" type="button" role="switch" class="chave" aria-labelledby="r-deposito"></button></div>
+  </div>
+  <h3>Privacidade</h3>
+  <div class="lista">
+    <div class="linha"><span id="r-discreto">Esconder detalhes nos avisos<small>Sem nome de cliente, texto nem valor na tela bloqueada</small></span><button id="discreto" type="button" role="switch" class="chave" aria-labelledby="r-discreto"></button></div>
   </div>
   <p class="nota aEsquerda">Conta desconectada e painel fora do ar avisam mesmo com os avisos desligados.</p>
   <h3>Centrais</h3>
