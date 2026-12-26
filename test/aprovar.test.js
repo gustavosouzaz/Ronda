@@ -11,7 +11,7 @@ const { aparelhoFalso } = require('./aparelho-falso')
 const { dormir, ate, montar } = require('./apoio')
 
 const EU = { 'x-aparelho': 'aparelho-eu-1' }
-// Ronda com a casa conectada, Face ID cadastrado e aprovação ligada.
+// Ronda com a casa conectada e o aparelho cadastrado para aprovar.
 async function pronto(t, extra = {}, aparelho = {}) {
   const c = await montar(t, { esperaAprovarMs: 30, ...extra })
   await c.pronto()
@@ -19,7 +19,6 @@ async function pronto(t, extra = {}, aparelho = {}) {
   c.face = aparelhoFalso({ origem: c.url, ...aparelho })
   const i = await c.pedir('/api/digital/iniciar', { senha: 'senha-do-app' }, c.h)
   assert.equal((await c.pedir('/api/digital/salvar', c.face.criar(i.desafio), c.h)).status, 200)
-  assert.equal((await c.pedir('/api/casas/casa/aprovacao', { ligar: true }, c.h)).status, 200)
   c.saque = async (...x) => {
     const id = c.p.novoSaque(...x)
     await ate(async () => (await c.pedir('/api/estado', undefined, c.h)).fila.some(f => f.item === `s${id}`))
@@ -94,18 +93,20 @@ test('risco sério bloqueia; alerta comum pede confirmação; campo que sumiu do
   assert.doesNotMatch(JSON.stringify(comum), /teste@example|00000000000|Cliente de Teste/) // o celular não recebe PIX, CPF nem nome
 })
 
-test('desligado por padrão; ligar exige Face ID, que exige a senha', async t => {
+test('sem nada para ativar: mostra o saque, mas só envia com aparelho cadastrado, e cadastrar pede a senha', async t => {
   const c = await montar(t); await c.pronto()
   const h = { ...EU, origin: c.url }
   const id = c.p.novoSaque()
   await ate(async () => (await c.pedir('/api/estado', undefined, h)).fila.length === 1)
-  assert.equal((await c.pedir(`/api/casas/casa/saque/${id}`, undefined, h)).aprovar, undefined)
-  assert.equal((await c.pedir(`/api/casas/casa/saque/${id}/preparar`, {}, h)).status, 403)
-  assert.match((await c.pedir('/api/casas/casa/aprovacao', { ligar: true }, h)).erro, /Cadastre este aparelho/)
-  assert.equal((await c.pedir('/api/digital/iniciar', { senha: 'errada' }, h)).status, 400)
+  assert.deepEqual((await c.pedir(`/api/casas/casa/saque/${id}`, undefined, h)).aprovar, { motivo: '' })
+  const p = await c.pedir(`/api/casas/casa/saque/${id}/preparar`, {}, h)
+  assert.deepEqual([p.status, p.chaves], [200, []])
   const face = aparelhoFalso({ origem: c.url })
+  assert.equal((await c.pedir(`/api/casas/casa/saque/${id}/aprovar`, { pedido: p.pedido, visto: true, prova: face.assinar(p.desafio) }, h)).status, 403)
+  assert.equal((await c.pedir('/api/digital/iniciar', { senha: 'errada' }, h)).status, 400)
+  assert.equal((await c.pedir('/api/digital/iniciar', {}, h)).status, 400)
   assert.equal((await c.pedir('/api/digital/salvar', face.criar(crypto.randomBytes(32).toString('base64url')), h)).status, 400) // sem pedir antes
-  for (let i = 0; i < 9; i++) await c.pedir('/api/digital/iniciar', { senha: 'errada' }, h)
+  for (let i = 0; i < 8; i++) await c.pedir('/api/digital/iniciar', { senha: 'errada' }, h)
   assert.equal((await c.pedir('/api/digital/iniciar', { senha: 'senha-do-app' }, h)).status, 429)
   assert.equal(c.p.escritas, 0)
 })
@@ -311,18 +312,42 @@ test('casa sem sessão ou fora do ar: não deixa nem abrir a confirmação', asy
   assert.equal(c.p.posts.length, 0)
 })
 
-test('desligar corta na hora, até com a confirmação aberta; e apaga o Face ID quando desliga tudo', async t => {
+test('desligou "Saques para aprovar" da casa: some da fila e não aprova por aquele aparelho, nem com a confirmação aberta', async t => {
   const c = await pronto(t)
   const id = await c.saque()
-  let p = await c.preparar(id)
-  await c.pedir('/api/casas/casa/aprovacao', { ligar: false }, c.h)
-  assert.equal((await c.confirmar(id, p)).status, 403)
-  await c.pedir('/api/casas/casa/aprovacao', { ligar: true }, c.h)
-  p = await c.preparar(id)
-  const e = await c.pedir('/api/digital/remover', {}, c.h)
-  assert.deepEqual([e.digitais, e.casas[0].aprovar], [0, undefined])
-  assert.equal((await c.confirmar(id, p)).status, 403)
+  for (const mudo of ['t:casa:saque', 'c:casa']) {
+    const p = await c.preparar(id)
+    assert.equal(p.status, 200)
+    assert.equal((await c.pedir('/api/ajustes', { mudos: { [mudo]: true } }, c.h)).fila.length, 0)
+    assert.match((await c.confirmar(id, p)).erro, /desligados/)
+    assert.match((await c.preparar(id)).erro, /desligados/)
+    assert.equal((await c.pedir('/api/ajustes', { mudos: { [mudo]: false } }, c.h)).fila.length, 1)
+  }
+  await c.pedir('/api/ajustes', { saque: false }, c.h) // e o geral também vale
+  assert.match((await c.preparar(id)).erro, /desligados/)
+  await c.pedir('/api/ajustes', { saque: true }, c.h)
   assert.equal(c.p.posts.length, 0)
+  assert.equal((await c.confirmar(id, await c.preparar(id))).fim, 'aprovado')
+})
+
+test('tirar os aparelhos corta na hora, até com a confirmação aberta', async t => {
+  const c = await pronto(t)
+  const id = await c.saque()
+  const p = await c.preparar(id)
+  assert.equal((await c.pedir('/api/digital/remover', {}, c.h)).digitais, 0)
+  assert.ok((await c.confirmar(id, p)).status >= 400)
+  const q = await c.preparar(id)
+  assert.equal((await c.confirmar(id, q)).status, 403)
+  assert.equal(c.p.posts.length, 0)
+})
+
+test('a fila marca o que já foi enviado, para o botão não aparecer de novo', async t => {
+  const c = await pronto(t)
+  c.p.aprovar = ({ res }) => { res.destroy(); return 'mudo' }
+  const [a, b] = [await c.saque(), await c.saque()]
+  await c.confirmar(a, await c.preparar(a))
+  const { fila } = await c.pedir('/api/estado', undefined, c.h)
+  assert.deepEqual([fila.find(x => x.item === `s${a}`).enviado, fila.find(x => x.item === `s${b}`).enviado], [true, undefined])
 })
 
 test('só o dono da conta aprova: administrador e atendente que dividem o acesso, não', async t => {
@@ -332,7 +357,7 @@ test('só o dono da conta aprova: administrador e atendente que dividem o acesso
   const { senhaNova } = await c.pedir('/api/pessoas', { nome: 'Bia', usuario: 'bia', admin: true }, c.h)
   await c.pedir('/api/acesso', { usuario: 'bia', senha: senhaNova }, { 'x-aparelho': 'aparelho-bia-1' })
   const h = { 'x-aparelho': 'aparelho-bia-1', origin: c.url }
-  for (const [rota, corpo] of [[`/api/casas/casa/saque/${id}/preparar`, {}], [`/api/casas/casa/saque/${id}/aprovar`, {}], ['/api/casas/casa/aprovacao', { ligar: true }], ['/api/digital/iniciar', { senha: 'senha-do-app' }], ['/api/digital/remover', {}], ['/api/aprovacoes']]) assert.equal((await c.pedir(rota, corpo, h)).status, 403, rota)
+  for (const [rota, corpo] of [[`/api/casas/casa/saque/${id}/preparar`, {}], [`/api/casas/casa/saque/${id}/aprovar`, {}], ['/api/digital/iniciar', { senha: 'senha-do-app' }], ['/api/digital/remover', {}], ['/api/aprovacoes']]) assert.equal((await c.pedir(rota, corpo, h)).status, 403, rota)
   assert.equal((await c.pedir(`/api/casas/casa/saque/${id}`, undefined, h)).aprovar, undefined)
   assert.equal((await c.pedir('/api/estado', undefined, h)).digitais, undefined)
   c.cookie = ''

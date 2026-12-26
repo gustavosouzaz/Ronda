@@ -13,6 +13,8 @@ fs.mkdirSync(saida, { recursive: true })
 
 // A extensão usa o mesmo vigia do servidor.
 fs.copyFileSync(path.join(raiz, 'lib', 'vigia.js'), path.join(ext, 'vigia.js'))
+// A página toca os mesmos sons da extensão.
+fs.copyFileSync(path.join(ext, 'sons.js'), path.join(raiz, 'site', 'sons.js'))
 const versao = JSON.parse(fs.readFileSync(path.join(ext, 'manifest.json'))).version
 
 function arquivos(pasta, prefixo = '') {

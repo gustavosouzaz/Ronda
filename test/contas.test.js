@@ -121,10 +121,9 @@ test('dois atendentes no mesmo saque ao mesmo tempo: sai um envio só, no nome d
     face[n] = aparelhoFalso({ origem: g.c.url })
     const { desafio } = await g.como(h, '/api/digital/iniciar', { senha: `${MINHA}-${n}` })
     assert.equal((await g.como(h, '/api/digital/salvar', face[n].criar(desafio))).status, 200)
-    await g.como(h, '/api/casas/casa/aprovacao', { ligar: true })
   }
   const e = await g.como(g.dono, '/api/estado')
-  assert.deepEqual([e.digitais, e.casas[0].aprovar], [0, undefined]) // ligar numa conta não liga na outra
+  assert.equal(e.digitais, 0) // cadastrar numa conta não cadastra na outra
   g.c.p.posts.length = 0
   g.c.p.aprovar = async ({ aprova }) => { await dormir(150); return aprova() }
   const id = g.c.p.novoSaque()
@@ -146,7 +145,6 @@ test('envio sem confirmação de uma atendente trava para a outra, inclusive dep
   for (const [n, h] of [['ana', g.ana], ['bia', g.bia]]) {
     face[n] = aparelhoFalso({ origem: g.c.url })
     await g.como(h, '/api/digital/salvar', face[n].criar((await g.como(h, '/api/digital/iniciar', { senha: `${MINHA}-${n}` })).desafio))
-    await g.como(h, '/api/casas/casa/aprovacao', { ligar: true })
   }
   g.c.p.posts.length = 0
   g.c.p.aprovar = ({ res }) => { res.destroy(); return 'mudo' }
@@ -191,14 +189,13 @@ test('gerar senha nova derruba tudo da conta: aparelhos, painéis e Face ID', as
   const g = await tres(t); await g.conectar(g.ana)
   const f = aparelhoFalso({ origem: g.c.url })
   await g.como(g.ana, '/api/digital/salvar', f.criar((await g.como(g.ana, '/api/digital/iniciar', { senha: `${MINHA}-ana` })).desafio))
-  await g.como(g.ana, '/api/casas/casa/aprovacao', { ligar: true })
   const nova = (await g.como(g.dono, `/api/contas/${g.contas.ana.id}/senha`, {})).senhaNova
   assert.equal((await g.como(g.ana, '/api/estado')).status, 401)
   assert.equal((await g.entrar('ana', `${MINHA}-ana`, 'aparelho-ana-1')).status, 401)
   const x = await g.entrar('ana', nova, 'aparelho-ana-1')
   await dormir(150) // resposta atrasada do painel não pode trazer a sessão de volta
   const e = await g.como(x.h, '/api/estado')
-  assert.deepEqual([e.casas[0].situacao, e.casas[0].aprovar, e.digitais, e.eu.trocar], ['deslogado', undefined, 0, true])
+  assert.deepEqual([e.casas[0].situacao, e.digitais, e.eu.trocar], ['deslogado', 0, true])
   g.c.pushes.length = 0; g.c.p.conversas = [msg(9)]
   await ate(() => g.c.pushes.length); await dormir(150)
   assert.ok(!g.c.pushes.some(y => y.a.endpoint.endsWith('/ana')))

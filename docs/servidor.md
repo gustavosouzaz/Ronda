@@ -133,7 +133,7 @@ Use quando cada pessoa tem o próprio usuário no painel. Cada conta é um Ronda
 
 ## Aprovar saque
 
-Vem desligado. Cada pessoa liga na própria conta, casa por casa: três pontinhos › **Aprovar saques por aqui**. Pede a senha do Ronda e cadastra o desbloqueio do aparelho.
+Na fila de espera, cada saque tem o botão **Aprovar**. Vale nas casas com **Saques para aprovar** ligado. Na primeira aprovação de cada aparelho, o Ronda pede a senha e cadastra o desbloqueio dele. Depois, só o desbloqueio, toda vez.
 
 **Funciona com** o que a pessoa já usa para desbloquear: Face ID, Touch ID ou código no iPhone; digital, rosto, PIN, desenho ou senha no Android; Windows Hello (PIN, digital ou rosto); Touch ID ou senha no Mac. Aparelho sem bloqueio de tela não aprova. O Ronda recebe só a confirmação, nunca o PIN ou a senha do aparelho.
 
@@ -149,7 +149,7 @@ Vem desligado. Cada pessoa liga na própria conta, casa por casa: três pontinho
 
 **Quem aprova:** só o dono da conta, com o próprio login no painel. Quem entra por **Pessoas** divide o acesso de outro e não aprova.
 
-**Desligar:** na casa, ou **Ajustes › Saques aprovados › Desligar em todas as casas**. O limite fica em `MAXIMO`, em `lib/aprovar.js`.
+**Desligar:** três pontinhos da casa › **Saques para aprovar**, em cada aparelho. **Celular perdido:** desconecte em Ajustes › Aparelhos conectados. Para todos os aparelhos pedirem a senha de novo: Ajustes › Saques aprovados › **Pedir a senha de novo**. O limite fica em `MAXIMO`, em `lib/aprovar.js`.
 
 ## Equipe que divide o mesmo acesso
 
