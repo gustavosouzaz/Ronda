@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#1f35ff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ronda">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="robots" content="noindex">
 <title>Ronda</title>
 <link rel="manifest" href="/manifest.webmanifest">
@@ -59,12 +59,14 @@
   <h1>Ronda</h1>
   <button id="tema" type="button" class="redondo"><svg viewBox="0 0 24 24" aria-hidden="true"><use/></svg></button>
   <button id="abrirAjustes" type="button" class="redondo" aria-label="Ajustes">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.6"/><circle cx="8" cy="16" r="2.6"/></svg>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h7M18.500 8H20M4 16h1.500M13 16h7"/><g fill="currentColor"><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></g></svg>
   </button>
 </header>
 
 <section id="campo">
   <div id="filtro" class="so-painel" role="group" aria-label="Negócio na tela" hidden></div>
+  <div id="paginas">
+  <div class="pagina" id="pgAgora">
   <div id="anel">
     <svg viewBox="0 0 200 200" aria-hidden="true">
       <circle class="eco" cx="100" cy="100" r="86"/>
@@ -79,6 +81,12 @@
     <button id="proximo" type="button" class="principal" hidden></button>
     <div id="meusAvisos" hidden><span id="r-ligado">Receber avisos</span><button id="energia" type="button" role="switch" class="chave" aria-labelledby="r-ligado"></button></div>
   </div>
+
+  </div>
+  <div class="pagina so-painel" id="pgFila"><h2>Esperando há mais tempo</h2><div id="fila"></div></div>
+  <div class="pagina so-painel" id="pgHoje"><h2>Hoje</h2><div id="hoje"></div></div>
+  </div>
+  <div id="pontos" class="so-painel" role="group" aria-label="Telas"><button type="button" aria-label="Agora"></button><button type="button" aria-label="Fila de espera"></button><button type="button" aria-label="Resumo de hoje"></button></div>
 
   <form id="acesso" class="so-acesso">
     <label for="usuarioApp">Usuário <span class="suave">(vazio se você usa a senha do dono)</span></label>
@@ -199,7 +207,7 @@
   <div id="grupoOpcoes">
     <div class="lista">
       <div class="linha"><span id="r-grupo">Receber avisos deste negócio<small>Só neste aparelho</small></span><button id="grupoAvisar" type="button" role="switch" class="chave" aria-labelledby="r-grupo"></button></div>
-      <div class="linha so-admin"><span id="r-grupoDiscreto">Esconder detalhes sempre<small>Para todos os aparelhos. Bom para dados de saúde</small></span><button id="grupoDiscreto" type="button" role="switch" class="chave" aria-labelledby="r-grupoDiscreto"></button></div>
+      <div class="linha so-admin"><span id="r-grupoDiscreto">Nunca mostrar detalhes<small>Vale para todos os aparelhos. Bom para dados de saúde</small></span><button id="grupoDiscreto" type="button" role="switch" class="chave" aria-labelledby="r-grupoDiscreto"></button></div>
       <button id="grupoRemover" type="button" class="so-admin linha comIcone perigo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-remover"/></svg><span></span></button>
     </div>
     <p class="nota aEsquerda so-admin">Remover o negócio não apaga as centrais. Elas só ficam sem grupo.</p>
@@ -314,7 +322,7 @@
   <p class="nota aEsquerda">Vale para todas as centrais. Para mudar só uma, toque nos três pontinhos dela.</p>
   <h3>Privacidade</h3>
   <div class="lista">
-    <div class="linha"><span id="r-discreto">Esconder detalhes nos avisos<small>Sem nome de cliente, texto nem valor na tela bloqueada</small></span><button id="discreto" type="button" role="switch" class="chave" aria-labelledby="r-discreto"></button></div>
+    <div class="linha"><span id="r-detalhes">Mostrar detalhes nos avisos<small>Nome, valor e mensagem na tela bloqueada. Desligado, aparece só a casa e o tipo</small></span><button id="detalhes" type="button" role="switch" class="chave" aria-labelledby="r-detalhes"></button></div>
   </div>
   <p class="nota aEsquerda">Conta desconectada e painel fora do ar avisam mesmo com os avisos desligados.</p>
   <h3 class="so-admin">Centrais</h3>

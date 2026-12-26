@@ -42,9 +42,9 @@ h2:focus{outline:0}
 #topo{position:fixed;z-index:3;inset:0 0 auto;display:flex;justify-content:space-between;align-items:center;height:52px;padding:0 6px 0 20px;background:var(--campo);color:#fff;transition:background .6s}
 #tema{margin-left:auto}
 #topo h1{font-size:19px;font-weight:600;letter-spacing:-.02em}
-.redondo{width:42px;height:42px;border-radius:50%;display:grid;place-items:center}
-.redondo:hover{background:rgb(255 255 255/.14)}
-.redondo svg{width:23px;height:23px}
+.redondo{width:36px;height:36px;margin-right:8px;border-radius:50%;display:grid;place-items:center;background:rgb(255 255 255/.14);transition:background .2s}
+.redondo:hover{background:rgb(255 255 255/.24)}
+.redondo svg{width:20px;height:20px}
 #campo{position:sticky;top:0;color:#fff;display:flex;flex-direction:column;align-items:center;gap:14px;padding:58px 22px 46px;text-align:center}
 #anel{--lado:148px;position:relative;width:var(--lado);aspect-ratio:1;flex:none}
 #anel svg{width:100%;height:100%;overflow:visible;display:block}

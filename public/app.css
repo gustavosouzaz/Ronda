@@ -65,14 +65,42 @@ body:not([data-tela=acesso]) .so-acesso,body:not([data-tela=instalar]) .so-insta
 .chegando #folha,.chegando #agora{animation:entra .7s .12s var(--mola) backwards}
 @keyframes entra{from{opacity:0;transform:translateY(48px)}}
 
+/* O iOS 26 embaça o topo dos apps da Tela de Início, até uns 25 px abaixo da barra de status, e não dá para desligar.
+   Quem instalou com a barra transparente (área segura maior que zero) ganha o cabeçalho um pouco mais baixo. */
+:root{--desce:min(env(safe-area-inset-top),20px)}
 /* ---- campo de cor: o estado inteiro numa olhada ---- */
-#topo{position:fixed;z-index:2;inset:0 0 auto;display:flex;justify-content:space-between;align-items:center;padding:env(safe-area-inset-top) 12px 0 24px;height:calc(60px + env(safe-area-inset-top));background:var(--campo);color:#fff;transition:background .6s}
+#topo{position:fixed;z-index:2;inset:0 0 auto;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + var(--desce)) 20px 0 24px;height:calc(60px + env(safe-area-inset-top) + var(--desce));background:var(--campo);color:#fff;transition:background .6s}
 #tema{margin-left:auto}
 #topo h1{font-size:22px;font-weight:600;letter-spacing:-.02em}
-.redondo{width:48px;height:48px;border-radius:50%;display:grid;place-items:center}
-.redondo svg{width:26px;height:26px}
+.redondo{position:relative;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:rgb(255 255 255/.14);transition:transform .2s var(--mola),background .2s}
+.redondo::after{content:"";position:absolute;inset:-4px}
+.redondo:active{transform:scale(.92);background:rgb(255 255 255/.24)}
+.redondo svg{width:22px;height:22px}
 #campo{position:sticky;top:0;color:#fff;min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:32px;padding:calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));text-align:center}
-[data-tela=painel] #campo{min-height:min(68svh,600px);padding:calc(68px + env(safe-area-inset-top)) 24px 56px;gap:24px}
+[data-tela=painel] #campo{min-height:min(68svh,600px);padding:calc(68px + env(safe-area-inset-top) + var(--desce)) 24px 48px;gap:14px}
+/* telas da parte colorida: passam para o lado */
+#paginas,.pagina{display:contents}
+[data-tela=painel] #paginas{display:flex;align-items:center;width:calc(100% + 48px);margin:0 -24px;overflow:auto hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;flex:1}
+[data-tela=painel] .pagina{display:flex;flex:0 0 100%;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:12px 24px;scroll-snap-align:center;scroll-snap-stop:always}
+.pagina h2{align-self:stretch;max-width:420px;width:100%;margin:0 auto;font-size:22px;font-weight:600;letter-spacing:-.02em;text-align:left}
+#pgFila,#pgHoje{gap:14px!important}
+#fila,#hoje{width:100%;max-width:420px}
+.espera-linha{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:8px 14px 8px 10px;border-radius:18px;background:rgb(255 255 255/.12);color:inherit;text-align:left;text-decoration:none}
+.espera-linha+.espera-linha{margin-top:8px}
+.espera-linha .marca{width:40px;height:40px;border-radius:12px;background:rgb(255 255 255/.16);color:#fff}
+.espera-linha .info{flex:1;min-width:0}
+.espera-linha strong{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.espera-linha small{display:block;font-size:15px;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.espera-linha time{flex:none;font-weight:600}
+.pagina .vazia{padding:28px 0;text-align:center;font-size:18px;opacity:.9}
+#hoje{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.conta{padding:16px 18px;border-radius:20px;background:rgb(255 255 255/.12);text-align:left}
+.conta b{display:block;font-size:34px;line-height:1.1;font-weight:600;letter-spacing:-.03em}
+.conta span{font-size:15px;opacity:.88}
+[data-tela=painel] #pontos{display:flex;gap:2px}
+#pontos button{display:grid;place-items:center;width:26px;height:26px}
+#pontos button::before{content:"";width:7px;height:7px;border-radius:4px;background:#fff;opacity:.4;transition:width .3s var(--mola),opacity .3s}
+#pontos button[aria-current=true]::before{width:20px;opacity:1}
 #anel{--lado:min(66vw,34svh,290px);position:relative;width:var(--lado);aspect-ratio:1;flex:none}
 #anel svg{width:100%;height:100%;overflow:visible;display:block}
 .arco{stroke:#fff;stroke-width:4;opacity:.42;transition:stroke-width .5s var(--mola),opacity .5s}
@@ -134,7 +162,7 @@ body:not([data-tela=acesso]) .so-acesso,body:not([data-tela=instalar]) .so-insta
 #filtro button{flex:none;min-height:40px;padding:0 16px;border-radius:20px;background:rgb(255 255 255/.14);font-size:15px;font-weight:600;white-space:nowrap}
 #filtro button[aria-pressed=true]{background:#fff;color:var(--campo)}
 #filtro b{margin-left:7px;font-weight:600;opacity:.75}
-#filtro:not([hidden])~#anel{--lado:min(60vw,30svh,260px)}
+#filtro:not([hidden])~#paginas #anel{--lado:min(60vw,30svh,260px)}
 .negocio{display:flex;align-items:center;justify-content:space-between;margin-right:-12px}
 #folha .negocio h3{padding:14px 0 4px;font-weight:600}
 .semAviso{opacity:.62}

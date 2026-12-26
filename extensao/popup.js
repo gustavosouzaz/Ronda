@@ -330,6 +330,7 @@ function desenharAjustes() {
   }
   marcar($('#naTela'), config.naTela)
   marcar($('#copia'), config.copia)
+  marcar($('#detalhes'), config.detalhes)
   $('#salvarArquivo').disabled = !config.casas.length
 }
 function ouvir(tipo) {
@@ -337,6 +338,7 @@ function ouvir(tipo) {
   mandar({ cmd: 'testarSom', som: t.som, volume: t.volume })
 }
 $('#abrirAjustes').onclick = () => $('#janelaAjustes').showModal()
+$('#detalhes').onclick = async () => { config.detalhes = !config.detalhes; await salvar() }
 $('#naTela').onclick = async () => { config.naTela = !config.naTela; await salvar() }
 // ---- aparência: um toque troca entre padrão, claro e escuro ----
 function desenharTema() {

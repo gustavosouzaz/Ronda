@@ -61,6 +61,7 @@ No botão de ajustes, no alto do Ronda:
 
 - **Por tipo de aviso** (mensagem de cliente, saque para aprovar, depósito confirmado e problema de conexão): cada um tem o seu botão de ligar e desligar, o seu som e o seu volume. O botão ▶ toca o som.
 - **Aviso no canto da tela:** mostra a notificação do sistema. O som toca de qualquer jeito.
+- **Mostrar detalhes no aviso:** nome, valor e mensagem na notificação. Vem desligado: aparece só a casa e o tipo.
 - **Cópia das centrais:** guardar na conta do navegador, salvar em arquivo ou restaurar.
 - **Testar som e aviso:** toca e mostra um aviso de exemplo.
 

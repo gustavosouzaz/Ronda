@@ -27,6 +27,7 @@ class Vigia {
     this.motivo = ''
     this.falhas = 0
     this.recusas = 0
+    this.desdeEm = new Map() // item -> desde quando o cliente espera
     this.sumidos = { conversas: new Set(), saques: new Set() }
     this.ultimoOk = 0
     this.voltas = 0
@@ -156,6 +157,7 @@ class Vigia {
 
   mensagens(lista, paginada = false) {
     const antes = this.conversas
+    for (const c of lista) this.desdeEm.set(`m${c.id}`, Date.parse(c.aguardando_desde || c.ultima_em))
     const agora = {}
     const novas = []
     for (const c of lista) {
@@ -171,18 +173,19 @@ class Vigia {
     this.avisarLista(novas.map(c => ({
       tipo: 'mensagem', item: `m${c.id}`, conversa: String(c.id), usuario: c.username || '', titulo: `Mensagem${c.username ? ` de ${c.username}` : ' nova'}`, texto: String(c.previa || '').slice(0, 140),
       eventoEm: AUTORES_CLIENTE.includes(c.ultimo_autor) ? c.ultima_em : null,
-    })), () => ({ tipo: 'mensagem', item: 'm*', titulo: `${novas.length} mensagens novas`, texto: novas.slice(0, 5).map(c => c.username).filter(Boolean).join(', ') }))
+    })), () => ({ tipo: 'mensagem', item: 'm*', quantos: novas.length, titulo: `${novas.length} mensagens novas`, texto: novas.slice(0, 5).map(c => c.username).filter(Boolean).join(', ') }))
   }
 
   novosSaques(lista, paginada = false) {
     const antes = this.saques
+    for (const s of lista) this.desdeEm.set(`s${s.id}`, Date.parse(s.created_at))
     const novos = antes ? lista.filter(s => !antes.includes(String(s.id))) : []
     const ids = new Set(lista.map(s => String(s.id)))
     this.saques = [...ids, ...this.escaparam('saques', antes || [], ids, paginada)]
     if (JSON.stringify(antes) !== JSON.stringify(this.saques)) this.aoMudar()
     this.avisarLista(novos.map(s => ({
       tipo: 'saque', item: `s${s.id}`, usuario: s.username || '', titulo: `Saque para aprovar: ${brl(s.valor)}`, texto: `${s.username || s.nome || 'Cliente'}${s.vip_prioritario ? ' (VIP)' : ''}`, eventoEm: s.created_at,
-    })), () => ({ tipo: 'saque', item: 's*', titulo: `${novos.length} saques para aprovar`, texto: `Total ${brl(novos.reduce((a, s) => a + Number(s.valor || 0), 0))}` }))
+    })), () => ({ tipo: 'saque', item: 's*', quantos: novos.length, titulo: `${novos.length} saques para aprovar`, texto: `Total ${brl(novos.reduce((a, s) => a + Number(s.valor || 0), 0))}` }))
   }
 
   novosDepositos(lista) {
@@ -198,7 +201,12 @@ class Vigia {
     const novos = ineditos.filter(d => !(agora - Date.parse(d.pago_em || d.created_at) > 30 * 60000)).reverse()
     this.avisarLista(novos.map(d => ({
       tipo: 'deposito', usuario: d.username || '', titulo: `Depósito confirmado: ${brl(d.valor)}`, texto: d.username || 'Cliente', eventoEm: d.pago_em || d.created_at,
-    })), () => ({ tipo: 'deposito', titulo: `${novos.length} depósitos confirmados`, texto: `Total ${brl(novos.reduce((a, d) => a + Number(d.valor || 0), 0))}` }))
+    })), () => ({ tipo: 'deposito', quantos: novos.length, titulo: `${novos.length} depósitos confirmados`, texto: `Total ${brl(novos.reduce((a, d) => a + Number(d.valor || 0), 0))}` }))
+  }
+
+  desde(item) {
+    if (this.desdeEm.size > 3000) for (const k of this.desdeEm.keys()) if (!this.conversas?.[k.slice(1)] && !this.saques?.includes(k.slice(1))) this.desdeEm.delete(k)
+    return this.desdeEm.get(item) || 0
   }
 
   // O que está pendente agora, item por item. "m?" e "s?" querem dizer "ainda não sei".

@@ -15,7 +15,7 @@ async function montar(t, extra = {}) {
   const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'ronda-'))
   const pushes = []
   const op = {
-    senhaApp: 'senha-do-app', segredo: 's'.repeat(32), pasta, intervaloMs: 40, cookieSeguro: false,
+    senhaApp: 'senha-do-app', segredo: 's'.repeat(32), pasta, intervaloMs: 40, cookieSeguro: false, detalhesPadrao: true,
     casasPadrao: [{ id: 'casa', nome: 'Casa', origem: p.origem }],
     enviarPush: async (a, corpo, o) => { pushes.push({ a, o, em: Date.now(), ...JSON.parse(corpo) }) }, ...extra,
   }
@@ -594,15 +594,20 @@ test('entrada: tipo livre pode ser desligado por aparelho; marcar resolvido no a
   assert.equal(e.pendentes, 0)
 })
 
-test('esconder detalhes: nome, texto e valor não saem no push; problema continua claro', async t => {
-  const c = await comEntrada(t); await c.pronto(); c.pushes.length = 0
-  await c.pedir('/api/ajustes', { discreto: true }, DE.eu)
+test('aviso padrão é curto: só a casa e o tipo; detalhes só para quem ligar', async t => {
+  const c = await comEntrada(t, { detalhesPadrao: false }); await c.pronto(); c.pushes.length = 0
   c.p.saques = [sq(7)]; c.p.conversas = [msg(8)]
   await c.manda({ id: 9, tipo: 'Pedido novo', titulo: 'Pedido da Ana', texto: 'Rua X' })
   const meus = () => c.pushes.filter(x => x.a.endpoint.endsWith('/eu') && !x.soNumero)
   await ate(() => meus().length === 3)
-  assert.deepEqual(meus().map(x => x.titulo).sort(), ['Casa: Mensagem nova', 'Casa: Saque para aprovar', 'Minha loja: Pedido novo'])
-  assert.doesNotMatch(JSON.stringify(meus().map(x => [x.titulo, x.texto, x.oculto])), /Ana|Rua|s7|u8|10,00|oi/)
+  assert.deepEqual(meus().map(x => [x.titulo, x.texto]).sort(), [['Casa', 'Nova mensagem'], ['Casa', 'Saque para aprovar'], ['Minha loja', 'Pedido novo']])
+  assert.doesNotMatch(JSON.stringify(meus().map(({ a, o, ...x }) => x)), /Ana|Rua|"s7"|u8|10,00|"oi"/)
+  await c.pedir('/api/ajustes', { detalhes: true }, DE.eu)
+  c.p.saques = [sq(9), ...c.p.saques]
+  await ate(() => meus().some(x => /R\$/.test(x.titulo)))
+  await c.pedir('/api/ajustes', { detalhes: false }, DE.eu)
+  c.p.conversas = Array.from({ length: 6 }, (_, i) => msg(i + 20))
+  await ate(() => meus().some(x => x.titulo === 'Casa' && x.texto === '6 mensagens novas'))
   c.p.sessaoValida = false
   await ate(() => meus().some(x => /Entre de novo/.test(x.titulo)))
 })
@@ -655,7 +660,7 @@ test('negócios: esconder detalhes na clínica vale para todos os aparelhos e n�
   const { c, Loja, Clínica } = await tresNegocios(t)
   await c.pedir(`/api/grupos/${Clínica.g}/editar`, { discreto: true }, DE.eu)
   await Clínica.manda({ id: 1, tipo: 'Consulta', titulo: 'Maria, retorno' }); await Loja.manda({ id: 1, titulo: 'Pedido da Ana' })
-  await ate(() => quem(c, /^Clínica · Sistema: Consulta$/).length === 3 && quem(c, /Pedido da Ana/).length === 3)
+  await ate(() => c.pushes.filter(x => x.titulo === 'Clínica · Sistema' && x.texto === 'Consulta').length === 3 && quem(c, /Pedido da Ana/).length === 3)
   assert.doesNotMatch(JSON.stringify(c.pushes.map(({ a, o, ...x }) => x)), /Maria/)
 })
 
@@ -816,6 +821,29 @@ test('aparelho parado sai sozinho, com um último aviso', async t => {
   const { c, leo } = await equipe(t, { paradoMs: 700, rotinaMs: 60 })
   await ate(() => quem(c, /parado neste aparelho/).includes('leo'))
   assert.equal((await c.pedir('/api/estado', undefined, leo)).status, 401)
+})
+
+test('fila de espera e resumo do dia: contam certo, sem nome de cliente e só do que a pessoa vê', async t => {
+  const { c, dono, ana, g } = await equipe(t)
+  const ha = min => new Date(Date.now() - min * 60000).toISOString()
+  c.p.conversas = [msg(1, ha(5), { aguardando_desde: ha(40) })] // já estava lá: entra na fila, não conta como de hoje
+  await c.pedir('/api/casas/casa/entrar', { usuario: 'ana', senha: 'senha-certa', codigo: '123456' }, dono)
+  await ate(async () => (await c.pedir('/api/estado', undefined, dono)).fila.length === 1); await dormir(150)
+  c.p.saques = [{ ...sq(1), created_at: ha(10) }]
+  await g.mandaLoja({ id: 1, titulo: 'Pedido' })
+  await ate(async () => (await c.pedir('/api/estado', undefined, dono)).fila.length === 3)
+  let e = await c.pedir('/api/estado', undefined, dono)
+  assert.deepEqual(e.fila.map(f => [f.casa, f.tipo, Math.round((e.agora - f.desde) / 60000)]), [['casa', 'm', 40], ['casa', 's', 10], [g.casaLoja, 'e', 0]])
+  assert.doesNotMatch(JSON.stringify([e.fila, e.hoje]), /u1|s1"/)
+  c.p.saques = []; c.p.conversas = []; c.p.depositos = [dep(1), dep(2)]
+  await ate(async () => { const h = (await c.pedir('/api/estado', undefined, dono)).hoje.casa; return h?.resolvidos === 2 && h.depositos === 2 })
+  const h = (await c.pedir('/api/estado', undefined, dono)).hoje.casa
+  assert.deepEqual([h.chegou, h.resolvidos, h.medidos, Math.round(h.tempo / 60000), h.depositos], [1, 2, 1, 10, 2])
+  e = await c.pedir('/api/estado', undefined, ana)
+  assert.deepEqual([e.fila.map(f => f.casa), Object.keys(e.hoje)], [[g.casaLoja], [g.casaLoja]])
+  c.p.sessaoValida = false // sem conexão, nada vira "resolvido"
+  await ate(async () => (await c.pedir('/api/estado', undefined, dono)).casas.find(x => x.id === 'casa').situacao === 'deslogado')
+  assert.equal((await c.pedir('/api/estado', undefined, dono)).hoje.casa.resolvidos, 2)
 })
 
 test('cópia das centrais: só o necessário vai, e arquivo mexido não passa', () => {
