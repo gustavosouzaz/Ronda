@@ -258,7 +258,7 @@ test('central nova: confere o sistema do site, pega o nome dele e entra no login
   // Endereços públicos de mentira: um cai no painel falso, outro é um site qualquer.
   globalThis.fetch = (url, o) => String(url).startsWith('https://nova.example') ? original(String(url).replace('https://nova.example', c.p.origem), o)
     : String(url).startsWith('https://blog.example') ? Promise.resolve(new Response('<html>', { status: 200 })) : original(url, o)
-  assert.match((await c.pedir('/api/casas', { endereco: 'blog.example' })).erro, /não usa o mesmo sistema/)
+  assert.match((await c.pedir('/api/casas', { endereco: 'blog.example' })).erro, /não é compatível/)
   const r = await c.pedir('/api/casas', { endereco: 'https://nova.example/admin/mensagens?x=1' })
   const nova = r.casas.at(-1)
   assert.deepEqual([nova.nome, nova.origem, nova.situacao], ['Casa Falsa', 'https://nova.example', 'deslogado'])
@@ -892,6 +892,55 @@ test('saques pagos, recusados e com falha: contados pelo dia da decisão, em vá
   assert.equal((await ver('de=2026-12-20&ate=2026-12-20')).casas.casa.dias['2026-12-20'].pago.n, 130) // ainda vale a leitura de agora há pouco
   assert.deepEqual((await ver('de=2026-12-19&ate=2026-12-20', ana)).casas, {})
   assert.equal((await ver('de=2026-01-01&ate=2026-12-20')).status, 400)
+})
+
+test('ordem das centrais: cada aparelho tem a sua, central nova vai para o fim', async t => {
+  const { c, dono, ana, g } = await equipe(t)
+  const ids = e => e.casas.map(x => x.id)
+  let e = await c.pedir('/api/ajustes', { ordem: [g.casaClínica, 'nada', 'casa', g.casaClínica] }, dono)
+  assert.deepEqual(ids(e), [g.casaClínica, 'casa', g.casaLoja])
+  assert.deepEqual(ids(await c.pedir('/api/ajustes', { ordem: ['casa', g.casaLoja] }, ana)), [g.casaLoja]) // ordem não dá acesso
+  assert.deepEqual((await c.pedir('/api/estado', undefined, ana)).ordem, [g.casaLoja])
+  c.descer(); await c.subir()
+  e = await c.pedir('/api/estado', undefined, dono)
+  assert.deepEqual(ids(e), [g.casaClínica, 'casa', g.casaLoja])
+})
+
+test('últimos resolvidos: dizem como o saque terminou, somem com o histórico e respeitam quem vê', async t => {
+  const { c, dono, ana, g } = await equipe(t)
+  const agora = new Date().toISOString()
+  c.p.decididos = [{ id: 'velho', status: 'pago', username: 'bia', valor: '30', created_at: agora, decidido_em: agora }]
+  c.p.detalhe = id => ({ saque: { id, status: id === '1' ? 'recusado' : 'processando' } })
+  await c.pedir('/api/casas/casa/entrar', { usuario: 'ana', senha: 'senha-certa', codigo: '123456' }, dono)
+  const ver = async h => (await c.pedir('/api/estado', undefined, h)).recentes
+  await ate(async () => (await ver(dono)).length === 1) // começa com os últimos pagos do painel
+  assert.deepEqual((await ver(dono)).map(r => [r.quem, r.valor, r.fim]), [['bia', 30, 'pago']])
+  c.p.saques = [sq(1), sq(2)]; c.p.conversas = [msg(5)]; await g.mandaLoja({ id: 1, titulo: 'Pedido' })
+  await ate(async () => (await c.pedir('/api/estado', undefined, dono)).fila.length === 4)
+  c.p.saques = []; c.p.conversas = []; await g.mandaLoja({ id: 1, status: 'resolvido' })
+  await ate(async () => (await ver(dono)).filter(r => r.fim).length === 3)
+  const r = await ver(dono)
+  assert.deepEqual(r.map(x => [x.tipo, x.quem || x.titulo, x.fim]).sort(), [['e', 'Pedido', undefined], ['m', 'u5', undefined], ['s', 'bia', 'pago'], ['s', 's1', 'recusado'], ['s', 's2', 'processando']])
+  assert.deepEqual((await ver(ana)).map(x => x.titulo), ['Pedido'])
+  c.descer(); await c.subir()
+  assert.doesNotMatch(fs.readFileSync(path.join(c.pasta, 'estado.json'), 'utf8'), /"bia"|"u5"/)
+  assert.equal((await ver(dono)).length, 5)
+  await c.pedir('/api/historico/limpar', {}, dono)
+  assert.deepEqual(await ver(dono), [])
+  assert.equal(c.p.escritas, 0)
+})
+
+test('mensagens de erro e avisos são curtos e diretos', () => {
+  // Erro diz o problema e, no máximo, o que fazer. Passou disto, encurte. A entrada universal fica de fora: quem lê é programador.
+  const longas = []
+  for (const f of ['server.js', 'lib/painel.js', 'lib/pessoas.js', 'lib/vigia.js', 'public/app.js', 'extensao/popup.js', 'extensao/fundo.js', 'extensao/config.js', 'extensao/boas-vindas.js']) {
+    const s = fs.readFileSync(path.join(__dirname, '..', f), 'utf8')
+    for (const [, , , t] of s.matchAll(/(erro: |motivo = |recado\(|frase: |new Error\()([`'])((?:(?!\2).)*)\2/g)) {
+      const visivel = t.replace(/\$\{[^}]*\}/g, 'xxxxxx')
+      if (visivel.length > 60 && !/^Defina /.test(t)) longas.push(`${f}: ${t}`)
+    }
+  }
+  assert.deepEqual(longas, [])
 })
 
 test('contas da primeira versão do resumo continuam depois de atualizar', async t => {

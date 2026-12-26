@@ -79,7 +79,7 @@ function pedirRestauracao(copia) {
   const lida = lerCopia(copia)
   if (!lida) return Promise.resolve({ erro: 'Esse arquivo não é uma cópia do Ronda.' })
   chrome.storage.session.set({ restaurar: copia })
-  return chrome.permissions.request({ origins: lida.casas.map(c => `${c.origem}/*`) }).then(sim => sim ? chrome.runtime.sendMessage({ cmd: 'restaurar' }) : { erro: 'Sem essa permissão o Ronda não consegue ler os painéis.' }, e => ({ erro: String(e.message || e) })).then(r => r && !r.erro ? { ok: true, quantas: lida.casas.length } : r)
+  return chrome.permissions.request({ origins: lida.casas.map(c => `${c.origem}/*`) }).then(sim => sim ? chrome.runtime.sendMessage({ cmd: 'restaurar' }) : { erro: 'Falta a permissão para ler os painéis.' }, e => ({ erro: String(e.message || e) })).then(r => r && !r.erro ? { ok: true, quantas: lida.casas.length } : r)
 }
 
 // "painel.minhaloja.com.br" vira "Minhaloja": nome provisório até o site dizer o dele.

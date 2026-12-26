@@ -79,6 +79,7 @@ Um servidor Node.js consulta as centrais a cada 2 segundos e manda Web Push para
 - **Vários negócios no mesmo app**: separe a loja da clínica, filtre a tela e silencie cada um, por aparelho.
 - **Privacidade na tela bloqueada**: o aviso mostra só a casa e o tipo. Nome, valor e mensagem, só para quem ligar.
 - **Fila e relatório**: passe a parte colorida para o lado e veja quem espera há mais tempo, com valor e filtro por saque ou mensagem, e o relatório de hoje, de ontem ou de um período, com saques pagos, recusados e com falha lidos do painel. Tocar num saque mostra os sinais de risco que o painel aponta.
+- **A lista na sua ordem**: arraste as centrais para a posição que quiser.
 - **Seis cores de fundo**, além dos modos claro e escuro.
 - **Liga e desliga por aparelho**, sem desconectar as centrais.
 - **Login com 2FA** pelo app. A senha do painel nunca é gravada; só a sessão, cifrada.
@@ -117,6 +118,8 @@ npm install
 | `npm start` | Sobe o servidor de produção (precisa de `SENHA_APP` e `SEGREDO`) |
 
 Para testar a extensão, carregue a pasta `extensao/` na página de extensões do navegador, com o **Modo do desenvolvedor** ligado.
+
+**Mensagens de erro:** uma frase curta, com o problema e, no máximo, o que fazer. Até 60 caracteres. Um teste confere.
 
 ## Estrutura
 

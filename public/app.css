@@ -98,6 +98,8 @@ body:not([data-tela=acesso]) .so-acesso,body:not([data-tela=instalar]) .so-insta
 [data-tela=painel] .pagina{display:flex;flex:0 0 100%;min-width:0;max-width:100%;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:12px 24px;scroll-snap-align:center;scroll-snap-stop:always}
 .pagina h2{align-self:stretch;max-width:420px;width:100%;margin:0 auto;font-size:22px;font-weight:600;letter-spacing:-.02em;text-align:left}
 #pgFila,#pgHoje{gap:14px!important}
+[data-tela=painel] #paginas{align-items:stretch}
+[data-tela=painel] #pgFila,[data-tela=painel] #pgHoje{justify-content:flex-start}
 #fila,#hoje,.fichas,.resumoFila{width:100%;max-width:420px}
 .resumoFila{font-size:15px;opacity:.88;text-align:left;margin-top:-8px}
 .fichas{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
@@ -114,6 +116,22 @@ dialog .demora{background:var(--perigo);color:var(--fundo)}
 .vip{margin-left:6px;padding:1px 7px;border-radius:8px;background:rgb(255 255 255/.22);font-size:12px;font-weight:600;vertical-align:1px}
 dialog .vip{background:var(--linha)}
 #filaToda{margin-top:14px}
+/* arrumar a lista */
+#ordem{margin:12px 0 18px}
+.ordemItem{position:relative;display:flex;align-items:center;gap:14px;min-height:66px;padding:0 0 0 2px;border-radius:18px;background:var(--fundo);transition:transform .28s var(--mola),box-shadow .2s,background .2s;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
+.ordemItem .marca{width:42px;height:42px}
+.ordemItem strong{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ordemItem small{color:var(--fraco);font-size:14px}
+.alca{flex:none;display:grid;place-items:center;width:48px;height:56px;color:var(--fraco)}
+.alca svg{width:24px;height:24px}
+.ordemItem.solto{transition:transform .28s var(--mola),box-shadow .2s}
+.ordemItem.preso{z-index:1;transition:box-shadow .2s,background .2s;background:var(--toque);box-shadow:0 10px 30px rgb(5 6 14/.22);cursor:grabbing}
+/* resolvidos há pouco */
+.jaFoi{background:none;box-shadow:inset 0 0 0 1px rgb(255 255 255/.2)}
+.jaFoi time{font-weight:400;opacity:.85}
+dialog .jaFoi{background:none;box-shadow:inset 0 0 0 1px var(--linha)}
+.subtitulo{margin:14px 0 8px;font-size:15px;opacity:.88;text-align:left}
+dialog .subtitulo{color:var(--fraco);opacity:1}
 /* saque em detalhe */
 #saqueCasa{color:var(--fraco);font-size:15px}
 #janelaSaque h2{font-size:32px;font-variant-numeric:tabular-nums}

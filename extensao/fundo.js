@@ -149,14 +149,14 @@ async function incompativel(origem) {
   const site = new URL(origem).host
   let c, r
   try { [c, r] = await Promise.all([buscar(`${origem}/api/auth/csrf`), buscar(`${origem}/api/admin/resumo`)]) } catch (e) {
-    return `Não consegui abrir ${site}. Confira o endereço. Se o painel abre em outro endereço, cole o que aparece no navegador quando você está nele.`
+    return `${site} não abriu. Confira o endereço.`
   }
   const final = new URL(c.url).origin
   if (final !== origem) return `Em ${site}, o endereço mudou para ${new URL(final).host}. Use esse endereço.`
   let token = ''
   try { token = (await c.json()).csrfToken } catch (e) { /* não é JSON */ }
   const json = (r.headers.get('content-type') || '').includes('json')
-  if (!token || !([401, 403].includes(r.status) || (r.ok && json))) return `${site} não usa o sistema de painel que o Ronda acompanha.`
+  if (!token || !([401, 403].includes(r.status) || (r.ok && json))) return `${site} não é compatível.`
   return ''
 }
 
@@ -190,7 +190,7 @@ function adicionar(origem) {
     const config = await lerConfig()
     const ja = config.casas.find(c => c.origem === origem)
     if (ja) return { ok: true, nome: ja.nome, ja: true }
-    if (!(await chrome.permissions.contains({ origins: [`${origem}/*`] }))) return { erro: 'Falta permitir que o Ronda leia esse painel.' }
+    if (!(await chrome.permissions.contains({ origins: [`${origem}/*`] }))) return { erro: 'Falta a permissão para ler o painel.' }
     const erro = await incompativel(origem)
     if (erro) return { erro }
     const m = await marca(origem)
@@ -235,7 +235,7 @@ function restaurar() {
     const { restaurar: pedida } = await chrome.storage.session.get('restaurar')
     const copia = lerCopia(pedida)
     if (!copia) return { ok: true, quantas: 0 }
-    if (!(await chrome.permissions.contains({ origins: copia.casas.map(c => `${c.origem}/*`) }))) return { erro: 'Falta permitir que o Ronda leia esses painéis.' }
+    if (!(await chrome.permissions.contains({ origins: copia.casas.map(c => `${c.origem}/*`) }))) return { erro: 'Falta a permissão para ler os painéis.' }
     await chrome.storage.session.remove('restaurar')
     const atual = await lerConfig()
     const novas = copia.casas.filter(c => !atual.casas.some(a => a.origem === c.origem)).map(c => atual.casas.some(a => a.id === c.id) ? { ...c, id: `${c.id}r` } : c)

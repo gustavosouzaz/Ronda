@@ -57,16 +57,16 @@ function leitura(lista) {
   const centro = total ? { grande: String(total), numero: true, legenda: partes(conversas, saques).join('\n') } : { grande: 'Tudo em dia' }
   const olho = `De olho em ${plural(ok.length, 'central', 'centrais')}`
 
-  if (!navigator.onLine) return { estado: 'pausa', grande: 'Sem internet', frase: 'Os avisos voltam quando a conexão voltar.' }
+  if (!navigator.onLine) return { estado: 'pausa', grande: 'Sem internet', frase: 'Esperando a conexão.' }
   if (!st && lista.length) return { estado: 'vigiando', grande: 'Ligando', frase: 'Só um instante.', gira: true }
   // Desligado só cala os avisos: a vigia continua, então problema aparece na frente da pausa.
-  if (!config.ligado && !paradas.length && ok.length) return { estado: 'pausa', grande: 'Avisos desligados', frase: 'Suas centrais continuam conectadas. Só chega aviso de problema.' }
+  if (!config.ligado && !paradas.length && ok.length) return { estado: 'pausa', grande: 'Avisos desligados', frase: 'Só alertas de problema chegam aqui.' }
 
   const r = paradas.length
     ? { estado: 'parado', ...(ok.length ? centro : { grande: 'Avisos parados' }), frase: paradas.length === 1 ? `${paradas[0].nome} parou. ${paradas[0].motivo}` : `${paradas.length} centrais pararam: ${paradas.map(c => c.nome).join(', ')}.` }
     : ok.length ? { estado: 'vigiando', ...centro, frase: olho }
       : lista.some(c => c.situacao === 'iniciando') ? { estado: 'vigiando', grande: 'Conectando', frase: '' }
-        : { estado: 'pausa', grande: 'Vamos começar', frase: lista.length ? 'Entre no painel da central, neste navegador, para receber os avisos dela.' : 'Adicione uma central para receber os avisos dela.' }
+        : { estado: 'pausa', grande: 'Vamos começar', frase: lista.length ? 'Entre no painel neste navegador.' : 'Adicione uma central.' }
   r.gira = ok.length > 0
 
   // O botão sempre resolve o que a frase acima dele diz.
@@ -220,7 +220,7 @@ $('#energia').onclick = async () => {
   config.ligado = !config.ligado
   marcar($('#energia'), config.ligado)
   await salvar()
-  recado(config.ligado ? 'Avisos ligados' : 'Avisos desligados. Problemas continuam avisando.')
+  recado(config.ligado ? 'Avisos ligados' : 'Avisos desligados')
 }
 
 // ---- opções de uma central ----
@@ -280,21 +280,21 @@ $('#formCasa').onsubmit = e => {
   const erro = $('#formCasa .erro')
   const botao = $('#formCasa .principal')
   let origem
-  try { origem = origemDe($('#enderecoCasa').value) } catch (err) { erro.textContent = 'Esse link não parece certo. Exemplo: suacentral.com/admin'; return }
+  try { origem = origemDe($('#enderecoCasa').value) } catch (err) { erro.textContent = 'Link inválido.'; return }
   erro.textContent = ''
   // A permissão tem de ser pedida aqui, no clique. Se o popup fechar enquanto o navegador pergunta, o fundo termina.
   chrome.storage.session.set({ pendente: origem })
   chrome.permissions.request({ origins: [`${origem}/*`] }).then(async permitido => {
-    if (!permitido) { erro.textContent = 'Sem essa permissão o Ronda não consegue ler o painel.'; return }
+    if (!permitido) { erro.textContent = 'Falta a permissão para ler o painel.'; return }
     botao.disabled = true
     botao.textContent = 'Conferindo…'
     const r = await mandar({ cmd: 'adicionar', origem })
     botao.disabled = false
     botao.textContent = 'Adicionar'
-    if (!r || r.erro) { erro.textContent = (r && r.erro) || 'Não consegui adicionar agora. Tente de novo.'; return }
+    if (!r || r.erro) { erro.textContent = (r && r.erro) || 'Não adicionou. Tente de novo.'; return }
     $('#janelaNova').close()
     recado(r.ja ? `${r.nome} já estava na lista` : `${r.nome} adicionada`)
-  }, () => { erro.textContent = 'Esse endereço não pode ser acompanhado.' })
+  }, () => { erro.textContent = 'Endereço não permitido.' })
 }
 
 // ---- ajustes ----
@@ -357,7 +357,7 @@ $('#tema').onclick = async () => {
 desenharTema()
 
 // ---- cópia das centrais ----
-$('#copia').onclick = async () => { config.copia = !config.copia; await salvar(); recado(config.copia ? 'Cópia ligada' : 'Cópia apagada da conta do navegador') }
+$('#copia').onclick = async () => { config.copia = !config.copia; await salvar(); recado(config.copia ? 'Cópia ligada' : 'Cópia apagada') }
 $('#salvarArquivo').onclick = () => {
   const url = URL.createObjectURL(new Blob([JSON.stringify(fazerCopia(config), null, 2)], { type: 'application/json' }))
   el('a', { href: url, download: 'ronda-centrais.json' }).click()
@@ -366,7 +366,7 @@ $('#salvarArquivo').onclick = () => {
 }
 $('#abrirArquivo').onclick = () => { chrome.tabs.create({ url: 'boas-vindas.html#arquivo' }); window.close() } // escolher arquivo fecharia o popup
 $('#limparHistorico').onclick = async () => { await chrome.storage.local.set({ historico: [] }); recado('Histórico apagado') }
-$('#restaurar').onclick = () => pedirRestauracao(oferta).then(r => recado(r?.ok ? `${quantasCentrais(r.quantas)} de volta` : r?.erro || 'Não consegui restaurar agora. Tente de novo.'))
+$('#restaurar').onclick = () => pedirRestauracao(oferta).then(r => recado(r?.ok ? `${quantasCentrais(r.quantas)} de volta` : r?.erro || 'Não restaurou. Tente de novo.'))
 $('#recusar').onclick = () => chrome.storage.local.remove('oferta')
 
 $('#testar').onclick = () => { ouvir('mensagem'); mandar({ cmd: 'testarAviso' }) }
