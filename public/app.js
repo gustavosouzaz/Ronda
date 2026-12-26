@@ -683,6 +683,24 @@ $('#formCasa').onsubmit = async e => {
   botao.textContent = 'Adicionar'
 }
 
+// ---- aparência: um toque troca entre padrão, claro e escuro ----
+function desenharTema() {
+  const t = lerTema()
+  $('#tema use').setAttribute('href', `#i-${t}`)
+  $('#tema').title = TEMAS[t]
+  $('#tema').setAttribute('aria-label', `${TEMAS[t]}. Tocar para trocar`)
+}
+$('#tema').onclick = () => {
+  const lista = Object.keys(TEMAS)
+  const novo = lista[(lista.indexOf(lerTema()) + 1) % lista.length]
+  usarTema(novo)
+  desenharTema()
+  recado(TEMAS[novo])
+  pintar(document.body.dataset.estado, document.body.hasAttribute('data-parada')) // a barra do celular acompanha
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => pintar(document.body.dataset.estado, document.body.hasAttribute('data-parada')))
+desenharTema()
+
 // ---- ajustes ----
 $('#abrirAjustes').onclick = () => $('#janelaAjustes').showModal()
 $('#energia').onclick = () => { const ligado = !st.ligado; agir('/api/ajustes', { ligado }, s => { s.ligado = ligado }) }

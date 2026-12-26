@@ -13,7 +13,7 @@ const marca = require('./lib/marca')
 const TIPOS = ['mensagem', 'saque', 'deposito']
 const ESTATICOS = {
   '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/app.css': ['app.css', 'text/css; charset=utf-8'],
-  '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'],
+  '/tema.js': ['tema.js', 'text/javascript; charset=utf-8'], '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'],
   '/icone.svg': ['icone.svg', 'image/svg+xml'], '/fonte.woff2': ['fonte.woff2', 'font/woff2'],
   '/selo.png': ['selo.png', 'image/png'], '/icone-180.png': ['icone-180.png', 'image/png'], '/icone-192.png': ['icone-192.png', 'image/png'], '/icone-512.png': ['icone-512.png', 'image/png'],
 }
@@ -131,7 +131,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
         if (folgaDaTela(a)) { x.relogio = null; return conferirNumero() }
         const agora = pendentes(prefDoAparelho(a))
         if (d.aparelhos.includes(a) && agora !== a.numero) {
-          const ok = await mandar({ soNumero: true, titulo: 'Ronda', texto: agora ? `${agora} ${agora === 1 ? 'pendente' : 'pendentes'}` : 'Nada pendente' }, y => y === a, 86400, 'pendente') // 8 letras: topic tem de ser base64url válido
+          const ok = await mandar({ soNumero: true, titulo: 'Ronda', texto: agora ? `${agora} ${agora === 1 ? 'pendente' : 'pendentes'}` : 'Tudo certo!' }, y => y === a, 86400, 'pendente') // 8 letras: topic tem de ser base64url válido
           x.livreEm = Date.now() + (ok ? numeroMs * 4 : 15000)
         }
         x.relogio = null

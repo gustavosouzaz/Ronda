@@ -513,6 +513,7 @@ test('chutar senha de fora não tranca quem já usa o Ronda', async t => {
 
 test('sw servido leva a versão dos arquivos', async t => {
   const c = await montar(t)
+  for (const u of ['/', '/tema.js', '/app.js', '/app.css', '/fonte.woff2', '/icone.svg', '/manifest.webmanifest']) assert.equal((await fetch(c.url + u)).status, 200, u)
   const r = await fetch(`${c.url}/sw.js`)
   assert.match(await r.text(), /const VERSAO = '[0-9a-f]{16}'/)
 })
@@ -670,6 +671,23 @@ test('negócios: remover solta as centrais; nomes e opções são conferidos; so
   e = await c.pedir(`/api/grupos/${Loja.g}/remover`, {}, DE.eu)
   const casa = e.casas.find(x => x.id === Loja.id)
   assert.deepEqual([e.grupos.length, casa.grupo, casa.mudo, e.mudos], [2, undefined, false, {}])
+})
+
+test('cópia das centrais: só o necessário vai, e arquivo mexido não passa', () => {
+  const ctx = { structuredClone, URL, Date }
+  require('node:vm').runInNewContext(`${fs.readFileSync(path.join(__dirname, '../extensao/config.js'), 'utf8')}\nthis.f = { mesclar, fazerCopia, lerCopia }`, ctx)
+  const { mesclar, fazerCopia, lerCopia } = ctx.f
+  const casa = { id: 'c1', nome: 'Loja', origem: 'https://loja.example', icone: 'https://loja.example/i.png' }
+  const c = mesclar({ casas: [casa], tema: 'escuro', tipos: { saque: { som: 'sino', volume: 0.5 } } })
+  const ida = JSON.parse(JSON.stringify(fazerCopia({ ...c, historico: ['segredo'] })))
+  assert.ok(!JSON.stringify(ida).includes('segredo'))
+  const volta = JSON.parse(JSON.stringify(lerCopia(ida)))
+  assert.deepEqual([volta.casas, volta.tema, volta.tipos.saque.som], [[casa], 'escuro', 'sino'])
+  const ruim = casas => lerCopia({ ronda: 1, config: { casas } })
+  assert.equal(ruim([{ id: 'x', origem: 'javascript:alert(1)' }, { id: 'y', origem: 'http://loja.example' }, null, { origem: 'file:///etc' }]), null)
+  assert.equal(lerCopia({ config: { casas: [casa] } }), null)
+  const r = ruim([{ ...casa, id: '"><b>', nome: 'n'.repeat(99), icone: 'https://outro.example/i.png' }, casa])
+  assert.deepEqual([r.casas.length, r.casas[0].nome.length, r.casas[0].icone, /^\w+$/.test(r.casas[0].id)], [1, 40, '', true])
 })
 
 test('a extensão usa o mesmo vigia do servidor', () => {

@@ -7,6 +7,7 @@ const semMovimento = () => matchMedia('(prefers-reduced-motion: reduce)').matche
 
 let config = null
 let historico = []
+let oferta = null // cópia de uma instalação anterior, esperando a pessoa decidir
 let st = null // o que o motor contou: situação de cada central
 let abaAtual = '' // endereço da aba aberta quando o popup abriu, para sugerir "adicionar esta central"
 
@@ -29,8 +30,10 @@ function recado(t) {
 }
 
 async function ler() {
-  const { config: c, historico: h = [] } = await chrome.storage.local.get(['config', 'historico'])
+  const { config: c, historico: h = [], oferta: o } = await chrome.storage.local.get(['config', 'historico', 'oferta'])
   config = mesclar(c)
+  oferta = lerCopia(o) && o
+  if (config.tema !== lerTema()) { usarTema(config.tema); desenharTema() }
   historico = h
 }
 const salvar = () => chrome.storage.local.set({ config })
@@ -176,7 +179,7 @@ let ultimoDesenho = ''
 function desenhar() {
   if (!config) return
   const lista = casas()
-  const assinatura = JSON.stringify([config, historico.slice(0, 40).map(h => h.id), lista, !!st, navigator.onLine, abaAtual, new Date().toDateString()], (k, v) => k === 'ultimoOk' ? undefined : v)
+  const assinatura = JSON.stringify([config, oferta, historico.slice(0, 40).map(h => h.id), lista, !!st, navigator.onLine, abaAtual, new Date().toDateString()], (k, v) => k === 'ultimoOk' ? undefined : v)
   if (assinatura === ultimoDesenho) return
   ultimoDesenho = assinatura
 
@@ -194,6 +197,8 @@ function desenhar() {
   const foco = document.activeElement?.dataset?.foco
   $('#casas').replaceChildren(...lista.map(linhaCasa))
   desenharHistorico()
+  $('#oferta').hidden = !oferta
+  if (oferta) $('#oferta strong').textContent = `Encontrei ${quantasCentrais(lerCopia(oferta).casas.length)} de antes`
   if (foco) document.querySelector(`[data-foco="${CSS.escape(foco)}"]`)?.focus({ preventScroll: true })
 
   marcar($('#energia'), config.ligado)
@@ -324,6 +329,8 @@ function desenharAjustes() {
     if (document.activeElement !== t.querySelector('input')) t.querySelector('input').value = Math.round(c.volume * 100)
   }
   marcar($('#naTela'), config.naTela)
+  marcar($('#copia'), config.copia)
+  $('#salvarArquivo').disabled = !config.casas.length
 }
 function ouvir(tipo) {
   const t = config.tipos[tipo]
@@ -331,6 +338,35 @@ function ouvir(tipo) {
 }
 $('#abrirAjustes').onclick = () => $('#janelaAjustes').showModal()
 $('#naTela').onclick = async () => { config.naTela = !config.naTela; await salvar() }
+// ---- aparência: um toque troca entre padrão, claro e escuro ----
+function desenharTema() {
+  const t = lerTema()
+  $('#tema use').setAttribute('href', `#i-${t}`)
+  $('#tema').title = TEMAS[t]
+  $('#tema').setAttribute('aria-label', `${TEMAS[t]}. Tocar para trocar`)
+}
+$('#tema').onclick = async () => {
+  const lista = Object.keys(TEMAS)
+  config.tema = lista[(lista.indexOf(lerTema()) + 1) % lista.length]
+  usarTema(config.tema)
+  desenharTema()
+  recado(TEMAS[config.tema])
+  await salvar()
+}
+desenharTema()
+
+// ---- cópia das centrais ----
+$('#copia').onclick = async () => { config.copia = !config.copia; await salvar(); recado(config.copia ? 'Cópia ligada' : 'Cópia apagada da conta do navegador') }
+$('#salvarArquivo').onclick = () => {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(fazerCopia(config), null, 2)], { type: 'application/json' }))
+  el('a', { href: url, download: 'ronda-centrais.json' }).click()
+  setTimeout(() => URL.revokeObjectURL(url), 10000)
+  recado('Arquivo salvo em Downloads')
+}
+$('#abrirArquivo').onclick = () => { chrome.tabs.create({ url: 'boas-vindas.html#arquivo' }); window.close() } // escolher arquivo fecharia o popup
+$('#restaurar').onclick = () => pedirRestauracao(oferta).then(r => recado(r?.ok ? `${quantasCentrais(r.quantas)} de volta` : r?.erro || 'Não consegui restaurar agora. Tente de novo.'))
+$('#recusar').onclick = () => chrome.storage.local.remove('oferta')
+
 $('#testar').onclick = () => { ouvir('mensagem'); mandar({ cmd: 'testarAviso' }) }
 
 // ---- início ----
@@ -339,7 +375,7 @@ async function atualizar() {
   desenhar()
 }
 chrome.storage.onChanged.addListener(async (mud, area) => {
-  if (area === 'local' && (mud.config || mud.historico)) { await ler(); desenhar() }
+  if (area === 'local' && (mud.config || mud.historico || mud.oferta)) { await ler(); desenhar() }
 })
 addEventListener('online', desenhar)
 addEventListener('offline', desenhar)

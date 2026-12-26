@@ -35,7 +35,7 @@ Clone o repositório e monte do seu jeito:
 
 O Ronda não tem conta central, banco de dados compartilhado nem servidor em comum.
 
-- **Na extensão**, centrais, ajustes e histórico ficam no perfil do seu navegador. Nenhuma senha passa pelo Ronda, e a página de download só entrega os arquivos.
+- **Na extensão**, o histórico fica só no perfil do seu navegador. A lista de centrais e os ajustes também ganham uma cópia no armazenamento sincronizado do navegador, que dá para desligar. Nenhuma senha passa pelo Ronda, e a página de download só entrega os arquivos.
 - **Na versão com servidor**, cada pessoa cria a própria hospedagem, define as próprias variáveis (`SENHA_APP` e `SEGREDO`) e guarda tudo no próprio volume. As chaves de notificação são geradas no primeiro uso, só para aquele servidor.
 - **Este repositório não contém credenciais.** Clonar o código não dá acesso ao servidor de ninguém, e nenhuma versão depende do ambiente de outra pessoa.
 
@@ -51,6 +51,8 @@ O Ronda não tem conta central, banco de dados compartilhado nem servidor em com
 - **Número no ícone** com o que está pendente. Zera sozinho quando você resolve pelo site.
 - **Silêncio na conversa aberta**: não toca som da conversa que você já está vendo.
 - **Aviso de problema**: se uma sessão expira, o ícone fica com **!** vermelho e o Ronda avisa, mesmo com os avisos desligados.
+- **Centrais protegidas**: removeu a extensão sem querer? A lista volta pela conta do navegador ou por um arquivo.
+- **Modo claro, escuro ou igual ao do aparelho**, com um botão no alto. No app também.
 - **Várias centrais**, cada uma com o nome e o ícone do próprio site.
 - **Um botão por tipo de aviso**: mensagem, saque, depósito e problema de conexão, cada um com o seu som.
 

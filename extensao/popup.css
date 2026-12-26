@@ -7,11 +7,19 @@
   --mola:cubic-bezier(.2,.85,.25,1);
   --campo:var(--azul);
 }
-@media (prefers-color-scheme:dark){:root{
+/* tema: o do aparelho, a não ser que a pessoa escolha (tema.js) */
+@media (prefers-color-scheme:dark){:root:not([data-tema=claro]){
   --azul:#1b2ee0;--vermelho:#b82413;--grafite:#1f2129;
   --fundo:#0c0d12;--texto:#f1f2f7;--fraco:#9b9fb0;--linha:#20222b;--toque:#171920;--acao:#93a0ff;--perigo:#ff8574;
 }}
-@media (prefers-color-scheme:dark){dialog{--fundo:#171920;--toque:#232630;--linha:#2b2e3a}}
+:root[data-tema=escuro]{
+  color-scheme:dark;
+  --azul:#1b2ee0;--vermelho:#b82413;--grafite:#1f2129;
+  --fundo:#0c0d12;--texto:#f1f2f7;--fraco:#9b9fb0;--linha:#20222b;--toque:#171920;--acao:#93a0ff;--perigo:#ff8574;
+}
+:root[data-tema=claro]{color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-tema=claro]) dialog{--fundo:#171920;--toque:#232630;--linha:#2b2e3a}}
+:root[data-tema=escuro] dialog{--fundo:#171920;--toque:#232630;--linha:#2b2e3a}
 :root:has([data-estado=parado]){--campo:var(--vermelho)}
 :root:has([data-estado=pausa]){--campo:var(--grafite)}
 *{box-sizing:border-box}
@@ -32,6 +40,7 @@ h2:focus{outline:0}
 
 /* ---- campo de cor: o estado inteiro numa olhada ---- */
 #topo{position:fixed;z-index:3;inset:0 0 auto;display:flex;justify-content:space-between;align-items:center;height:52px;padding:0 6px 0 20px;background:var(--campo);color:#fff;transition:background .6s}
+#tema{margin-left:auto}
 #topo h1{font-size:19px;font-weight:600;letter-spacing:-.02em}
 .redondo{width:42px;height:42px;border-radius:50%;display:grid;place-items:center}
 .redondo:hover{background:rgb(255 255 255/.14)}
@@ -93,6 +102,13 @@ h2:focus{outline:0}
 .nova{animation:chega .7s var(--mola)}
 @keyframes chega{from{opacity:0;transform:translateY(-12px)}}
 .vazio{color:var(--fraco);padding:4px 0 16px;font-size:14px}
+
+#oferta{margin-top:14px;padding:16px;border-radius:18px;background:var(--toque)}
+#oferta strong{font-weight:600}
+#oferta p{color:var(--fraco);font-size:13px}
+#oferta div{display:flex;gap:8px;margin-top:12px}
+#oferta button{margin:0;min-height:42px}
+#oferta .secundario{background:var(--fundo)}
 
 /* ---- janelas que sobem ---- */
 dialog{position:fixed;inset:auto 0 0;margin:0;width:100%;max-width:none;max-height:94vh;overflow:auto;overscroll-behavior:contain;border:0;border-radius:26px 26px 0 0;background:var(--fundo);color:var(--texto);padding:26px 20px 20px;transform:translateY(100%);transition:transform .34s var(--mola),display .34s allow-discrete,overlay .34s allow-discrete;scrollbar-width:thin}

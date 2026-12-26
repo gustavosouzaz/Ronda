@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>Ronda</title>
 <link rel="stylesheet" href="popup.css">
+<script src="tema.js"></script>
 </head>
 <body data-estado="vigiando">
 
@@ -17,12 +18,16 @@
   <symbol id="i-fechar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="i-remover" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></symbol>
   <symbol id="i-abrir" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="i-padrao" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor"/></symbol>
+  <symbol id="i-claro" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v1.500M12 19.500V21M3 12h1.500M19.500 12H21M5.600 5.600l1.100 1.100M17.300 17.300l1.100 1.100M18.400 5.600l-1.100 1.100M6.700 17.300l-1.100 1.100"/></symbol>
+  <symbol id="i-escuro" viewBox="0 0 24 24"><path d="M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10Z"/></symbol>
   <symbol id="i-pontos" viewBox="0 0 24 24"><path d="M12 5.5v.01M12 12v.01M12 18.5v.01" stroke-width="3.4"/></symbol>
   <symbol id="i-tocar" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></symbol>
 </svg>
 
 <header id="topo">
   <h1>Ronda</h1>
+  <button id="tema" type="button" class="redondo"><svg viewBox="0 0 24 24" aria-hidden="true"><use/></svg></button>
   <button id="abrirAjustes" type="button" class="redondo" aria-label="Ajustes" title="Ajustes">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.6"/><circle cx="8" cy="16" r="2.6"/></svg>
   </button>
@@ -43,6 +48,11 @@
 </section>
 
 <main id="folha">
+  <section id="oferta" hidden>
+    <strong></strong>
+    <p>Da última vez que o Ronda esteve neste navegador.</p>
+    <div><button id="restaurar" type="button" class="principal">Restaurar</button><button id="recusar" type="button" class="secundario">Agora não</button></div>
+  </section>
   <section>
     <h2>Central de Atendimento</h2>
     <div id="casas"></div>
@@ -85,6 +95,12 @@
   <div class="lista">
     <div class="linha"><span id="r-naTela">Aviso no canto da tela<small>O som toca de qualquer jeito</small></span><button id="naTela" type="button" role="switch" class="chave" aria-labelledby="r-naTela"></button></div>
     <button id="novaCasa" type="button" class="linha"><span>Adicionar outra central de atendimento</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mais"/></svg></button>
+  </div>
+  <h3>Cópia das centrais</h3>
+  <div class="lista">
+    <div class="linha"><span id="r-copia">Guardar na conta do navegador<small>Só nomes, endereços e ajustes. Volta sozinha se você reinstalar com a sincronização ligada</small></span><button id="copia" type="button" role="switch" class="chave" aria-labelledby="r-copia"></button></div>
+    <button id="salvarArquivo" type="button" class="linha"><span>Salvar em um arquivo</span></button>
+    <button id="abrirArquivo" type="button" class="linha"><span>Restaurar de um arquivo</span></button>
   </div>
   <button id="testar" type="button" class="secundario">Testar som e aviso</button>
 </dialog>

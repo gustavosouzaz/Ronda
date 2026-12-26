@@ -5,15 +5,23 @@
   --fundo:#fff;--texto:#0e1022;--fraco:#5c6176;--linha:#e9ebf2;--toque:#f3f4f9;--acao:#1f35ff;--perigo:#c22412;
   --mola:cubic-bezier(.2,.85,.25,1);
 }
-@media (prefers-color-scheme:dark){:root{
+/* tema: o do aparelho, a não ser que a pessoa escolha (tema.js) */
+@media (prefers-color-scheme:dark){:root:not([data-tema=claro]){
   --azul:#1b2ee0;--vermelho:#b82413;--grafite:#1f2129;
   --fundo:#0c0d12;--texto:#f1f2f7;--fraco:#9b9fb0;--linha:#20222b;--toque:#171920;--acao:#93a0ff;--perigo:#ff8574;
 }}
+:root[data-tema=escuro]{
+  color-scheme:dark;
+  --azul:#1b2ee0;--vermelho:#b82413;--grafite:#1f2129;
+  --fundo:#0c0d12;--texto:#f1f2f7;--fraco:#9b9fb0;--linha:#20222b;--toque:#171920;--acao:#93a0ff;--perigo:#ff8574;
+}
+:root[data-tema=claro]{color-scheme:light}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html,body,dialog{touch-action:pan-x pan-y}
 html{overscroll-behavior:none;background:var(--campo);transition:background .6s;-webkit-text-size-adjust:100%}
-@media (prefers-color-scheme:dark){dialog{--fundo:#171920;--toque:#232630;--linha:#2b2e3a}}
+@media (prefers-color-scheme:dark){:root:not([data-tema=claro]) dialog{--fundo:#171920;--toque:#232630;--linha:#2b2e3a}}
+:root[data-tema=escuro] dialog{--fundo:#171920;--toque:#232630;--linha:#2b2e3a}
 html:has(dialog[open]){overflow:hidden}
 :root{--campo:var(--azul)}
 :root:has([data-estado=parado]){--campo:var(--vermelho)}
@@ -59,6 +67,7 @@ body:not([data-tela=acesso]) .so-acesso,body:not([data-tela=instalar]) .so-insta
 
 /* ---- campo de cor: o estado inteiro numa olhada ---- */
 #topo{position:fixed;z-index:2;inset:0 0 auto;display:flex;justify-content:space-between;align-items:center;padding:env(safe-area-inset-top) 12px 0 24px;height:calc(60px + env(safe-area-inset-top));background:var(--campo);color:#fff;transition:background .6s}
+#tema{margin-left:auto}
 #topo h1{font-size:22px;font-weight:600;letter-spacing:-.02em}
 .redondo{width:48px;height:48px;border-radius:50%;display:grid;place-items:center}
 .redondo svg{width:26px;height:26px}

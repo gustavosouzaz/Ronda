@@ -61,6 +61,7 @@ No botão de ajustes, no alto do Ronda:
 
 - **Por tipo de aviso** (mensagem de cliente, saque para aprovar, depósito confirmado e problema de conexão): cada um tem o seu botão de ligar e desligar, o seu som e o seu volume. O botão ▶ toca o som.
 - **Aviso no canto da tela:** mostra a notificação do sistema. O som toca de qualquer jeito.
+- **Cópia das centrais:** guardar na conta do navegador, salvar em arquivo ou restaurar.
 - **Testar som e aviso:** toca e mostra um aviso de exemplo.
 
 O botão **Receber avisos** cala tudo sem desconectar. Problemas de conexão avisam mesmo assim, para você não ficar sem saber que parou; para calar também esses, desligue o botão de **Problema de conexão**.
@@ -73,13 +74,22 @@ O Ronda não toca som da conversa que você está vendo agora no painel.
 
 Baixe a versão nova e extraia **por cima da mesma pasta**. Em até 30 segundos o Ronda percebe a versão nova e se recarrega sozinho, sem perder as centrais nem os ajustes. Se preferir, clique em recarregar (↻) na página de extensões.
 
+**Não precisa remover a extensão para atualizar.** Se extraiu em outra pasta, use **Carregar sem compactação** nela: a versão nova entra no lugar da antiga e nada se perde.
+
+### Removi e instalei de novo
+
+- **Com a sincronização do navegador ligada**, o Ronda mostra "Encontrei as suas centrais". Clique em **Restaurar** e permita os sites. Pode levar alguns instantes para a cópia chegar.
+- **Sem sincronização**, use um arquivo: antes de remover, ajustes › **Salvar em um arquivo**. Depois, **Restaurar de um arquivo**.
+- **Os logins continuam valendo**, porque são do navegador, não do Ronda. O histórico de avisos não volta.
+
 ## Remover
 
 Na página de extensões, clique em **Remover** no Ronda e apague a pasta.
 
 ## Privacidade
 
-- **Tudo fica no seu navegador.** Centrais, ajustes e histórico ficam no armazenamento da extensão, no seu perfil. Não há conta, servidor nem estatística de uso.
+- **Os avisos ficam no seu navegador.** O histórico, com nomes e mensagens, fica só no armazenamento da extensão, no seu perfil. Não há conta do Ronda, servidor nem estatística de uso.
+- **Cópia das centrais.** Para não perder a lista se a extensão for removida, os nomes, os endereços e os ajustes também ficam no armazenamento sincronizado. Se a sincronização do navegador estiver ligada, ele guarda isso na sua conta (Google, Microsoft...). Nunca vão mensagens, nomes de clientes, histórico nem senhas. Para desligar e apagar: ajustes › **Guardar na conta do navegador**.
 - **Nenhuma senha passa pelo Ronda.** Ele usa a sessão que já existe no navegador, do mesmo jeito que o painel aberto numa aba.
 - **Só os sites que você adicionar.** O acesso a cada site é pedido na hora e devolvido quando você remove a central.
 - **Só leitura.** O Ronda pede as listas de pendências. Nunca abre uma conversa (isso a marcaria como lida), aprova ou muda nada.
@@ -91,7 +101,7 @@ Duas pessoas no mesmo computador, com perfis diferentes do navegador, têm cada 
 
 | Permissão | Para quê |
 |---|---|
-| `storage` | Guardar centrais, ajustes e histórico no seu perfil |
+| `storage` | Guardar centrais, ajustes e histórico no seu perfil, e a cópia da lista de centrais |
 | `alarms` | Conferir a cada 30 segundos se o Ronda está rodando |
 | `notifications` | Mostrar o aviso no canto da tela |
 | `offscreen` | Manter a vigia e o som rodando com o navegador minimizado |
