@@ -42,6 +42,8 @@
   <symbol id="i-compartilhar" viewBox="0 0 24 24"><path d="M12 14V3M8 6.5 12 3l4 3.5M8 10H5.5v11h13V10H16"/></symbol>
   <symbol id="i-seta" viewBox="0 0 24 24"><path d="m6 9.5 6 6 6-6"/></symbol>
   <symbol id="i-quadrado" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/></symbol>
+  <symbol id="i-ordem" viewBox="0 0 24 24"><path d="M8 19V5M4.500 8.500 8 5l3.500 3.500M16 5v14M12.500 15.500 16 19l3.500-3.500"/></symbol>
+  <symbol id="i-alca" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></symbol>
   <symbol id="i-sino" viewBox="0 0 24 24"><path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15ZM10.500 21h3"/></symbol>
   <symbol id="i-chave" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M15.500 7.500l3 3"/></symbol>
   <symbol id="i-feito" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></symbol>
@@ -83,7 +85,7 @@
   </div>
 
   </div>
-  <div class="pagina so-painel" id="pgFila"><h2>Esperando há mais tempo</h2><p class="resumoFila"></p><div class="fichas" id="filaTipos" role="group" aria-label="O que mostrar"></div><div id="fila"></div><button id="verFila" type="button" class="verTudo" hidden></button></div>
+  <div class="pagina so-painel" id="pgFila"><h2 id="pgFilaTitulo">Esperando há mais tempo</h2><p class="resumoFila"></p><div class="fichas" id="filaTipos" role="group" aria-label="O que mostrar"></div><div id="fila"></div><button id="verFila" type="button" class="verTudo" hidden></button></div>
   <div class="pagina so-painel" id="pgHoje"><h2 id="relTitulo">Hoje</h2><div class="fichas" data-dias role="group" aria-label="Dia"></div><div id="hoje"></div><button id="verRelatorio" type="button" class="verTudo">Ver relatório</button></div>
   </div>
   <div id="pontos" class="so-painel" role="group" aria-label="Telas"><button type="button" aria-label="Agora"></button><button type="button" aria-label="Fila de espera"></button><button type="button" aria-label="Relatório"></button></div>
@@ -177,7 +179,7 @@
     <button id="colar" type="button" class="principal" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-colar"/></svg>Colar código</button>
     <button id="entrar" class="principal">Entrar</button>
     <button id="trocarCodigo" type="button" class="texto" hidden>Usar código de recuperação</button>
-    <p class="nota">Sua senha não fica guardada, só a sessão.</p>
+    <p class="nota">A senha não fica guardada.</p>
   </form>
 </dialog>
 
@@ -189,10 +191,19 @@
   </div>
   <div id="opcoesTipos" class="lista"></div>
   <div class="lista">
+    <button id="casaOrdem" type="button" class="linha comIcone"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ordem"/></svg><span>Arrumar a lista</span></button>
     <button id="casaSair" type="button" class="linha comIcone"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sair"/></svg><span><b></b><small>Os avisos dela param</small></span></button>
     <button id="casaChave" type="button" class="linha comIcone"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chave"/></svg><span><b></b><small>A chave atual para de funcionar</small></span></button>
     <button id="casaRemover" type="button" class="linha comIcone perigo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-remover"/></svg><span></span></button>
   </div>
+</dialog>
+
+<dialog id="janelaOrdem" aria-labelledby="ordemTitulo">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <h2 id="ordemTitulo" tabindex="-1" autofocus>Arrumar a lista</h2>
+  <p class="nota aEsquerda">Segure e arraste.</p>
+  <div id="ordem" role="list"></div>
+  <button id="ordemPronto" type="button" class="principal">Pronto</button>
 </dialog>
 
 <dialog id="janelaGrupo" class="alta" aria-labelledby="grupoTitulo">
@@ -207,17 +218,17 @@
   <div id="grupoOpcoes">
     <div class="lista">
       <div class="linha"><span id="r-grupo">Receber avisos deste negócio<small>Só neste aparelho</small></span><button id="grupoAvisar" type="button" role="switch" class="chave" aria-labelledby="r-grupo"></button></div>
-      <div class="linha so-admin"><span id="r-grupoDiscreto">Nunca mostrar detalhes<small>Vale para todos os aparelhos. Bom para dados de saúde</small></span><button id="grupoDiscreto" type="button" role="switch" class="chave" aria-labelledby="r-grupoDiscreto"></button></div>
+      <div class="linha so-admin"><span id="r-grupoDiscreto">Nunca mostrar detalhes<small>Em nenhum aparelho</small></span><button id="grupoDiscreto" type="button" role="switch" class="chave" aria-labelledby="r-grupoDiscreto"></button></div>
       <button id="grupoRemover" type="button" class="so-admin linha comIcone perigo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-remover"/></svg><span></span></button>
     </div>
-    <p class="nota aEsquerda so-admin">Remover o negócio não apaga as centrais. Elas só ficam sem grupo.</p>
+    <p class="nota aEsquerda so-admin">As centrais continuam na lista.</p>
   </div>
 </dialog>
 
 <dialog id="janelaPessoas" aria-labelledby="pessoasTitulo">
   <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
   <h2 id="pessoasTitulo" tabindex="-1" autofocus>Pessoas</h2>
-  <p class="nota aEsquerda">Cada pessoa entra com o próprio usuário e só vê os negócios que você liberar.</p>
+  <p class="nota aEsquerda">Cada uma só vê o que você liberar.</p>
   <div id="pessoas"></div>
   <button id="novaPessoa" type="button" class="principal">Adicionar pessoa</button>
 </dialog>
@@ -231,7 +242,7 @@
     <label for="pessoaUsuario">Usuário</label>
     <input id="pessoaUsuario" maxlength="30" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ana.souza" enterkeyhint="done">
     <div class="lista">
-      <div class="linha"><span id="r-admin">Pode administrar<small>Vê tudo e mexe em centrais e pessoas</small></span><button id="pessoaAdmin" type="button" role="switch" class="chave" aria-labelledby="r-admin"></button></div>
+      <div class="linha"><span id="r-admin">Pode administrar<small>Vê e muda tudo</small></span><button id="pessoaAdmin" type="button" role="switch" class="chave" aria-labelledby="r-admin"></button></div>
     </div>
     <div id="pessoaVe"><h3>O que pode ver</h3><div id="pessoaGrupos" class="lista"></div></div>
     <p class="erro" role="alert"></p>
@@ -246,7 +257,7 @@
 <dialog id="janelaAcesso" class="alta" aria-labelledby="acessoTitulo">
   <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
   <h2 id="acessoTitulo" tabindex="-1" autofocus>Acesso criado</h2>
-  <p class="nota aEsquerda">Mande para a pessoa agora. A senha não aparece de novo.</p>
+  <p class="nota aEsquerda">A senha só aparece agora.</p>
   <pre id="acessoTexto" tabindex="0"></pre>
   <button id="copiarAcesso" type="button" class="principal">Copiar</button>
 </dialog>
@@ -254,7 +265,7 @@
 <dialog id="janelaAparelhos" aria-labelledby="aparelhosTitulo">
   <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
   <h2 id="aparelhosTitulo" tabindex="-1" autofocus>Aparelhos conectados</h2>
-  <p class="nota aEsquerda">Desconectar tira o acesso e os avisos daquele aparelho na hora.</p>
+  <p class="nota aEsquerda">Desconectar vale na hora.</p>
   <div id="aparelhos"></div>
   <button id="desligarOutros" type="button" class="secundario"></button>
 </dialog>
@@ -269,7 +280,7 @@
     <input id="senhaNova" type="password" autocomplete="new-password" enterkeyhint="done">
     <p class="erro" role="alert"></p>
     <button class="principal">Trocar</button>
-    <p class="nota">Os seus outros aparelhos vão pedir a senha nova.</p>
+    <p class="nota">Os outros aparelhos vão sair.</p>
   </form>
 </dialog>
 
@@ -289,20 +300,20 @@
     <input id="nomeCasa" maxlength="40" autocomplete="off" enterkeyhint="done">
     <p class="erro" role="alert"></p>
     <button class="principal">Adicionar</button>
-    <p class="nota" id="notaCasa">Funciona com sites que usam o mesmo sistema das suas outras centrais.</p>
+    <p class="nota" id="notaCasa">Mesmo sistema das suas outras centrais.</p>
   </form>
 </dialog>
 
 <dialog id="janelaChave" class="alta" aria-labelledby="chaveTitulo">
   <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
   <h2 id="chaveTitulo" tabindex="-1" autofocus>Conecte o seu sistema</h2>
-  <p class="nota aEsquerda">Guarde esta chave agora. Ela não aparece de novo.</p>
+  <p class="nota aEsquerda">A chave só aparece agora.</p>
   <label for="chaveValor">Chave</label>
   <input id="chaveValor" readonly>
   <button id="copiarChave" type="button" class="principal">Copiar chave</button>
   <h3>Exemplo: algo ficou pendente</h3>
   <pre id="chaveExemplo" tabindex="0"></pre>
-  <p class="nota aEsquerda">Quando for resolvido, mande o mesmo id com "status": "resolvido". O aviso e o número somem.</p>
+  <p class="nota aEsquerda">Resolvido? Mande o mesmo id com "status": "resolvido".</p>
   <button id="copiarExemplo" type="button" class="secundario">Copiar exemplo</button>
 </dialog>
 
@@ -316,6 +327,14 @@
   <h2 id="filaTitulo" tabindex="-1" autofocus>Fila de espera</h2>
   <p class="nota aEsquerda resumoFila"></p>
   <div id="filaToda"></div>
+</dialog>
+
+<dialog id="janelaSaque" aria-labelledby="saqueValor">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <div class="quem"><span id="saqueIcone"></span><div><p id="saqueCasa"></p><h2 id="saqueValor" tabindex="-1" autofocus></h2></div></div>
+  <p id="saqueQuem" class="nota aEsquerda"></p>
+  <div id="saqueCorpo" aria-live="polite"></div>
+  <a id="saqueAbrir" class="principal" target="_blank" rel="noopener noreferrer">Abrir no painel</a>
 </dialog>
 
 <dialog id="janelaRelatorio" class="alta" aria-labelledby="relatorioTitulo">
@@ -338,34 +357,34 @@
     <div class="linha"><span id="r-saque">Saques para aprovar</span><button data-tipo="saque" type="button" role="switch" class="chave" aria-labelledby="r-saque"></button></div>
     <div class="linha"><span id="r-deposito">Depósitos confirmados</span><button data-tipo="deposito" type="button" role="switch" class="chave" aria-labelledby="r-deposito"></button></div>
   </div>
-  <p class="nota aEsquerda">Vale para todas as centrais. Para mudar só uma, toque nos três pontinhos dela.</p>
+  <p class="nota aEsquerda">Para mudar só uma central, use os três pontinhos.</p>
   <h3>Aparência</h3>
   <div class="escolha tres" id="modos" role="group" aria-label="Modo"><button type="button" data-modo="padrao">Padrão</button><button type="button" data-modo="claro">Claro</button><button type="button" data-modo="escuro">Escuro</button></div>
   <div class="cores" id="cores" role="group" aria-label="Cor de fundo"></div>
   <h3>Privacidade</h3>
   <div class="lista">
-    <div class="linha"><span id="r-detalhes">Mostrar detalhes nos avisos<small>Nome, valor e mensagem na tela bloqueada. Desligado, aparece só a casa e o tipo</small></span><button id="detalhes" type="button" role="switch" class="chave" aria-labelledby="r-detalhes"></button></div>
+    <div class="linha"><span id="r-detalhes">Mostrar detalhes nos avisos<small>Nome, valor e mensagem na tela bloqueada</small></span><button id="detalhes" type="button" role="switch" class="chave" aria-labelledby="r-detalhes"></button></div>
   </div>
-  <p class="nota aEsquerda">Conta desconectada e painel fora do ar avisam mesmo com os avisos desligados.</p>
+  <p class="nota aEsquerda">Problema de conexão sempre avisa.</p>
   <h3 class="so-admin">Centrais</h3>
   <div class="lista so-admin">
     <button id="novaCasa" type="button" class="linha"><span>Adicionar outra central de atendimento</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mais"/></svg></button>
   </div>
   <h3 class="so-admin">Negócios</h3>
   <div class="lista so-admin">
-    <button id="novoGrupo" type="button" class="linha"><span>Criar negócio<small>Separe a loja da clínica, por exemplo</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mais"/></svg></button>
+    <button id="novoGrupo" type="button" class="linha"><span>Criar negócio<small>Para separar as centrais</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mais"/></svg></button>
   </div>
   <h3>Acesso</h3>
-  <p class="nota aEsquerda" id="senhaCurta" hidden>A senha do dono tem menos de 16 caracteres. O endereço do app é público, então troque a SENHA_APP na hospedagem por uma maior.</p>
+  <p class="nota aEsquerda" id="senhaCurta" hidden>Senha fraca. Troque no Railway.</p>
   <div class="lista">
-    <button id="abrirPessoas" type="button" class="linha so-admin"><span>Pessoas<small>Cada uma com a sua senha e os seus negócios</small></span></button>
+    <button id="abrirPessoas" type="button" class="linha so-admin"><span>Pessoas<small>Um login para cada</small></span></button>
     <button id="abrirAparelhos" type="button" class="linha"><span>Aparelhos conectados<small>Desconecte um celular perdido</small></span></button>
     <button id="abrirSenha" type="button" class="linha"><span>Trocar a minha senha</span></button>
     <button id="limparHistorico" type="button" class="linha perigo so-admin"><span></span></button>
     <button id="sairApp" type="button" class="linha perigo"><span></span></button>
   </div>
   <p class="nota aEsquerda" id="quemSou"></p>
-  <p class="nota aEsquerda">Os avisos ficam no servidor por 7 dias, cifrados, e depois são apagados.</p>
+  <p class="nota aEsquerda">Avisos guardados por 7 dias.</p>
   <button id="testar" type="button" class="secundario">Enviar aviso de teste</button>
 </dialog>
 

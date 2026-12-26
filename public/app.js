@@ -21,9 +21,9 @@ async function pedir(rota, corpo) {
   let r
   try {
     r = await fetch(rota, corpo ? { method: 'POST', headers: { 'content-type': 'application/json', 'x-aparelho': meuId }, body: JSON.stringify(corpo) } : { cache: 'no-store', headers: { 'x-aparelho': meuId } })
-  } catch (e) { throw Object.assign(new Error('Sem conexão com o Ronda.'), { status: 0 }) }
+  } catch (e) { throw Object.assign(new Error('Sem conexão.'), { status: 0 }) }
   const j = await r.json().catch(() => ({}))
-  if (!r.ok) throw Object.assign(new Error(j.erro || 'Algo deu errado. Tente de novo.'), { status: r.status, corpo: j })
+  if (!r.ok) throw Object.assign(new Error(j.erro || 'Deu errado. Tente de novo.'), { status: r.status, corpo: j })
   return j
 }
 function el(tag, props = {}, ...filhos) { const e = Object.assign(document.createElement(tag), props); e.append(...filhos); return e }
@@ -176,14 +176,14 @@ function leitura() {
 
   if (semRede) return { estado: 'pausa', grande: 'Sem conexão', frase: 'Tentando de novo.' }
   // Desligado só cala este aparelho: a vigia continua, então problema aparece na frente da pausa.
-  if (!st.ligado && !paradas.length && ok.length && push === 'ligado') return { estado: 'pausa', grande: 'Avisos desligados', frase: 'Suas contas continuam conectadas. Aqui só chega alerta de problema.' }
+  if (!st.ligado && !paradas.length && ok.length && push === 'ligado') return { estado: 'pausa', grande: 'Avisos desligados', frase: 'Só alertas de problema chegam aqui.' }
 
   const r = paradas.length
     ? { estado: 'parado', ...(ok.length ? centro : { grande: 'Avisos parados' }), frase: paradas.length === 1 ? `${paradas[0].nome} parou. ${paradas[0].motivo}` : `${paradas.length} centrais pararam: ${paradas.map(c => c.nome).join(', ')}.` }
     : ok.length ? { estado: 'vigiando', ...centro, frase: olho }
       : lista.some(c => c.situacao === 'iniciando') ? { estado: 'vigiando', grande: 'Conectando', frase: '' }
-        : !lista.length && !st.eu.admin ? { estado: 'pausa', grande: 'Nada por aqui', frase: 'Peça a quem administra o Ronda para liberar um negócio para você.', semAcao: true }
-        : { estado: 'pausa', grande: 'Vamos começar', frase: lista.length ? 'Entre em uma central para receber os avisos dela.' : 'Adicione uma central para receber os avisos dela.' }
+        : !lista.length && !st.eu.admin ? { estado: 'pausa', grande: 'Nada por aqui', frase: 'Peça acesso ao administrador.', semAcao: true }
+        : { estado: 'pausa', grande: 'Vamos começar', frase: lista.length ? 'Entre em uma central.' : 'Adicione uma central.' }
   r.gira = ok.length > 0
 
   const semLogin = paradas.find(c => c.situacao === 'deslogado')
@@ -194,9 +194,9 @@ function leitura() {
     r.acao = primeira ? [`Entrar em ${primeira.nome}`, () => abrirCasa(primeira.id)] : ['Adicionar central', abrirNova]
   } else if (push === 'falta' && !paradas.length && ok.length) {
     r.acao = ['Ligar notificações', ligarPush]
-    r.frase = `${olho}. Falta liberar os avisos neste aparelho.`
-  } else if (push === 'bloqueado' && !paradas.length) r.frase = ehIOS ? 'Os avisos estão bloqueados. Libere em Ajustes › Notificações › Ronda.' : 'Os avisos estão bloqueados. Libere as notificações nas permissões do navegador.'
-  else if (push === 'semsuporte' && !paradas.length) r.frase = ehIOS ? 'Este iPhone não recebe avisos de app web. Precisa do iOS 16.4 ou mais novo.' : 'Este navegador não recebe notificações.'
+    r.frase = `${olho}. Falta ligar as notificações.`
+  } else if (push === 'bloqueado' && !paradas.length) r.frase = ehIOS ? 'Bloqueado. Libere em Ajustes › Notificações.' : 'Bloqueado. Libere nas permissões do navegador.'
+  else if (push === 'semsuporte' && !paradas.length) r.frase = ehIOS ? 'Precisa do iOS 16.4 ou mais novo.' : 'Este navegador não recebe notificações.'
   return r
 }
 
@@ -283,7 +283,7 @@ function listaDeCasas() {
       mais.dataset.foco = `grupo-${g.id}`
       titulo.append(mais)
     }
-    linhas.push(titulo, ...(casas.length ? casas.map(linhaCasa) : [el('p', { className: 'vazio', textContent: 'Nenhuma central aqui. Adicione uma ou mova pelas opções dela.' })]))
+    linhas.push(titulo, ...(casas.length ? casas.map(linhaCasa) : [el('p', { className: 'vazio', textContent: 'Nenhuma central aqui.' })]))
   }
   return linhas
 }
@@ -324,7 +324,7 @@ function desenhar() {
   acertarIcone()
   // Só redesenha quando algo mudou, para não atrapalhar quem está tocando.
   desenharTempo()
-  const { agora, aparelhos, abertos, fila, hoje, ...resto } = st
+  const { agora, aparelhos, abertos, fila, hoje, recentes, ...resto } = st
   const assinatura = JSON.stringify([resto, filtro, push, semRede, new Date().toDateString()], (k, v) => k === 'ultimoOk' ? !!v : v)
   if (assinatura === ultimoDesenho) return
   ultimoDesenho = assinatura
@@ -372,30 +372,52 @@ function linhaFila(f, c) {
   const oque = [f.titulo || (f.valor ? reais(f.valor) : TIPO_FILA[f.tipo]), f.quem].filter(Boolean).join(' · ')
   const passou = st.agora - f.desde
   const conteudo = [marcaDe(c), el('span', { className: 'info' }, el('strong', {}, c.nome, ...(f.vip ? [el('span', { className: 'vip', textContent: 'VIP' })] : [])), el('small', { textContent: oque })), el('time', { textContent: espera(passou), className: passou > 15 * 60000 ? 'demora' : '' })]
-  const destino = c.entrada ? f.link : `${c.origem}/admin/${f.tipo === 's' ? 'financeiro' : 'mensagens'}`
+  if (f.tipo === 's') return el('button', { type: 'button', className: 'espera-linha', onclick: () => abrirSaque(f, c) }, ...conteudo)
+  const destino = c.entrada ? f.link : `${c.origem}/admin/mensagens`
   return destino ? el('a', { className: 'espera-linha', href: destino, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo)
     : el('button', { type: 'button', className: 'espera-linha', onclick: () => { $('#janelaFila').close(); abrirItens(c.id) } }, ...conteudo)
 }
+const NOME_FIM = { pago: 'Pago', processando: 'Aprovado', recusado: 'Recusado', falhou: 'Falhou' }
+function linhaResolvida(f, c) {
+  const fim = f.tipo === 's' ? NOME_FIM[f.fim] || 'Resolvido' : f.tipo === 'm' ? 'Respondida' : 'Resolvido'
+  const conteudo = [marcaDe(c), el('span', { className: 'info' }, el('strong', { textContent: c.nome }), el('small', { textContent: [fim, f.titulo || (f.valor && reais(f.valor)), f.quem].filter(Boolean).join(' · ') })), el('time', { textContent: espera(st.agora - f.em) })]
+  return c.entrada ? el('div', { className: 'espera-linha jaFoi' }, ...conteudo)
+    : el('a', { className: 'espera-linha jaFoi', href: `${c.origem}/admin/${f.tipo === 's' ? 'financeiro' : 'mensagens'}`, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo)
+}
 function desenharTempo() {
+  buscarPagos()
   const casas = new Map(naVista().map(c => [c.id, c]))
   const todos = st.fila.filter(f => casas.has(f.casa))
-  if (filtroFila && !todos.some(f => f.tipo === filtroFila)) filtroFila = ''
-  const fila = todos.filter(f => !filtroFila || f.tipo === filtroFila)
-  const assinatura = JSON.stringify([filtroFila, filtro, st.dia, dias, rel && [rel.chave, rel.em], todos.map(f => [f, espera(st.agora - f.desde)]), st.hoje, [...casas.values()].map(c => c.nome)])
+  const jaForam = st.recentes.filter(r => casas.has(r.casa))
+  const temOutros = [...todos, ...jaForam].some(f => f.tipo === 'e')
+  if (filtroFila === 'e' && !temOutros) filtroFila = ''
+  const doTipo = f => !filtroFila || f.tipo === filtroFila
+  const fila = todos.filter(doTipo)
+  const antes = jaForam.filter(doTipo)
+  const assinatura = JSON.stringify([filtroFila, filtro, st.dia, dias, rel && [rel.chave, rel.em], pagos && [pagos.chave, pagos.em, !!pagos.casas], todos.map(f => [f, espera(st.agora - f.desde)]), jaForam.map(f => [f, espera(st.agora - f.em)]), st.hoje, [...casas.values()].map(c => c.nome)])
   if (assinatura === ultimoTempo) return
   ultimoTempo = assinatura
 
   const emSaques = todos.reduce((n, f) => n + (f.valor || 0), 0)
-  for (const p of document.querySelectorAll('.resumoFila')) p.textContent = [todos.length && `${todos.length}${todos.length === 100 ? '+' : ''} na fila`, emSaques && `${reais(emSaques)} em saques`].filter(Boolean).join(' · ')
-  const conta = t => todos.filter(f => f.tipo === t).length
-  const fichas = [['', 'Tudo', todos.length], ['s', 'Saques', conta('s')], ['m', 'Mensagens', conta('m')], ['e', 'Outros', conta('e')]].filter(([t, , n]) => !t || n)
-  $('#filaTipos').hidden = fichas.length < 3
-  $('#filaTipos').replaceChildren(...fichas.map(([t, nome, n]) => ficha(`${nome} ${n}`, t === filtroFila, () => { filtroFila = t; desenharTempo() })))
-  const cabem = fila.length > 4 ? 3 : 4
-  $('#fila').replaceChildren(...(fila.length ? fila.slice(0, cabem).map(f => linhaFila(f, casas.get(f.casa))) : [el('p', { className: 'vazia', textContent: 'Ninguém esperando.' })]))
-  $('#verFila').hidden = fila.length <= cabem
-  $('#verFila').textContent = `Ver todos (${fila.length})`
-  $('#filaToda').replaceChildren(...(fila.length ? fila.map(f => linhaFila(f, casas.get(f.casa))) : [el('p', { className: 'vazio', textContent: 'Ninguém esperando.' })]))
+  $('#pgFilaTitulo').textContent = todos.length ? 'Esperando há mais tempo' : 'Ninguém esperando'
+  for (const p of document.querySelectorAll('.resumoFila')) {
+    p.textContent = [todos.length && `${todos.length}${todos.length === 100 ? '+' : ''} na fila`, emSaques && `${reais(emSaques)} em saques`].filter(Boolean).join(' · ')
+    p.hidden = !todos.length
+  }
+  const conta = t => todos.filter(f => f.tipo === t).length || ''
+  const fichas = [['', 'Tudo', todos.length || ''], ['s', 'Saques', conta('s')], ['m', 'Mensagens', conta('m')], ...(temOutros ? [['e', 'Outros', conta('e')]] : [])]
+  $('#filaTipos').replaceChildren(...fichas.map(([t, nome, n]) => ficha(`${nome} ${n}`.trim(), t === filtroFila, () => { filtroFila = t; desenharTempo() })))
+  // Quem espera vem primeiro; o que sobra de espaço mostra os últimos resolvidos.
+  const montar = (quantosFila, quantosAntes) => {
+    const [x, y] = [fila.slice(0, quantosFila), antes.slice(0, quantosAntes)]
+    return [...x.map(f => linhaFila(f, casas.get(f.casa))), ...(y.length ? [el('p', { className: 'subtitulo', textContent: 'Últimos resolvidos' }), ...y.map(f => linhaResolvida(f, casas.get(f.casa)))] : []), ...(x.length + y.length ? [] : [el('p', { className: 'vazia', textContent: 'O que for resolvido aparece aqui.' })])]
+  }
+  const cabem = fila.length > 4 ? 3 : Math.min(4, fila.length)
+  const sobra = Math.max(0, 3 - cabem)
+  $('#fila').replaceChildren(...montar(cabem, sobra))
+  $('#verFila').hidden = fila.length <= cabem && antes.length <= sobra
+  $('#verFila').textContent = fila.length ? `Ver todos (${fila.length})` : 'Ver mais'
+  $('#filaToda').replaceChildren(...montar(100, 40))
   desenharRelatorio(casas)
 }
 function ficha(texto, ligada, aoTocar) {
@@ -403,6 +425,45 @@ function ficha(texto, ligada, aoTocar) {
   b.setAttribute('aria-pressed', ligada)
   return b
 }
+// ---- saque em detalhe: os sinais de risco que o painel mostra, sem CPF, telefone nem PIX ----
+const TOM = t => /perig|danger|ruim|crit|risco|alto|erro|verm|red|negat|bad/i.test(t) ? 'ruim' : /aten|alert|avis|warn|medi|méd|amar|yellow|orange/i.test(t) ? 'atencao' : /ok|bom|bem|good|posit|verde|green|succ|baixo/i.test(t) ? 'bom' : ''
+const quandoFoi = x => { const ms = Date.parse(x); return Number.isNaN(ms) ? '' : `${/^\d/.test(dia(ms)) ? new Date(ms).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : dia(ms).toLowerCase()}, ${new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` }
+const NOME_STATUS = { pago: 'Pago', recusado: 'Recusado', falhou: 'Falhou', processando: 'Processando', aguardando_aprovacao: 'Aguardando' }
+let saqueAberto = ''
+async function abrirSaque(f, c) {
+  const id = f.item.slice(1)
+  saqueAberto = `${c.id}|${id}`
+  const este = saqueAberto
+  $('#saqueIcone').replaceChildren(marcaDe(c))
+  $('#saqueCasa').textContent = c.nome
+  $('#saqueValor').textContent = f.valor ? reais(f.valor) : 'Saque'
+  $('#saqueQuem').textContent = [f.quem, f.vip && 'VIP', `esperando há ${espera(st.agora - f.desde).replace('agora', 'menos de 1 min')}`].filter(Boolean).join(' · ')
+  $('#saqueAbrir').href = `${c.origem}/admin/financeiro`
+  $('#saqueCorpo').replaceChildren(el('p', { className: 'buscando', textContent: 'Buscando os sinais no painel…' }))
+  $('#janelaSaque').showModal()
+  let partes
+  try { partes = detalheSaque(await pedir(`/api/casas/${c.id}/saque/${id}`)) } catch (e) { partes = [el('p', { className: 'nota aEsquerda', textContent: e.message })] }
+  if (saqueAberto === este) $('#saqueCorpo').replaceChildren(...partes)
+}
+$('#janelaSaque').addEventListener('close', () => { saqueAberto = ''; $('#saqueCorpo').replaceChildren() })
+function detalheSaque(s) {
+  const sinais = [...(s.terceiro ? [{ texto: 'A chave PIX é de outra pessoa.', tom: 'ruim' }] : []), ...(s.revisao ? [{ texto: s.revisao, tom: 'atencao' }] : []), ...s.sinais]
+  const k = s.conta
+  const dados = [
+    ['Conta criada há', k.dias !== null && plural(k.dias, 'dia', 'dias')], ['Saldo', k.saldo !== null && reais(k.saldo)],
+    ['Depositou no total', k.depositado !== null && reais(k.depositado)], ['Já sacou', k.sacado !== null && reais(k.sacado)],
+    ['Apostou no total', k.apostado !== null && reais(k.apostado)], ['Lucro do jogador', k.lucro !== null && reais(k.lucro)],
+    ['Último depósito', k.ultimoDeposito !== null && [reais(k.ultimoDeposito), quandoFoi(k.ultimoDepositoEm)].filter(Boolean).join(', ')], ['Apostou depois dele', k.apostadoDepois !== null && reais(k.apostadoDepois)],
+  ].filter(x => x[1])
+  return [
+    el('h3', { textContent: 'Sinais do painel' }),
+    sinais.length ? el('div', { className: 'sinais' }, ...sinais.map(x => el('div', { className: `sinal ${TOM(x.tom)}`, textContent: x.texto }))) : el('p', { className: 'nota aEsquerda', textContent: 'O painel não apontou nenhum sinal.' }),
+    ...(dados.length ? [el('h3', { textContent: 'Conta' }), el('dl', { className: 'dados' }, ...dados.map(([n, v]) => el('div', {}, el('dt', { textContent: n }), el('dd', { textContent: v }))))] : []),
+    el('h3', { textContent: 'Outros saques' }),
+    ...(s.outros.length ? s.outros.map(o => el('div', { className: 'outroSaque' }, el('b', { textContent: o.valor === null ? '–' : reais(o.valor) }), el('span', { textContent: [NOME_STATUS[o.status] || o.status, quandoFoi(o.em)].filter(Boolean).join(' · ') }))) : [el('p', { className: 'nota aEsquerda', textContent: 'É o primeiro.' })]),
+  ]
+}
+
 $('#verFila').onclick = () => $('#janelaFila').showModal()
 
 // ---- relatório: hoje, ontem, os dois dias antes e um período à escolha ----
@@ -426,6 +487,35 @@ async function buscarRelatorio() {
   } catch (e) { if (rel.chave === chave) { rel.dias = rel.dias || []; $('#janelaRelatorio .erro').textContent = e.message } }
   desenharTempo()
 }
+// Pagos, recusados e falhas vêm do painel, e só quando o relatório está na tela: não pesa para ninguém.
+let pagos = null
+const relatorioNaTela = () => $('#janelaRelatorio').open || Math.round($('#paginas').scrollLeft / ($('#paginas').clientWidth || 1)) === 2
+async function buscarPagos() {
+  if (!relatorioNaTela() || document.visibilityState !== 'visible') return
+  const [de, ate] = faixa()
+  const chave = `${de}|${ate}`
+  if (pagos?.chave === chave && Date.now() - pagos.em < 60000) return
+  const este = pagos = { chave, em: Date.now(), casas: pagos?.chave === chave ? pagos.casas : null }
+  try {
+    const r = await pedir(`/api/relatorio/saques?de=${de}&ate=${ate}`)
+    if (pagos !== este) return
+    pagos = { chave, em: Date.now(), casas: r.casas }
+    desenharTempo()
+  } catch (e) { /* fica com a conta do próprio Ronda */ }
+}
+// { pago: { n, v }, recusado, falhou } das centrais na tela, ou null se o painel de alguma não respondeu.
+function decididosEm(casas, umDia) {
+  const lidas = [...casas.values()].filter(c => !c.entrada && c.situacao === 'ok')
+  if (!pagos?.casas || pagos.chave !== faixa().join('|') || !lidas.length || lidas.some(c => !pagos.casas[c.id])) return null
+  const t = { pago: { n: 0, v: 0 }, recusado: { n: 0, v: 0 }, falhou: { n: 0, v: 0 }, completo: true }
+  for (const c of lidas) {
+    t.completo = t.completo && pagos.casas[c.id].completo
+    for (const [dia, x] of Object.entries(pagos.casas[c.id].dias)) if (!umDia || dia === umDia) for (const s of ['pago', 'recusado', 'falhou']) if (x[s]) { t[s].n += x[s].n; t[s].v += x[s].v }
+  }
+  return t
+}
+const naoPagos = t => [t.recusado.n && plural(t.recusado.n, 'recusado', 'recusados'), t.falhou.n && plural(t.falhou.n, 'falhou', 'falharam')].filter(Boolean).join(' · ')
+
 function escolherDia(qual) {
   dias = qual === 'periodo' ? { qual, de: dias.de || diaMenos(6), ate: dias.ate || st.dia } : { ...dias, qual }
   if (qual === 'periodo') {
@@ -445,7 +535,7 @@ $('#datas').onchange = () => {
   desenharTempo()
 }
 $('#datas').onsubmit = e => e.preventDefault()
-$('#verRelatorio').onclick = () => $('#janelaRelatorio').showModal()
+$('#verRelatorio').onclick = () => { $('#janelaRelatorio').showModal(); desenharTempo() }
 
 const somar = (lista, tipo) => lista.reduce((a, c) => { for (const [k, n] of Object.entries(c[tipo] || {})) a[k] = (a[k] || 0) + n; return a }, { chegou: 0, resolvidos: 0, tempo: 0, medidos: 0, valor: 0 })
 function resumir(lista) {
@@ -453,10 +543,10 @@ function resumir(lista) {
   const medidos = m.medidos + s.medidos + e.medidos
   return { m, s, e, d, media: medidos ? espera((m.tempo + s.tempo + e.tempo) / medidos).replace('agora', '< 1 min') : '–' }
 }
-function contas(r, completo) {
-  const uma = (valor, nome, extra) => el('div', { className: 'conta' }, el('b', { textContent: valor }), el('span', { textContent: nome }), ...(extra ? [el('small', { textContent: extra })] : []))
+function contas(r, completo, dec) {
+  const uma = (valor, nome, extra) => el('div', { className: 'conta' }, el('b', { textContent: valor }), el('span', { textContent: nome }), ...[extra].flat().filter(Boolean).map(x => el('small', { textContent: x })))
   return [
-    uma(r.s.resolvidos, r.s.resolvidos === 1 ? 'saque resolvido' : 'saques resolvidos', r.s.valor && reais(r.s.valor)),
+    dec ? uma(dec.pago.n, dec.pago.n === 1 ? 'saque pago' : 'saques pagos', [dec.pago.v && reais(dec.pago.v), ...naoPagos(dec).split(' · ')]) : uma(r.s.resolvidos, r.s.resolvidos === 1 ? 'saque resolvido' : 'saques resolvidos', r.s.valor && reais(r.s.valor)),
     uma(r.m.resolvidos, r.m.resolvidos === 1 ? 'mensagem respondida' : 'mensagens respondidas'),
     uma(r.d.chegou, r.d.chegou === 1 ? 'depósito' : 'depósitos', r.d.valor && reais(r.d.valor)),
     uma(r.media, 'tempo médio'),
@@ -479,24 +569,30 @@ function desenharRelatorio(casas) {
   }
   const daVista = x => Object.entries(x.casas).filter(([id]) => casas.has(id))
   const r = resumir(porDia.flatMap(x => daVista(x).map(y => y[1])))
-  $('#hoje').replaceChildren(...contas(r))
+  const dec = decididosEm(casas)
+  $('#hoje').replaceChildren(...contas(r, false, dec))
 
-  const partesRel = [el('div', { className: 'contas' }, ...contas(r, true))]
-  if (porDia.length > 1 && porDia.length <= 31) {
-    const totais = porDia.map(x => { const y = resumir(daVista(x).map(z => z[1])); return y.m.resolvidos + y.s.resolvidos + y.e.resolvidos })
-    const maior = Math.max(1, ...totais)
-    const passo = Math.ceil(porDia.length / 8)
-    partesRel.push(el('h3', { textContent: 'Resolvidos por dia' }), el('div', { className: 'barras' }, ...porDia.map((x, i) => {
-      const barra = el('i', { title: `${nomeDia(x.dia, curto)}: ${totais[i]}` })
-      barra.style.height = `${totais[i] / maior * 78}%`
-      return el('div', {}, String(porDia.length <= 10 ? totais[i] : ''), barra, el('span', { textContent: i % passo ? '\u00a0' : nomeDia(x.dia, { day: 'numeric' }) }))
+  const partesRel = [el('div', { className: 'contas' }, ...contas(r, true, dec))]
+  const barras = (titulo, lista) => { // lista: [{ dia, n }]
+    const maior = Math.max(1, ...lista.map(x => x.n))
+    const passo = Math.ceil(lista.length / 8)
+    partesRel.push(el('h3', { textContent: titulo }), el('div', { className: 'barras' }, ...lista.map((x, i) => {
+      const barra = el('i', { title: `${nomeDia(x.dia, curto)}: ${x.n}` })
+      barra.style.height = `${x.n / maior * 78}%`
+      return el('div', {}, String(lista.length <= 10 ? x.n : ''), barra, el('span', { textContent: i % passo ? '\u00a0' : nomeDia(x.dia, { day: 'numeric' }) }))
     })))
   }
-  const linhas = [...casas.values()].map(c => [c, resumir(porDia.map(x => x.casas[c.id]).filter(Boolean))]).filter(([, y]) => y.m.chegou + y.s.chegou + y.e.chegou + y.d.chegou + y.m.resolvidos + y.s.resolvidos + y.e.resolvidos)
-  if (linhas.length) partesRel.push(el('h3', { textContent: 'Por central' }), ...linhas.map(([c, y]) => el('div', { className: 'porCasa' }, marcaDe(c), el('span', { className: 'info' }, el('strong', { textContent: c.nome }), el('small', { textContent: [
-    y.s.resolvidos && `${plural(y.s.resolvidos, 'saque', 'saques')}${y.s.valor ? ` (${reais(y.s.valor)})` : ''}`, y.m.resolvidos && plural(y.m.resolvidos, 'mensagem', 'mensagens'), y.e.resolvidos && plural(y.e.resolvidos, 'outro', 'outros'), y.d.chegou && `${plural(y.d.chegou, 'depósito', 'depósitos')}${y.d.valor ? ` (${reais(y.d.valor)})` : ''}`, y.media !== '–' && `média ${y.media}`,
+  const todosDias = []
+  for (let x = new Date(`${de}T12:00:00Z`); x.toISOString().slice(0, 10) <= ate && todosDias.length < 32; x.setUTCDate(x.getUTCDate() + 1)) todosDias.push(x.toISOString().slice(0, 10))
+  if (dec && todosDias.length > 1 && todosDias.length < 32) barras('Saques pagos por dia', todosDias.map(x => ({ dia: x, n: decididosEm(casas, x).pago.n })))
+  else if (porDia.length > 1 && porDia.length <= 31) {
+    barras('Resolvidos por dia', porDia.map(x => { const y = resumir(daVista(x).map(z => z[1])); return { dia: x.dia, n: y.m.resolvidos + y.s.resolvidos + y.e.resolvidos } }))
+  }
+  const linhas = [...casas.values()].map(c => [c, resumir(porDia.map(x => x.casas[c.id]).filter(Boolean)), dec && decididosEm(new Map([[c.id, c]]))]).filter(([, y, z]) => (z && z.pago.n + z.recusado.n + z.falhou.n) || y.m.chegou + y.s.chegou + y.e.chegou + y.d.chegou + y.m.resolvidos + y.s.resolvidos + y.e.resolvidos)
+  if (linhas.length) partesRel.push(el('h3', { textContent: 'Por central' }), ...linhas.map(([c, y, z]) => el('div', { className: 'porCasa' }, marcaDe(c), el('span', { className: 'info' }, el('strong', { textContent: c.nome }), el('small', { textContent: [
+    z ? z.pago.n && `${plural(z.pago.n, 'saque pago', 'saques pagos')} (${reais(z.pago.v)})` : y.s.resolvidos && `${plural(y.s.resolvidos, 'saque', 'saques')}${y.s.valor ? ` (${reais(y.s.valor)})` : ''}`, z && naoPagos(z), y.m.resolvidos && plural(y.m.resolvidos, 'mensagem', 'mensagens'), y.e.resolvidos && plural(y.e.resolvidos, 'outro', 'outros'), y.d.chegou && `${plural(y.d.chegou, 'depósito', 'depósitos')}${y.d.valor ? ` (${reais(y.d.valor)})` : ''}`, y.media !== '–' && `média ${y.media}`,
   ].filter(Boolean).join(' · ') || 'Chegou, ainda sem resolver' })))))
-  partesRel.push(el('p', { className: 'nota aEsquerda', textContent: `Saque resolvido é o que saiu da fila: o Ronda ainda não sabe se foi aprovado ou recusado.${rel?.primeiro && de < rel.primeiro ? ` A contagem começou em ${nomeDia(rel.primeiro, curto)}.` : ''}` }))
+  partesRel.push(el('p', { className: 'nota aEsquerda', textContent: `${dec ? `Os saques vêm direto do painel, pelo dia da decisão.${dec.completo ? '' : ' Conta incompleta: escolha menos dias.'}` : 'Saque resolvido é o que saiu da fila, pago ou não.'}${rel?.primeiro && de < rel.primeiro ? ` Mensagens, depósitos e tempo médio o Ronda conta desde ${nomeDia(rel.primeiro, curto)}.` : ''}` }))
   $('#relatorio').replaceChildren(...partesRel)
 }
 const paginas = $('#paginas')
@@ -506,6 +602,8 @@ function marcarPagina() {
   pontos.forEach((p, i) => p.setAttribute('aria-current', i === n))
 }
 paginas.addEventListener('scroll', marcarPagina, { passive: true })
+let parouDeRolar
+paginas.addEventListener('scroll', () => { clearTimeout(parouDeRolar); parouDeRolar = setTimeout(() => { if (st) desenharTempo() }, 120) }, { passive: true })
 pontos.forEach((p, i) => { p.onclick = () => paginas.scrollTo({ left: i * paginas.clientWidth, behavior: semMovimento() ? 'auto' : 'smooth' }) })
 marcarPagina()
 
@@ -516,7 +614,7 @@ for (const j of document.querySelectorAll('dialog')) {
   let t0 = 0
   const fecharAqui = () => { y0 = null; j.classList.remove('arrastando'); j.style.transform = '' }
   j.addEventListener('click', e => { if (e.target === j && (e.clientY < j.getBoundingClientRect().top || e.clientY > j.getBoundingClientRect().bottom || e.clientX < j.getBoundingClientRect().left || e.clientX > j.getBoundingClientRect().right)) j.close() })
-  j.addEventListener('touchstart', e => { if (j.scrollTop <= 0 && !e.target.closest('input')) { y0 = e.touches[0].clientY; y = 0; t0 = Date.now() } }, { passive: true })
+  j.addEventListener('touchstart', e => { if (j.scrollTop <= 0 && !e.target.closest('input,.ordemItem')) { y0 = e.touches[0].clientY; y = 0; t0 = Date.now() } }, { passive: true })
   j.addEventListener('touchmove', e => {
     if (y0 === null) return
     y = e.touches[0].clientY - y0
@@ -575,9 +673,64 @@ function abrirOpcoes(id) {
   $('#casaSair').hidden = c.situacao === 'deslogado' || !!c.entrada || !st.eu.admin
   $('#casaChave').hidden = !c.entrada || !st.eu.admin
   $('#casaRemover').hidden = !st.eu.admin
+  $('#casaOrdem').hidden = st.casas.length < 2
   desenharOpcoes()
   $('#janelaOpcoes').showModal()
 }
+// ---- arrumar a lista: arrasta a central, ou usa as setas do teclado ----
+const salvarOrdem = () => agir('/api/ajustes', { ordem: [...$('#ordem').children].map(x => x.dataset.casa) })
+$('#casaOrdem').onclick = () => {
+  $('#janelaOpcoes').close()
+  $('#ordem').replaceChildren(...st.casas.map(c => {
+    const alca = el('span', { className: 'alca' }, simbolo('i-alca'))
+    const g = st.grupos.find(x => x.id === c.grupo)
+    const item = el('div', { className: 'ordemItem', tabIndex: 0, onpointerdown: pegar, onkeydown: e => {
+      const vizinho = e.key === 'ArrowUp' ? item.previousElementSibling : e.key === 'ArrowDown' ? item.nextElementSibling : null
+      if (!vizinho) return
+      e.preventDefault()
+      if (e.key === 'ArrowUp') vizinho.before(item)
+      else vizinho.after(item)
+      item.focus()
+      salvarOrdem()
+    } }, marcaDe(c), el('strong', { textContent: c.nome }), ...(g ? [el('small', { textContent: g.nome })] : []), alca)
+    item.dataset.casa = c.id
+    item.setAttribute('role', 'listitem')
+    item.setAttribute('aria-label', `${c.nome}. Use as setas para mover`)
+    return item
+  }))
+  $('#janelaOrdem').showModal()
+}
+$('#ordemPronto').onclick = () => $('#janelaOrdem').close()
+function pegar(e) {
+  const item = e.currentTarget
+  if (e.button || $('#ordem .preso')) return
+  const altura = item.offsetHeight
+  const itens = [...$('#ordem').children]
+  const de = itens.indexOf(item)
+  let para = de
+  item.setPointerCapture(e.pointerId)
+  item.classList.add('preso')
+  const mover = ev => {
+    const y = Math.max(-de * altura, Math.min((itens.length - 1 - de) * altura, ev.clientY - e.clientY))
+    item.style.transform = `translateY(${y}px) scale(1.02)`
+    para = Math.round(de + y / altura)
+    // Os outros abrem espaço enquanto a pessoa arrasta.
+    itens.forEach((x, i) => { if (x !== item) x.style.transform = i > de && i <= para ? `translateY(${-altura}px)` : i < de && i >= para ? `translateY(${altura}px)` : '' })
+  }
+  const soltar = ev => {
+    for (const [n, f] of [['pointermove', mover], ['pointerup', soltar], ['pointercancel', soltar]]) item.removeEventListener(n, f)
+    if (ev.type === 'pointercancel') para = de
+    for (const x of itens) { x.style.transition = 'none'; x.style.transform = '' }
+    item.classList.remove('preso')
+    if (para > de) itens[para].after(item)
+    else if (para < de) itens[para].before(item)
+    void item.offsetHeight
+    for (const x of itens) x.style.transition = ''
+    if (para !== de) salvarOrdem()
+  }
+  for (const [n, f] of [['pointermove', mover], ['pointerup', soltar], ['pointercancel', soltar]]) item.addEventListener(n, f)
+}
+
 const NOMES = { mensagem: 'Mensagens de clientes', saque: 'Saques para aprovar', deposito: 'Depósitos confirmados' }
 const silenciar = (chave, sim) => agir('/api/ajustes', { mudos: { [chave]: sim } })
 function chaveLigada(rotulo, ligada, aoTocar) {
@@ -644,7 +797,7 @@ function desenharPodeVer() {
   $('#pessoaGrupos').replaceChildren(
     chaveLigada('Tudo', !podeVer, () => { podeVer = podeVer ? null : []; desenharPodeVer() }),
     ...(podeVer ? st.grupos.map(g => chaveLigada(g.nome, podeVer.includes(g.id), () => { podeVer = podeVer.includes(g.id) ? podeVer.filter(x => x !== g.id) : [...podeVer, g.id]; desenharPodeVer() })) : []),
-    ...(podeVer && !st.grupos.length ? [el('p', { className: 'nota aEsquerda', textContent: 'Para liberar só uma parte, crie negócios em Ajustes e coloque as centrais neles.' })] : []))
+    ...(podeVer && !st.grupos.length ? [el('p', { className: 'nota aEsquerda', textContent: 'Crie negócios em Ajustes para separar.' })] : []))
 }
 $('#pessoaAdmin').onclick = () => { marcar($('#pessoaAdmin'), $('#pessoaAdmin').getAttribute('aria-checked') !== 'true'); desenharPodeVer() }
 $('#novaPessoa').onclick = () => abrirPessoa('')
@@ -669,12 +822,12 @@ function mostrarAcesso(titulo) {
 $('#janelaAcesso').addEventListener('close', () => { $('#acessoTexto').textContent = '' })
 $('#copiarAcesso').onclick = () => copiar($('#acessoTexto').textContent, 'Acesso copiado.')
 $('#pessoaSenha').onclick = async () => {
-  if (!segundoToque('pessoaSenha', '#pessoaSenha span', 'Toque de novo: ela sai de todos os aparelhos')) return
+  if (!segundoToque('pessoaSenha', '#pessoaSenha span', 'Toque de novo para trocar')) return
   if (await agir(`/api/pessoas/${pessoaAberta}/senha`, {})) { $('#janelaPessoa').close(); mostrarAcesso('Senha nova') }
 }
 $('#pessoaRemover').onclick = async () => {
   if (!segundoToque('pessoaRemover', '#pessoaRemover span', 'Toque de novo para remover')) return
-  if (await agir(`/api/pessoas/${pessoaAberta}/remover`, {})) { $('#janelaPessoa').close(); recado('Acesso removido em todos os aparelhos dela.') }
+  if (await agir(`/api/pessoas/${pessoaAberta}/remover`, {})) { $('#janelaPessoa').close(); recado('Pessoa removida.') }
 }
 
 async function desenharAparelhos() {
@@ -695,8 +848,8 @@ $('#abrirAparelhos').onclick = async () => {
   $('#janelaAparelhos').showModal()
 }
 $('#desligarOutros').onclick = async () => {
-  if (!segundoToque('outros', '#desligarOutros', st.eu.admin ? 'Toque de novo: todos vão ter de entrar outra vez' : 'Toque de novo para desconectar')) return
-  try { await pedir('/api/acessos/outros', {}); await desenharAparelhos(); recado('Só este aparelho continua conectado.') } catch (e) { recado(e.message) }
+  if (!segundoToque('outros', '#desligarOutros', 'Toque de novo para desconectar')) return
+  try { await pedir('/api/acessos/outros', {}); await desenharAparelhos(); recado('Outros aparelhos desconectados.') } catch (e) { recado(e.message) }
 }
 
 $('#abrirSenha').onclick = () => { $('#janelaAjustes').close(); $('#formSenha').reset(); $('#formSenha .erro').textContent = ''; $('#janelaSenha').showModal() }
@@ -706,7 +859,7 @@ $('#formSenha').onsubmit = async e => {
   try { await pedir('/api/senha', { atual: $('#senhaAtual').value, nova: $('#senhaNova').value }); $('#janelaSenha').close(); $('#formSenha').reset(); recado('Senha trocada.') } catch (err) { $('#formSenha .erro').textContent = err.message }
 }
 $('#limparHistorico').onclick = async () => {
-  if (!segundoToque('historico', '#limparHistorico span', 'Toque de novo para apagar para todos')) return
+  if (!segundoToque('historico', '#limparHistorico span', 'Toque de novo para apagar')) return
   if (await agir('/api/historico/limpar', {})) recado('Histórico apagado.')
 }
 $('#sairApp').onclick = async () => {
@@ -853,7 +1006,7 @@ $('#colar').onclick = async () => {
   $('#codigo').focus({ preventScroll: true })
   let texto
   try { texto = await navigator.clipboard.readText() } catch (e) { return } // a pessoa não tocou em Colar
-  if (!usarCopiado(texto)) $('#login .erro').textContent = 'O que está copiado não é um código de 6 números.'
+  if (!usarCopiado(texto)) $('#login .erro').textContent = 'Não é um código de 6 números.'
 }
 // Voltou do autenticador: chama atenção para o Colar. Onde o navegador já tem permissão (Android), preenche sozinho.
 async function voltouDoAutenticador() {
@@ -896,7 +1049,7 @@ $('#login').onsubmit = async e => {
     if (!r.precisaCodigo) atualizar()
   } catch (err) {
     if (casaAberta === id) {
-      erro.textContent = recuperando && err.corpo?.precisaCodigo ? 'Código de recuperação inválido ou já usado.' : err.message
+      erro.textContent = recuperando && err.corpo?.precisaCodigo ? 'Código inválido ou já usado.' : err.message
       $('#codigo').value = ''
       pintarCaixas()
       if (err.corpo?.precisaCodigo) $('#caixas').classList.add('errado')
@@ -910,7 +1063,7 @@ $('#login').onsubmit = async e => {
 
 // ---- outro sistema: a chave e as pendências que ele mandou ----
 async function copiar(texto, aviso) {
-  try { await navigator.clipboard.writeText(texto); recado(aviso) } catch (e) { recado('Não consegui copiar. Selecione o texto e copie.') }
+  try { await navigator.clipboard.writeText(texto); recado(aviso) } catch (e) { recado('Não copiou. Selecione o texto.') }
 }
 function mostrarChave() {
   const { chaveNova } = st
@@ -940,7 +1093,7 @@ function desenharItens() {
     const feito = el('button', { type: 'button', className: 'feito', onclick: () => agir(`/api/casas/${c.id}/resolver`, { item: i.chave }) }, simbolo('i-feito'))
     feito.setAttribute('aria-label', `Marcar como resolvido: ${i.titulo}`)
     return el('div', { className: 'central' }, i.link ? el('a', { className: 'item', href: i.link, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo) : el('div', { className: 'item' }, ...conteudo), feito)
-  }) : [el('p', { className: 'vazio', textContent: c.ultimoOk ? 'Nada pendente.' : 'O seu sistema ainda não mandou nada. Perdeu a chave? Gere outra nas opções da central.' })]))
+  }) : [el('p', { className: 'vazio', textContent: c.ultimoOk ? 'Nada pendente.' : 'Nada recebido ainda.' })]))
 }
 // ---- central nova ----
 let novaEntrada = false
@@ -950,7 +1103,7 @@ function escolherCentral(qual) {
   $('#soPainel').hidden = novaEntrada
   $('#nomeOpcional').hidden = novaEntrada
   $('#formCasa .erro').textContent = ''
-  $('#notaCasa').textContent = novaEntrada ? 'Para loja, site ou sistema próprio: ele avisa o Ronda com um pedido HTTP.' : 'Funciona com sites que usam o mesmo sistema das suas outras centrais.'
+  $('#notaCasa').textContent = novaEntrada ? 'Loja, site ou sistema próprio.' : 'Mesmo sistema das suas outras centrais.'
 }
 for (const b of document.querySelectorAll('#qualCentral button')) b.onclick = () => escolherCentral(b.dataset.qual)
 function abrirNova() { $('#janelaAjustes').close(); $('#formCasa').reset(); escolherCentral('painel'); $('#janelaNova').showModal() }
@@ -1017,7 +1170,7 @@ async function prepararPush() {
   if (Notification.permission === 'granted') await inscrever().catch(e => recado(falhaPush(e))) // reenvia sempre: conserta sozinho se mudou
 }
 // Uma inscrição por vez: duas ao mesmo tempo fariam o serviço de push descartar a primeira.
-const falhaPush = e => 'status' in e ? e.message : 'Não consegui ligar os avisos neste aparelho. Tente de novo.' // erro do navegador vem em inglês técnico
+const falhaPush = e => 'status' in e ? e.message : 'Não ligou. Tente de novo.' // erro do navegador vem em inglês técnico
 let inscrevendo = null
 function inscrever() {
   inscrevendo = inscrevendo || fazerInscricao().finally(() => { inscrevendo = null })
@@ -1039,7 +1192,7 @@ async function ligarPush(e) {
   if (permissao !== 'granted') return desenhar()
   botao.disabled = true
   botao.textContent = 'Ligando…'
-  try { await inscrever(); recado('Pronto. Os avisos chegam neste aparelho.') } catch (err) { recado(falhaPush(err)) }
+  try { await inscrever(); recado('Notificações ligadas.') } catch (err) { recado(falhaPush(err)) }
   botao.disabled = false
   ultimoDesenho = ''
   desenhar()
@@ -1047,7 +1200,7 @@ async function ligarPush(e) {
 $('#testar').onclick = async e => {
   if (push === 'falta') return ligarPush(e)
   e.target.disabled = true
-  try { await pedir('/api/teste', { endpoint: inscricao.endpoint }); recado('Teste enviado. Chega em segundos.') } catch (err) {
+  try { await pedir('/api/teste', { endpoint: inscricao.endpoint }); recado('Teste enviado.') } catch (err) {
     recado(err.message)
     if (err.status === 502) { // inscrição morta: descarta e volta a oferecer o botão de ligar
       await inscricao.unsubscribe().catch(() => {})

@@ -35,7 +35,7 @@ class PainelNavegador {
 
 class VigiaNavegador extends Vigia {
   constructor(o) {
-    super({ ...o, comoVoltar: 'Entre de novo no painel para voltar a receber avisos.' })
+    super(o)
     this.jaConectou = !!(o.salvo && o.salvo.jaConectou)
   }
 

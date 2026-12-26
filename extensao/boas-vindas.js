@@ -15,7 +15,7 @@ function mostrar(nova, texto) {
 }
 document.querySelector('#restaurar').onclick = async () => {
   const r = await pedirRestauracao(copia)
-  if (!r?.ok) { document.querySelector('#voltaTexto').textContent = r?.erro || 'Não consegui restaurar agora. Tente de novo.'; return }
+  if (!r?.ok) { document.querySelector('#voltaTexto').textContent = r?.erro || 'Não restaurou. Tente de novo.'; return }
   document.querySelector('#restaurar').hidden = true
   document.querySelector('#volta h2').textContent = `${quantasCentrais(r.quantas)} de volta`
   document.querySelector('#voltaTexto').textContent = 'Se você continua logado nos painéis, os avisos já estão funcionando. Se algum pedir login, é só entrar nele.'

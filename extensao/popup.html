@@ -81,7 +81,7 @@
     <input id="enderecoCasa" placeholder="suacentral.com/admin" spellcheck="false" required>
     <p class="erro" role="alert"></p>
     <button class="principal">Adicionar</button>
-    <p class="nota">Entre no painel neste navegador, com o seu login. O Ronda usa essa mesma sessão e só lê as listas.</p>
+    <p class="nota">Entre no painel neste navegador. O Ronda só lê.</p>
   </form>
 </dialog>
 
@@ -90,21 +90,21 @@
   <h2 id="ajustesTitulo" tabindex="-1" autofocus>Ajustes</h2>
   <h3>Me avise sobre</h3>
   <div class="lista" id="tipos"></div>
-  <p class="nota aEsquerda">Problema de conexão avisa mesmo com Receber avisos desligado.</p>
+  <p class="nota aEsquerda">Problema de conexão sempre avisa.</p>
   <h3>Geral</h3>
   <div class="lista">
     <div class="linha"><span id="r-naTela">Aviso no canto da tela<small>O som toca de qualquer jeito</small></span><button id="naTela" type="button" role="switch" class="chave" aria-labelledby="r-naTela"></button></div>
-    <div class="linha"><span id="r-detalhes">Mostrar detalhes no aviso<small>Nome, valor e mensagem. Desligado, aparece só a casa e o tipo</small></span><button id="detalhes" type="button" role="switch" class="chave" aria-labelledby="r-detalhes"></button></div>
+    <div class="linha"><span id="r-detalhes">Mostrar detalhes no aviso<small>Nome, valor e mensagem</small></span><button id="detalhes" type="button" role="switch" class="chave" aria-labelledby="r-detalhes"></button></div>
     <button id="novaCasa" type="button" class="linha"><span>Adicionar outra central de atendimento</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mais"/></svg></button>
   </div>
   <h3>Cópia das centrais</h3>
   <div class="lista">
-    <div class="linha"><span id="r-copia">Guardar na conta do navegador<small>Só nomes, endereços e ajustes. Volta sozinha se você reinstalar com a sincronização ligada</small></span><button id="copia" type="button" role="switch" class="chave" aria-labelledby="r-copia"></button></div>
+    <div class="linha"><span id="r-copia">Guardar na conta do navegador<small>Nomes, endereços e ajustes</small></span><button id="copia" type="button" role="switch" class="chave" aria-labelledby="r-copia"></button></div>
     <button id="salvarArquivo" type="button" class="linha"><span>Salvar em um arquivo</span></button>
     <button id="abrirArquivo" type="button" class="linha"><span>Restaurar de um arquivo</span></button>
   </div>
   <h3>Privacidade</h3>
-  <div class="lista"><button id="limparHistorico" type="button" class="linha perigo"><span>Apagar o histórico de avisos<small>Ele já some sozinho depois de 7 dias</small></span></button></div>
+  <div class="lista"><button id="limparHistorico" type="button" class="linha perigo"><span>Apagar o histórico de avisos<small>Some sozinho em 7 dias</small></span></button></div>
   <button id="testar" type="button" class="secundario">Testar som e aviso</button>
 </dialog>
 
