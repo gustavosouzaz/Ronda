@@ -79,7 +79,7 @@ function guardarNoHistorico(item) {
 // Uma por central e por tipo: a nova substitui a anterior, nada empilha. "Voltou" substitui "parou".
 async function notificar(ev) {
   const id = `${ev.casa}|${ev.tipo}`
-  await chrome.storage.session.set({ [`alvo:${id}`]: { origem: ev.origem, destino: DESTINOS[ev.tipo] || '/admin', tipo: ev.tipo, usuario: ev.usuario || '' } })
+  await chrome.storage.session.set({ [`alvo:${id}`]: { origem: ev.origem, destino: DESTINOS[ev.tipo] || '/admin', tipo: ev.tipo, usuario: ev.usuario || '', item: ev.item || '', em: ev.em || Date.now() } })
   await chrome.notifications.clear(id)
   await chrome.notifications.create(id, {
     type: 'basic',
@@ -91,6 +91,19 @@ async function notificar(ev) {
     requireInteraction: ev.tipo === 'falha' && !ev.volta, // problema fica na tela até alguém ver
     silent: true, // o som é o do Ronda, com volume próprio
   })
+}
+
+// Tira da tela o aviso do que já foi resolvido no painel, mesmo com outros itens pendentes.
+async function limparResolvidos({ abertos = {}, em }) {
+  const ids = Object.keys(await chrome.notifications.getAll() || {}).filter(id => /\|(mensagem|saque)$/.test(id))
+  const alvos = await chrome.storage.session.get(ids.map(id => `alvo:${id}`))
+  for (const id of ids) {
+    const lista = abertos[id.split('|')[0]]
+    const { item, em: avisadoEm } = alvos[`alvo:${id}`] || {}
+    if (!lista || !item || avisadoEm > em || lista.includes(`${item[0]}?`)) continue
+    const aberto = item.endsWith('*') ? lista.some(x => x[0] === item[0]) : lista.includes(item)
+    if (!aberto) chrome.notifications.clear(id)
+  }
 }
 
 async function limparNotificacoes(filtro) {
@@ -247,7 +260,7 @@ chrome.runtime.onMessage.addListener((m, remetente, responder) => {
   if (m.cmd === 'salvarEstado') { chrome.storage.local.set({ estadoMotor: m.salvo }); return }
   if (m.cmd === 'geral') {
     desenharIcone(m)
-    if (!m.pendentes) limparNotificacoes(id => /\|(mensagem|saque)$/.test(id)) // resolveu tudo: some o que estava na tela
+    limparResolvidos(m)
     return
   }
   if (m.cmd === 'aviso') {

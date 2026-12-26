@@ -43,6 +43,7 @@ class VigiaNavegador extends Vigia {
 
   async checar(minha) {
     await super.checar(minha)
+    relatar() // na hora, sem esperar o próximo relato
     if (this.situacao === 'ok' && !this.jaConectou) { this.jaConectou = true; this.aoMudar() }
   }
 
@@ -92,7 +93,7 @@ function tentar(origem) {
 
 function relatar() {
   const resumo = {}
-  for (const [id, v] of Object.entries(vigias)) resumo[id] = { ...v.resumo(), jaConectou: v.jaConectou }
+  for (const [id, v] of Object.entries(vigias)) resumo[id] = { ...v.resumo(), jaConectou: v.jaConectou, abertos: v.abertos({ mensagem: true, saque: true }) }
   const r = JSON.stringify(resumo, (k, x) => k === 'ultimoOk' ? undefined : x)
   if (r === ultimoResumo && !mudou) return
   ultimoResumo = r
@@ -109,6 +110,7 @@ onmessage = e => {
   const m = e.data || {}
   if (m.cmd === 'config') aplicar(m.config, m.salvo)
   if (m.cmd === 'tentar') tentar(m.origem)
+  if (m.cmd === 'agora') for (const v of Object.values(vigias)) if (v.casa.origem === m.origem) v.ligar()
 }
 
 setInterval(() => { relatar(); postMessage({ cmd: 'vivo', em: Date.now() }) }, 500)

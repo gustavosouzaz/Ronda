@@ -22,7 +22,9 @@
   }
 
   window.addEventListener('message', e => {
-    if (e.source !== window || !e.data || e.data.__ronda !== 'conversa') return
+    if (e.source !== window || !e.data) return
+    if (e.data.__ronda === 'acao') { try { chrome.runtime.sendMessage({ cmd: 'acao', origem: location.origin }).catch(() => {}) } catch (err) { /* extensão recarregada */ } return }
+    if (e.data.__ronda !== 'conversa') return
     conv = e.data.id
     convVistaEm = Date.now()
     contar()

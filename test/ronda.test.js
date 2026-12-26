@@ -310,7 +310,38 @@ test('número no ícone: sobe com o aviso e zera sozinho quando resolvo no site'
   await ate(() => c.icone() === 1)
   c.p.saques = []
   await ate(() => c.icone() === 0); await dormir(VOLTAS)
-  assert.deepEqual(c.pushes.slice(2).map(x => [x.numero, x.soNumero, x.o.topic]), [[1, true, 'pendentes'], [0, true, 'pendentes']])
+  assert.deepEqual(c.pushes.slice(2).map(x => [x.numero, x.soNumero, x.o.topic]), [[1, true, undefined], [0, true, undefined]]) // a Apple recusa topic
+})
+
+test('número no ícone: nenhum serviço de push recebe topic que ele recusa', async t => {
+  // Imita a Apple (recusa qualquer topic) e o Google (aceita base64url válido).
+  const c = await montar(t, { numeroMs: 40 })
+  const original = c.op.enviarPush
+  c.op.enviarPush = async (a, corpo, o) => {
+    const ruim = o.topic !== undefined && (/apple/.test(a.endpoint) || o.topic.length > 32 || o.topic.length % 4 === 1)
+    if (ruim) throw Object.assign(new Error('x'), { statusCode: 400, body: '{"reason":"BadWebPushTopic"}' })
+    return original(a, corpo, o)
+  }
+  c.descer(); await c.subir()
+  await c.pedir('/api/acesso', { senha: 'senha-do-app' })
+  const fones = { eu: 'https://web.push.apple.com/eu', ana: 'https://fcm.googleapis.com/fcm/send/ana' }
+  for (const [n, endpoint] of Object.entries(fones)) await c.pedir('/api/aparelho', { numero: true, inscricao: { endpoint, keys: { p256dh: 'a', auth: 'b' } } }, DE[n])
+  await c.pedir('/api/casas/casa/entrar', { usuario: 'ana', senha: 'senha-certa', codigo: '123456' })
+  await ate(async () => (await c.pedir('/api/estado')).casas[0].situacao === 'ok'); await dormir(150)
+  const icone = f => c.pushes.filter(x => x.a.endpoint === f).at(-1)?.numero
+  c.p.saques = [sq(1)]
+  await ate(() => Object.values(fones).every(f => icone(f) === 1))
+  c.p.saques = []
+  await ate(() => Object.values(fones).every(f => icone(f) === 0))
+  assert.equal((await c.pedir('/api/teste', { endpoint: fones.eu })).status, 200)
+})
+
+test('teste de aviso conta quando só a atualização do número é recusada', async t => {
+  const c = await montar(t, { enviarPush: async (a, corpo) => { if (JSON.parse(corpo).soNumero) throw Object.assign(new Error('x'), { statusCode: 400, body: '{"reason":"BadWebPushTopic"}' }) } })
+  await c.pedir('/api/acesso', { senha: 'senha-do-app' })
+  await c.pedir('/api/aparelho', { inscricao: { endpoint: 'https://push.example/1', keys: { p256dh: 'a', auth: 'b' } } })
+  const r = await c.pedir('/api/teste', { endpoint: 'https://push.example/1' })
+  assert.deepEqual([r.status, /BadWebPushTopic/.test(r.erro)], [500, true])
 })
 
 test('número no ícone: depósito não conta, tipo desligado não conta, avisos desligados zeram', async t => {

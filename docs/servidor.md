@@ -132,4 +132,5 @@ Tudo o que o servidor sabe está em `estado.json`. Para mudar de hospedagem, cop
 | Depois de cada atualização preciso entrar de novo | O volume não está montado em `/dados` |
 | O botão **Ligar notificações** não aparece no iPhone | O app foi aberto pelo Safari, não pelo ícone da Tela de Início |
 | Notificações não chegam | O endereço não é `https://`, ou `CONTATO` está vazio fora do Railway |
+| O número do ícone não atualiza | Toque em **Enviar aviso de teste** nos ajustes. Ele testa o aviso e o número, e diz o motivo se um deles for recusado |
 | Entrar numa central diz que o site não é compatível | O painel não segue o formato esperado. Veja [adaptar.md](adaptar.md) |
