@@ -388,14 +388,68 @@ function linhaFila(f, c) {
   return destino ? el('a', { className: 'espera-linha', href: destino, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo)
     : el('button', { type: 'button', className: 'espera-linha', onclick: () => { $('#janelaFila').close(); abrirItens(c.id) } }, ...conteudo)
 }
+// Troca as linhas de uma lista sem piscar: a que não mudou continua a mesma, a que mudou de lugar desliza,
+// a nova aparece aos poucos e a que saiu some aos poucos. `juntos` são os vizinhos que acompanham.
+const linhasDe = new WeakMap()
+const altura = x => x.getClientRects().length ? x.getBoundingClientRect().top : null
+function fotografar(caixa, juntos = []) {
+  const velhas = linhasDe.get(caixa) || new Map()
+  const seAnima = velhas.size > 0 && !semMovimento() && document.visibilityState === 'visible' && altura(caixa) !== null
+  const onde = new Map()
+  if (seAnima) for (const [quem, x] of [...juntos.map(j => [j, j]), ...[...velhas].map(([chave, v]) => [chave, v.no])]) onde.set(quem, altura(x))
+  return linhas => {
+    const agora = new Map()
+    const viraram = new Set()
+    for (const { chave, dados, tipo, criar } of linhas) {
+      const assinatura = JSON.stringify(dados)
+      const v = velhas.get(chave)
+      if (v?.assinatura === assinatura) { agora.set(chave, v); continue }
+      const no = criar()
+      const virou = !!v && v.tipo !== tipo // esperando virou resolvido
+      const [logo, novo] = [!virou && v?.no.querySelector('.marca'), no.querySelector?.('.marca')]
+      if (logo && novo) novo.replaceWith(logo) // o mesmo desenho: criar outro pisca no iPhone
+      agora.set(chave, { assinatura, no, tipo })
+      if (virou) viraram.add(chave)
+    }
+    linhasDe.set(caixa, agora)
+    const mudou = [...agora.keys()].join() !== [...velhas.keys()].join()
+    caixa.replaceChildren(...[...agora.values()].map(x => x.no))
+    if (!seAnima || !mudou) return
+    const jeito = { duration: 440, easing: 'cubic-bezier(.2,.85,.25,1)' }
+    const mover = (x, antes) => {
+      for (const a of x.getAnimations()) if (a.id === 'troca') a.cancel()
+      const y = altura(x)
+      if (antes === undefined) return x.animate([{ opacity: 0 }, { opacity: 1 }], { ...jeito, delay: 160, fill: 'backwards', id: 'troca' })
+      if (y !== null && antes !== null && Math.abs(antes - y) > 1) x.animate([{ transform: `translateY(${antes - y}px)` }, { transform: 'none' }], { ...jeito, id: 'troca' })
+    }
+    const topo = altura(caixa)
+    for (const [chave, x] of agora) {
+      if (!viraram.has(chave)) { mover(x.no, onde.get(chave)); continue }
+      // Perto, desliza. Longe, some onde estava e aparece embaixo: por cima das outras o texto embola.
+      const perto = Math.abs(onde.get(chave) - altura(x.no)) < 50
+      if (perto) { viraram.delete(chave); mover(x.no, onde.get(chave)) }
+      x.no.animate([{ opacity: perto ? 0.25 : 0 }, { opacity: 1 }], perto ? jeito : { ...jeito, delay: 160, fill: 'backwards' })
+    }
+    for (const x of juntos) mover(x, onde.get(x))
+    for (const [chave, v] of velhas) {
+      if ((agora.has(chave) && !viraram.has(chave)) || onde.get(chave) === null) continue
+      v.no.inert = true
+      v.no.classList.add('saiu')
+      v.no.style.top = `${onde.get(chave) - topo}px`
+      caixa.append(v.no)
+      v.no.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease-out', fill: 'forwards' }).finished.catch(() => {}).then(() => v.no.remove())
+    }
+  }
+}
 const NOME_FIM = { pago: 'Pago', processando: 'Aprovado', recusado: 'Recusado', falhou: 'Falhou' }
 function linhaResolvida(f, c) {
   const fim = f.tipo === 's' ? NOME_FIM[f.fim] || 'Resolvido' : f.tipo === 'm' ? 'Respondida' : 'Resolvido'
-  const conteudo = [marcaDe(c), el('span', { className: 'info' }, el('strong', { textContent: c.nome }), el('small', { textContent: [fim, f.titulo || (f.valor && reais(f.valor)), f.quem].filter(Boolean).join(' · ') })), el('time', { textContent: espera(st.agora - f.em) })]
+  const conteudo = [marcaDe(c), el('span', { className: 'info' }, el('strong', { textContent: c.nome }), el('small', {}, el('span', { className: f.tipo === 's' && f.fim === 'falhou' ? 'falhou' : '', textContent: fim }), ...[f.titulo || (f.valor && reais(f.valor)), f.quem].filter(Boolean).map(x => ` · ${x}`))), el('time', { textContent: espera(st.agora - f.em) })]
   return c.entrada ? el('div', { className: 'espera-linha jaFoi' }, ...conteudo)
     : el('a', { className: 'espera-linha jaFoi', href: `${c.origem}/admin/${f.tipo === 's' ? 'financeiro' : 'mensagens'}`, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo)
 }
 function desenharTempo() {
+  if (!st || decidindo) return // atrás da janela de decidir a fila espera: muda à vista, quando a janela desce
   buscarPagos()
   const casas = new Map(naVista().map(c => [c.id, c]))
   const todos = st.fila.filter(f => casas.has(f.casa))
@@ -408,9 +462,15 @@ function desenharTempo() {
   const assinatura = JSON.stringify([filtroFila, filtro, st.dia, dias, rel && [rel.chave, rel.em], pagos && [pagos.chave, pagos.em, !!pagos.casas], todos.map(f => [f, espera(st.agora - f.desde)]), jaForam.map(f => [f, espera(st.agora - f.em)]), st.hoje, [...casas.values()].map(c => c.nome)])
   if (assinatura === ultimoTempo) return
   ultimoTempo = assinatura
+  const trocarFila = fotografar($('#fila'), [$('#filaTipos'), $('#verFila'), $('#pontos'), $('#folha')])
+  const trocarToda = fotografar($('#filaToda'))
 
   const emSaques = todos.reduce((n, f) => n + (f.valor || 0), 0)
-  $('#pgFilaTitulo').textContent = todos.length ? 'Esperando há mais tempo' : 'Ninguém esperando'
+  const titulo = todos.length ? 'Esperando há mais tempo' : 'Ninguém esperando'
+  if ($('#pgFilaTitulo').textContent !== titulo) {
+    $('#pgFilaTitulo').textContent = titulo
+    if (!semMovimento()) $('#pgFilaTitulo').animate([{ opacity: 0 }, { opacity: 1 }], 440)
+  }
   for (const p of document.querySelectorAll('.resumoFila')) {
     p.textContent = [todos.length && `${todos.length}${todos.length === 100 ? '+' : ''} na fila`, emSaques && `${reais(emSaques)} em saques`].filter(Boolean).join(' · ')
     p.hidden = !todos.length
@@ -421,14 +481,18 @@ function desenharTempo() {
   // Quem espera vem primeiro; o que sobra de espaço mostra os últimos resolvidos.
   const montar = (quantosFila, quantosAntes) => {
     const [x, y] = [fila.slice(0, quantosFila), antes.slice(0, quantosAntes)]
-    return [...x.map(f => linhaFila(f, casas.get(f.casa))), ...(y.length ? [el('p', { className: 'subtitulo', textContent: 'Últimos resolvidos' }), ...y.map(f => linhaResolvida(f, casas.get(f.casa)))] : []), ...(x.length + y.length ? [] : [el('p', { className: 'vazia', textContent: 'O que for resolvido aparece aqui.' })])]
+    const linha = (f, desde, fazer) => { const c = casas.get(f.casa); return { chave: `${f.casa}|${f.item}`, tipo: fazer.name, dados: [f, espera(st.agora - desde), c.nome, c.origem, !!c.entrada, st.eu.aprova], criar: () => fazer(f, c) } }
+    const naFila = new Set(x.map(f => `${f.casa}|${f.item}`)) // voltou para a fila: aparece só nela
+    const resolvidos = y.map(f => linha(f, f.em, linhaResolvida)).filter((l, i, todas) => !naFila.has(l.chave) && todas.findIndex(o => o.chave === l.chave) === i)
+    const texto = (className, textContent) => ({ chave: className, dados: '', criar: () => el('p', { className, textContent }) })
+    return [...x.map(f => linha(f, f.desde, linhaFila)), ...(resolvidos.length ? [texto('subtitulo', 'Últimos resolvidos'), ...resolvidos] : []), ...(x.length + resolvidos.length ? [] : [texto('vazia', 'O que for resolvido aparece aqui.')])]
   }
   const cabem = fila.length > 4 ? 3 : Math.min(4, fila.length)
   const sobra = Math.max(0, 3 - cabem)
-  $('#fila').replaceChildren(...montar(cabem, sobra))
   $('#verFila').hidden = fila.length <= cabem && antes.length <= sobra
   $('#verFila').textContent = fila.length ? `Ver todos (${fila.length})` : 'Ver mais'
-  $('#filaToda').replaceChildren(...montar(100, 40))
+  trocarFila(montar(cabem, sobra))
+  trocarToda(montar(100, 40))
   desenharRelatorio(casas)
 }
 function ficha(texto, ligada, aoTocar) {
@@ -487,7 +551,7 @@ function detalheSaque(s) {
     sinais.length ? el('div', { className: 'sinais' }, ...sinais.map(linhaSinal)) : el('p', { className: 'nota aEsquerda', textContent: 'O painel não apontou nenhum sinal.' }),
     ...(dados.length ? [el('h3', { textContent: 'Conta' }), el('dl', { className: 'dados' }, ...dados.map(([n, v]) => el('div', {}, el('dt', { textContent: n }), el('dd', { textContent: v }))))] : []),
     el('h3', { textContent: 'Outros saques' }),
-    ...(s.outros.length ? s.outros.map(o => el('div', { className: 'outroSaque' }, el('b', { textContent: o.valor === null ? '–' : reais(o.valor) }), el('span', { textContent: [NOME_STATUS[o.status] || o.status, quandoFoi(o.em)].filter(Boolean).join(' · ') }))) : [el('p', { className: 'nota aEsquerda', textContent: 'É o primeiro.' })]),
+    ...(s.outros.length ? s.outros.map(o => el('div', { className: 'outroSaque' }, el('b', { textContent: o.valor === null ? '–' : reais(o.valor) }), el('span', { className: o.status === 'falhou' ? 'deuErrado' : '', textContent: [NOME_STATUS[o.status] || o.status, quandoFoi(o.em)].filter(Boolean).join(' · ') }))) : [el('p', { className: 'nota aEsquerda', textContent: 'É o primeiro.' })]),
   ]
 }
 
@@ -635,6 +699,21 @@ pontos.forEach((p, i) => { p.onclick = () => paginas.scrollTo({ left: i * pagina
 marcarPagina()
 
 // ---- janelas: sobem de baixo, fecham arrastando, tocando fora ou com Esc ----
+// No iPhone, janela fechada some na hora e a tela pisca. Por isso ela desce primeiro e só depois fecha.
+const abrirJa = HTMLDialogElement.prototype.showModal
+const fecharJa = HTMLDialogElement.prototype.close
+const saindo = new Map()
+HTMLDialogElement.prototype.close = function () {
+  if (!this.open || saindo.has(this)) return
+  this.dispatchEvent(new Event('saindo'))
+  if (semMovimento()) return fecharJa.call(this)
+  this.classList.add('saindo')
+  saindo.set(this, setTimeout(() => { saindo.delete(this); fecharJa.call(this); this.classList.remove('saindo') }, 380))
+}
+HTMLDialogElement.prototype.showModal = function () {
+  if (saindo.has(this)) { clearTimeout(saindo.get(this)); saindo.delete(this); this.classList.remove('saindo') } // abriu de novo antes de terminar de descer
+  else abrirJa.call(this)
+}
 for (const j of document.querySelectorAll('dialog')) {
   let y0 = null
   let y = 0
@@ -652,6 +731,7 @@ for (const j of document.querySelectorAll('dialog')) {
   }, { passive: false })
   j.addEventListener('touchend', () => { if (y0 === null) return; const fecha = y > 110 || (y > 30 && Date.now() - t0 < 220); fecharAqui(); if (fecha) j.close() })
   j.addEventListener('touchcancel', fecharAqui)
+  j.addEventListener('cancel', e => { if (e.target === j && j.id !== 'janelaSenha' && e.cancelable) { e.preventDefault(); j.close() } })
 }
 for (const b of document.querySelectorAll('.fechar')) b.onclick = () => b.closest('dialog').close()
 // O teclado cobre a parte de baixo sem avisar o layout. Os campos já ficam em cima; isto só dá espaço
@@ -864,7 +944,7 @@ async function prepararDecidir(p) {
   if (!minhaChave.vale(p.chaves)) return pedirSenhaDecidir()
   $('#aprovarAlertas').replaceChildren(...p.avisos.map(linhaSinal))
   $('#decidirDia').replaceChildren(...medidores(p))
-  $('#decidirUltimos').replaceChildren(el('h3', { textContent: 'Últimos saques' }), ...(p.ultimos.length ? p.ultimos.slice(0, 5).map(o => el('div', { className: 'outroSaque' }, el('b', { textContent: reais(o.valor) }), el('span', { textContent: [NOME_STATUS[o.status] || o.status, quandoFoi(new Date(o.em).toISOString())].filter(Boolean).join(' · ') }))) : [el('p', { className: 'nota aEsquerda', textContent: 'É o primeiro.' })]))
+  $('#decidirUltimos').replaceChildren(el('h3', { textContent: 'Últimos saques' }), ...(p.ultimos.length ? p.ultimos.slice(0, 5).map(o => el('div', { className: 'outroSaque' }, el('b', { textContent: reais(o.valor) }), el('span', { className: o.status === 'falhou' ? 'deuErrado' : '', textContent: [NOME_STATUS[o.status] || o.status, quandoFoi(new Date(o.em).toISOString())].filter(Boolean).join(' · ') }))) : [el('p', { className: 'nota aEsquerda', textContent: 'É o primeiro.' })]))
   $('#decidirImpede').hidden = !p.impede
   $('#decidirImpede').textContent = p.impede
   $('#aprovarSim').hidden = !!p.impede
@@ -1020,7 +1100,7 @@ async function enviarDecisao(acao) {
 }
 $('#aprovarSim').onclick = () => enviarDecisao('aprovar')
 $('#formRecusar').onsubmit = e => { e.preventDefault(); enviarDecisao('recusar') }
-$('#janelaAprovar').addEventListener('close', () => { decidindo = null })
+for (const ev of ['saindo', 'close']) $('#janelaAprovar').addEventListener(ev, () => { if (decidindo) { decidindo = null; setTimeout(desenharTempo, 200) } }) // a janela já desceu quase toda: a mudança na fila aparece
 $('#aprovarFim .principal').onclick = () => $('#janelaAprovar').close()
 
 $('#abrirAprovacoes').onclick = async () => {
@@ -1618,7 +1698,7 @@ $('#senhaApp').onanimationend = () => $('#senhaApp').classList.remove('treme')
 async function atualizar() {
   if (document.visibilityState !== 'visible') return
   try { st = await pedir('/api/estado'); semRede = false } catch (e) {
-    if (e.status === 401) { st = null; for (const j of document.querySelectorAll('dialog[open]')) j.close(); return mostrar('acesso') }
+    if (e.status === 401) { st = null; for (const j of document.querySelectorAll('dialog[open]')) fecharJa.call(j); return mostrar('acesso') }
     semRede = true
   }
   desenhar()

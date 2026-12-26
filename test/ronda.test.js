@@ -867,6 +867,24 @@ test('ordem das centrais: cada aparelho tem a sua, central nova vai para o fim',
   assert.deepEqual(ids(e), [g.casaClínica, 'casa', g.casaLoja])
 })
 
+test('aprovado que falha depois no banco vira Falhou sozinho, só lendo o painel', async t => {
+  const c = await montar(t, { rotinaMs: 80 }); await c.pronto()
+  const id = c.p.novoSaque('24.67')
+  const outro = c.p.novoSaque('30.00')
+  await ate(async () => (await c.pedir('/api/estado')).fila.length === 2)
+  const decidir = (qual, status) => { c.p.fichas[qual].saque.status = status; c.p.saques = c.p.saques.filter(x => x.id !== qual) }
+  const fim = async qual => (await c.pedir('/api/estado')).recentes.find(x => x.item === `s${qual}`)?.fim
+  decidir(id, 'processando'); decidir(outro, 'recusado')
+  await ate(async () => await fim(id) === 'processando' && await fim(outro) === 'recusado')
+  c.p.fichas[id].saque.status = 'falhou'
+  await ate(async () => await fim(id) === 'falhou')
+  assert.equal(c.p.posts.filter(x => x.rota.includes('saques')).length, 0)
+  // Com fim certo, não pergunta mais.
+  c.p.fichas[id].saque.status = 'pago'; c.p.fichas[outro].saque.status = 'pago'
+  await dormir(400)
+  assert.deepEqual([await fim(id), await fim(outro)], ['falhou', 'recusado'])
+})
+
 test('últimos resolvidos: dizem como o saque terminou, somem com o histórico e respeitam quem vê', async t => {
   const { c, dono, ana, g } = await equipe(t)
   const agora = new Date().toISOString()

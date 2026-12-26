@@ -212,8 +212,15 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       const r = await v.painel.pedir(`/api/admin/saques/${encodeURIComponent(item.slice(1))}`)
       const fim = r.ok && resumirSaque(r.json)?.status
       const x = d.recentes.find(y => y.casa === casa.id && y.item === item)
-      if (fim && x) { x.fim = fim; cofre.salvar() }
+      if (fim && x && x.fim !== fim) { x.fim = fim; cofre.salvar() }
     }).catch(() => {}).finally(() => { f.quantos-- })
+  }
+  // Aprovado ainda pode falhar no banco: pergunta de novo, uma vez por minuto, até ter um fim ou passar um dia. Só lê.
+  function reconferirFins() {
+    for (const x of d.recentes) {
+      const v = vigias[x.casa]
+      if (x.tipo === 's' && (!x.fim || x.fim === 'processando') && Date.now() - x.em < 86400000 && v?.painel && v.situacao === 'ok') conferirFim({ id: x.casa }, v, x.item)
+    }
   }
   // Primeira vez de uma central: traz os últimos pagos, para a lista não começar vazia.
   async function semear(casa, v) {
@@ -329,6 +336,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   const rotina = setInterval(() => {
     d.vivoEm = Date.now()
     limparAntigos()
+    reconferirFins()
     cofre.salvar()
     if (++voltas % 60 === 0) cofre.copiar()
     conferirNumero()
