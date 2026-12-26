@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Ronda",
   "short_name": "Ronda",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Som e aviso na hora em que chega mensagem, saque ou depósito nas suas centrais de atendimento.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAl829LcUT4/uOS1TXC9CGBg/cUFT002RdYCDVpB5Mv5ZBq1xZry9/A7E1oodAVMfdE0HqusSmqpvq3bKk7JlKiPWToaZ3tYjRLYrQNe9ysE0EGPXMtj4AjXWscoio2G061zX4wCqlu0pIETNs7D4szzcctofzLdApGPNIJav8Psa0e1FUHaUX2ctVfjkAON+P5RNYtHiO9q6ryk5eCko60hCCpm8nLPPmNwx39ysE14j+W5MFzclgbcSYL0Gx3uhKA5p0NtaaTelty/5mK3OHCac7DzhfxpZgTzW9IwAkb9EegB698AZm+9jLzK1a/YKs7PqANI3yMnoGAzX5tvZz/wIDAQAB",
   "minimum_chrome_version": "116",

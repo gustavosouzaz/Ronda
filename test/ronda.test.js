@@ -375,6 +375,117 @@ test('sw: sempre mostra notificação, acerta o número e limpa o que já foi re
   assert.deepEqual(feito, ['icone 1', 'mostra M', 'icone 9', 'mostra F', 'icone 3', 'mostra Ronda mudo', 'icone 0', 'mostra Ronda mudo'])
 })
 
+test('sw: tira só o aviso do item resolvido, inclusive onde não há número no ícone (Android)', async () => {
+  const ouvintes = {}; const na = []; const icone = []
+  const self = {
+    addEventListener: (n, f) => { ouvintes[n] = f }, clients: {},
+    registration: {
+      showNotification: async (titulo, o) => { na.push({ titulo, ...o, close() { na.splice(na.indexOf(this), 1) } }) },
+      getNotifications: async () => [...na],
+    },
+  }
+  const navigator = {}
+  require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname, '../public/sw.js'), 'utf8'), { self, navigator, Number })
+  const push = async d => { let p; ouvintes.push({ data: { json: () => d }, waitUntil: x => { p = x } }); await p }
+  const titulos = () => na.map(n => n.titulo)
+  await push({ id: 'a', tipo: 'mensagem', titulo: 'M1', chave: 'c.m1', em: 10, numero: 1, abertos: ['c.m1'] })
+  await push({ id: 'b', tipo: 'saque', titulo: 'S1', chave: 'c.s1', em: 20, numero: 2, abertos: ['c.m1', 'c.s1'] })
+  await push({ soNumero: true, em: 30, numero: 1, abertos: ['c.m1'] }) // saque aprovado
+  assert.deepEqual(titulos(), ['M1'])
+  await push({ id: 'd', tipo: 'mensagem', titulo: 'M2', chave: 'c.m2', em: 50, numero: 2, abertos: ['c.m1', 'c.m2'] })
+  navigator.setAppBadge = async n => { icone.push(n) }
+  navigator.clearAppBadge = async () => { icone.push(0) }
+  await push({ soNumero: true, em: 40, numero: 0, abertos: [] }) // chegou atrasado: não apaga o aviso mais novo nem o número
+  assert.deepEqual([titulos(), icone], [['M2'], []])
+  await push({ soNumero: true, em: 60, numero: 0, abertos: ['c.m?'] }) // central conectando: não sabe, não mexe
+  assert.deepEqual(titulos(), ['M2'])
+  await push({ id: 'e', tipo: 'mensagem', titulo: '5 novas', chave: 'c.m*', em: 70, numero: 5, abertos: ['c.m8'] })
+  assert.deepEqual(titulos(), ['5 novas'])
+  let p; ouvintes.message({ data: { cmd: 'limpar', em: 80, numero: 0, abertos: [] }, waitUntil: x => { p = x } }); await p // app aberto
+  assert.deepEqual(titulos(), [])
+})
+
+test('número no ícone: aprovar um saque manda o que sobrou; app fechado sem confirmar também é acertado', async t => {
+  const c = await comIcone(t, { abertoMs: 300 })
+  c.p.conversas = [msg(1)]; c.p.saques = [sq(1)]
+  await ate(() => c.icone() === 2); await dormir(VOLTAS)
+  assert.deepEqual(c.pushes.map(x => x.chave).sort(), ['casa.m1', 'casa.s1'])
+  c.p.saques = []
+  await ate(() => c.icone() === 1)
+  assert.deepEqual(c.pushes.at(-1).abertos, ['casa.m1'])
+  // O app consultou e fechou sem conseguir mudar o ícone: o servidor não pode achar que está certo.
+  c.p.conversas = []; await ate(async () => (await c.pedir('/api/estado', undefined, DE.eu)).pendentes === 0)
+  const n = c.pushes.length; await dormir(100)
+  assert.equal(c.pushes.length, n) // ainda na folga da tela
+  await ate(() => c.icone() === 0)
+})
+
+test('número no ícone: ao sair do app o push assume na hora; confirmado, não gasta push', async t => {
+  const c = await comIcone(t, { abertoMs: 60000 })
+  c.p.conversas = [msg(1)]; await ate(() => c.icone() === 1); await dormir(VOLTAS)
+  await c.pedir('/api/estado', undefined, DE.eu)
+  c.p.conversas = []; await dormir(VOLTAS)
+  assert.equal(c.icone(), 1)
+  await c.pedir('/api/icone', { numero: 1, saindo: true }, DE.eu)
+  await ate(() => c.icone() === 0)
+  c.p.conversas = [msg(2)]; await ate(() => c.icone() === 1); await dormir(VOLTAS)
+  await c.pedir('/api/estado', undefined, DE.eu); c.p.conversas = []; await dormir(VOLTAS)
+  const n = c.pushes.length
+  await c.pedir('/api/icone', { numero: 0 }, DE.eu); await c.pedir('/api/icone', { numero: 0, saindo: true }, DE.eu); await dormir(VOLTAS)
+  assert.equal(c.pushes.length, n)
+})
+
+test('recusa passageira do painel não desconecta; sessão recusada volta sozinha quando o painel volta', async t => {
+  const c = await montar(t, { retentarMs: 100 }); await c.pronto()
+  const { Vigia } = require('../lib/vigia')
+  const avisos = []; let recusar = 0
+  const v = new Vigia({ casa: { id: 'x', nome: 'X' }, tipos: () => ({ mensagem: true }), intervaloMs: 10, emitir: e => avisos.push(e.titulo), aoMudar() {},
+    painel: { temSessao: true, renovar: async () => {}, pedir: async () => recusar-- > 0 ? { ok: false, status: 403, erro: 'erro 403' } : { ok: true, status: 200, json: { conversas: [], total: 0 }, antes: 0, depois: 0 } } })
+  await v.checar(); recusar = 2
+  await v.checar(); await v.checar(); await v.checar()
+  assert.deepEqual([v.situacao, avisos], ['ok', []])
+  c.p.sessaoValida = false
+  await ate(() => c.pushes.some(x => /Entre de novo/.test(x.titulo)))
+  c.p.sessaoValida = true
+  await ate(() => c.pushes.some(x => /de volta/.test(x.titulo)))
+  assert.equal(c.pushes.length, 2)
+})
+
+test('item resolvido entre uma página e outra não faz outro virar novidade', async () => {
+  const { Vigia } = require('../lib/vigia')
+  const avisos = []; let tirar = null
+  const listas = { conversas: Array.from({ length: 25 }, (_, i) => msg(i + 1)), itens: Array.from({ length: 55 }, (_, i) => sq(i + 1)) }
+  const pedir = async caminho => {
+    const campo = caminho.includes('mensagens') ? 'conversas' : 'itens'
+    const por = campo === 'conversas' ? 20 : 50; const pag = Number(/pagina=(\d+)$/.exec(caminho)[1])
+    const json = { [campo]: listas[campo].slice((pag - 1) * por, pag * por), total: listas[campo].length }
+    if (pag === 1 && tirar?.has(campo)) { tirar.delete(campo); listas[campo] = listas[campo].slice(1) }
+    return { ok: true, status: 200, json, antes: 0, depois: 0 }
+  }
+  const v = new Vigia({ casa: { id: 'x', nome: 'X' }, painel: { temSessao: true, renovar: async () => {}, pedir }, tipos: () => ({ mensagem: true, saque: true }), intervaloMs: 10, emitir: e => avisos.push(e.titulo), aoMudar() {} })
+  await v.checar(); tirar = new Set(['conversas', 'itens'])
+  await v.checar(); await v.checar(); await v.checar()
+  assert.deepEqual(avisos, [])
+  assert.deepEqual([v.resumo().conversas, v.resumo().saques], [24, 54])
+  listas.conversas = [msg(99), ...listas.conversas]; await v.checar()
+  assert.deepEqual(avisos, ['Mensagem de u99'])
+})
+
+test('chutar senha de fora não tranca quem já usa o Ronda', async t => {
+  const c = await montar(t); await trio(c)
+  for (let i = 0; i < 10; i++) await c.pedir('/api/acesso', { senha: 'x' }, { 'x-aparelho': `estranho-${i}` })
+  assert.equal((await c.pedir('/api/acesso', { senha: 'senha-do-app' }, { 'x-aparelho': 'estranho-99' })).status, 429)
+  assert.equal((await c.pedir('/api/acesso', { senha: 'senha-do-app' }, DE.eu)).status, 200)
+  for (let i = 0; i < 10; i++) assert.equal((await c.pedir('/api/acesso', { senha: 'x' }, DE.ana)).status, 401)
+  assert.equal((await c.pedir('/api/acesso', { senha: 'senha-do-app' }, DE.ana)).status, 429)
+})
+
+test('sw servido leva a versão dos arquivos', async t => {
+  const c = await montar(t)
+  const r = await fetch(`${c.url}/sw.js`)
+  assert.match(await r.text(), /const VERSAO = '[0-9a-f]{16}'/)
+})
+
 test('a extensão usa o mesmo vigia do servidor', () => {
   const ler = f => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', f), 'utf8').replace(/\r\n/g, '\n')
   assert.equal(ler('extensao/vigia.js'), ler('lib/vigia.js'), 'rode: cp lib/vigia.js extensao/vigia.js')

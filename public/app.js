@@ -56,7 +56,34 @@ async function agir(rota, corpo, adiantar) {
   return true
 }
 
+// ---- abertura: fica até a primeira tela estar pronta, e pelo menos o tempo do desenho ----
+const ABERTURA_MS = 1700
+const abriuEm = performance.now()
+let abertura = $('#abertura')
+const esperaAbertura = setTimeout(() => abertura?.classList.add('espera'), ABERTURA_MS) // servidor lento: o ponto continua a ronda
+function terminarAbertura() {
+  if (!abertura) return
+  const tela = abertura
+  abertura = null
+  setTimeout(() => {
+    clearTimeout(esperaAbertura)
+    const some = () => tela.remove()
+    if (semMovimento()) return some()
+    // O anel da abertura viaja até o lugar do anel do app e vira ele.
+    const marca = tela.querySelector('svg')
+    const de = marca.getBoundingClientRect()
+    const para = $('#anel').getBoundingClientRect()
+    const opcoes = { duration: 620, easing: 'cubic-bezier(.6,0,.15,1)', fill: 'forwards' }
+    tela.classList.add('sai')
+    document.body.classList.add('chegando')
+    marca.animate([{ transform: 'none' }, { transform: `translate(${para.x + para.width / 2 - de.x - de.width / 2}px, ${para.y + para.height / 2 - de.y - de.height / 2}px) scale(${para.width / de.width})` }], opcoes)
+    tela.animate([{ opacity: 1 }, { opacity: 1, offset: 0.55 }, { opacity: 0 }], opcoes).finished.then(some, some)
+    setTimeout(() => { some(); document.body.classList.remove('chegando') }, 1200)
+  }, semMovimento() ? 0 : Math.max(0, ABERTURA_MS - (performance.now() - abriuEm)))
+}
+
 function mostrar(tela) {
+  terminarAbertura()
   document.body.dataset.tela = tela
   if (tela !== 'painel') {
     pintar('vigiando', false)
@@ -204,17 +231,22 @@ function desenharHistorico() {
 
 // Número no ícone. Vem pronto do servidor, o mesmo que o push leva com o app fechado.
 function acertarIcone() {
-  if (push !== 'ligado' || semRede || !navigator.setAppBadge) return
-  ;(st.pendentes ? navigator.setAppBadge(st.pendentes) : navigator.clearAppBadge()).catch(() => {})
-  if (!st.pendentes) registro.getNotifications().then(l => l.forEach(n => { if (/^(mensagem|saque)$/.test(n.data?.tipo)) n.close() })).catch(() => {})
+  if (push !== 'ligado' || semRede) return
+  const n = st.pendentes
+  const feito = !navigator.setAppBadge ? Promise.resolve() : n ? navigator.setAppBadge(n) : navigator.clearAppBadge()
+  feito.then(() => { if (n !== confirmado) { confirmado = n; contarIcone() } }).catch(() => {})
+  registro.active?.postMessage({ cmd: 'limpar', numero: n, abertos: st.abertos, em: st.agora })
 }
+// O servidor só para de mandar o número quando sabe que ele chegou ao ícone.
+let confirmado = null
+const contarIcone = (extra = {}) => fetch('/api/icone', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json', 'x-aparelho': meuId }, body: JSON.stringify({ numero: confirmado, ...extra }) }).catch(() => { confirmado = null })
 
 let ultimoDesenho = ''
 function desenhar() {
   if (!st) return
   acertarIcone()
   // Só redesenha quando algo mudou, para não atrapalhar quem está tocando.
-  const { agora, aparelhos, ...resto } = st
+  const { agora, aparelhos, abertos, ...resto } = st
   const assinatura = JSON.stringify([resto, push, semRede, new Date().toDateString()], (k, v) => k === 'ultimoOk' ? undefined : v)
   if (assinatura === ultimoDesenho) return
   ultimoDesenho = assinatura
@@ -223,7 +255,7 @@ function desenhar() {
   pintar(r.estado, !r.gira)
   arcos(st.casas.map(c => semRede ? { situacao: '' } : c))
   $('#grande').textContent = r.grande
-  $('#grande').className = r.numero ? `numero${r.grande.length > 2 ? ' longo' : ''}` : ''
+  $('#grande').className = r.numero ? `numero${r.grande.length > 2 ? ' longo' : ''}` : r.grande === 'Tudo em dia' ? '' : 'discreto'
   $('#legenda').textContent = r.legenda || ''
   if ($('#situacao').textContent !== r.frase) $('#situacao').textContent = r.frase
   $('#proximo').hidden = !r.acao
@@ -493,7 +525,8 @@ async function fazerInscricao() {
   await navigator.serviceWorker.ready
   const i = await registro.pushManager.getSubscription() ||
     await registro.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(st.chavePush) })
-  await pedir('/api/aparelho', { inscricao: i.toJSON(), numero: !!navigator.setAppBadge })
+  await pedir('/api/aparelho', { inscricao: i.toJSON(), numero: true })
+  confirmado = null
   inscricao = i
   push = 'ligado'
 }
@@ -605,6 +638,11 @@ async function iniciar(semInstalar = false) {
     return mostrar('instalar')
   }
   try { st = await pedir('/api/estado') } catch (e) {
+    if (e.status === 0 && abertura) { // abriu sem internet: espera na abertura, sem pedir senha à toa
+      $('#aberturaAviso').textContent = 'Sem conexão. Tentando de novo.'
+      setTimeout(() => iniciar(semInstalar), 3000)
+      return
+    }
     mostrar('acesso')
     if (e.status !== 401) $('#acesso .erro').textContent = e.message
     return
@@ -615,6 +653,12 @@ async function iniciar(semInstalar = false) {
   if (push === 'ligado') await atualizar() // já com as escolhas deste aparelho
   desenhar()
 }
-document.addEventListener('visibilitychange', () => { if (st) atualizar() })
+document.addEventListener('visibilitychange', () => {
+  if (!st) return
+  if (document.visibilityState === 'hidden' && confirmado !== null) contarIcone({ saindo: true }) // daqui em diante o ícone é com o push
+  else atualizar()
+})
+// Sem zoom de pinça: o iPhone ignora o pedido feito no viewport.
+for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, e => e.preventDefault(), { passive: false })
 setInterval(() => { if (st) atualizar() }, 4000)
 iniciar()

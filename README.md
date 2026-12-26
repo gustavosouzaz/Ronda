@@ -18,7 +18,7 @@ O Ronda existe em duas formas, com o mesmo coração (`lib/vigia.js`):
 
 ### Só quero usar
 
-Acesse **[ronda-extensao.vercel.app](https://ronda-extensao.vercel.app)**, escolha o seu navegador (Chrome, Edge, Brave, Opera ou Vivaldi) baixe o `.zip` e siga os quatro passos que a página mostra. Leva uns dois minutos, em qualquer sistema.
+Acesse **[ronda-extensao.vercel.app](https://ronda-extensao.vercel.app)**, escolha o seu navegador (Chrome, Edge, Brave ou Opera; no Vivaldi, siga os passos do Chrome), baixe o `.zip` e siga os quatro passos que a página mostra. Leva uns dois minutos, em qualquer sistema.
 
 Não tem cadastro. O Ronda roda inteiro no seu navegador, com o seu login. Detalhes, navegadores e solução de problemas em **[docs/extensao.md](docs/extensao.md)**.
 
@@ -70,7 +70,7 @@ O Ronda não tem conta central, banco de dados compartilhado nem servidor em com
 
 Um servidor Node.js consulta as centrais a cada 2 segundos e manda Web Push para o celular. É um app web instalado na Tela de Início: funciona com o celular bloqueado e o app fechado, sem app nativo.
 
-- **Push no iPhone e no Android**, com o número de pendências no ícone do app.
+- **Push no iPhone e no Android**, com o número de pendências no ícone do app. Resolveu no painel, o aviso e o número somem sozinhos em poucos segundos.
 - **Liga e desliga por aparelho**, sem desconectar as centrais.
 - **Login com 2FA** pelo app. A senha do painel nunca é gravada; só a sessão, cifrada.
 - **Leve**: um processo, uma dependência, cerca de 65 MB de memória.
@@ -92,7 +92,7 @@ Como publicar o seu: **[docs/servidor.md](docs/servidor.md)**.
 
 ## Desenvolvimento
 
-Precisa de **Node.js 20 ou mais novo**.
+Precisa de **Node.js 20.15 ou mais novo**.
 
 ```bash
 git clone https://github.com/gustavosouzaz/Ronda.git
@@ -129,7 +129,7 @@ docs/                guias e prints
 
 - **Só leitura:** o Ronda só pede listas aos painéis. Nunca abre conversa (isso marcaria como lida), aprova ou altera nada.
 - **Senha do painel:** a extensão nunca vê; o servidor usa só durante o login e guarda a sessão cifrada com AES-256-GCM.
-- **App do servidor:** senha única com cookie `HttpOnly`, `Secure` e `SameSite=Strict`, e bloqueio depois de 10 tentativas erradas em 15 minutos.
+- **App do servidor:** senha única com cookie `HttpOnly`, `Secure` e `SameSite=Strict`, e bloqueio depois de 10 tentativas erradas em 15 minutos. Tentativas de aparelhos desconhecidos não trancam quem já usa.
 - **Página de download:** estática, com política de segurança de conteúdo rígida e sem nenhum script de fora.
 
 Encontrou um problema de segurança? Abra uma issue sem detalhes sensíveis e peça um contato privado.
