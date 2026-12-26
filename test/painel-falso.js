@@ -46,9 +46,11 @@ function painelFalso({ nome = 'Casa Falsa', icone = ICONE } = {}) {
     if (ficha && req.method === 'POST') {
       const aprova = () => {
         if (ficha.saque.status !== 'aguardando_aprovacao') return { status: 409, corpo: { error: 'Saque já decidido' } }
-        Object.assign(ficha.saque, { status: JSON.parse(corpo).acao === 'aprovar' ? 'processando' : 'recusado', decidido_em: new Date().toISOString(), decidido_por_nome: 'ana' })
+        const pedido = JSON.parse(corpo)
+        if (pedido.acao === 'recusar' && !pedido.motivo) return { status: 400, corpo: { error: 'Informe o motivo' } }
+        Object.assign(ficha.saque, { status: pedido.acao === 'aprovar' ? 'processando' : 'recusado', motivo: pedido.motivo || null, decidido_em: new Date().toISOString(), decidido_por_nome: 'ana' })
         p.saques = p.saques.filter(x => x.id !== ficha.saque.id)
-        return { status: 200, corpo: { saque: { id: ficha.saque.id, status: ficha.saque.status, motivo: null } } }
+        return { status: 200, corpo: { saque: { id: ficha.saque.id, status: ficha.saque.status, motivo: ficha.saque.motivo } } }
       }
       const x = p.aprovar ? await p.aprovar({ ficha, aprova, res }) : aprova()
       return x === 'mudo' ? undefined : json(x.status, x.corpo)
@@ -66,7 +68,7 @@ function painelFalso({ nome = 'Casa Falsa', icone = ICONE } = {}) {
       jogador: { id: user, username: 'cliente.teste', nome_completo: 'Cliente de Teste', phone: '5500000000000', cpf: '00000000000', status: 'active', created_at: criado, pagador_divergente_em: null, pagadores_divergentes: null, saldo: '0.00', depositado: '500.00', sacado: '0', apostado: '300', lucro_jogador: '0', ultimo_deposito_valor: '100.00', ultimo_deposito_em: criado, apostado_desde_deposito: '100', idade_dias: 30, ...jogador },
       sinais, historico: [], outrosSaques: [], pix: { planos: [] },
     }
-    p.saques = [{ id, username: p.fichas[id].jogador.username, valor, created_at: criado, status: 'aguardando_aprovacao' }, ...p.saques]
+    p.saques = [{ id, user_id: p.fichas[id].jogador.id, username: p.fichas[id].jogador.username, valor, created_at: criado, status: 'aguardando_aprovacao' }, ...p.saques]
     return id
   }
   return new Promise(ok => s.listen(0, '127.0.0.1', () => ok(Object.assign(p, { origem: `http://127.0.0.1:${s.address().port}`, fechar: () => { s.closeAllConnections(); s.close() } }))))
