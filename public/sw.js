@@ -1,7 +1,7 @@
 // Recebe o push mesmo com o app fechado: mostra a notificação, tira as já resolvidas e acerta o número no ícone.
 // Também guarda a casca do app (página, estilo, fonte), para a abertura aparecer na hora.
 const VERSAO = 'local' // o servidor troca pela versão dos arquivos
-const CASCA = ['/', '/app.js', '/app.css', '/fonte.woff2', '/icone.svg', '/manifest.webmanifest']
+const CASCA = ['/', '/tema.js', '/app.js', '/app.css', '/fonte.woff2', '/icone.svg', '/manifest.webmanifest']
 
 self.addEventListener('install', e => {
   self.skipWaiting()

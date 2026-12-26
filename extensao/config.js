@@ -1,5 +1,5 @@
 // Configuração da extensão: o padrão e a mistura com o que está salvo. Usada pelo fundo, pelo motor e pelo popup.
-/* exported TIPOS, SONS, PADRAO, mesclar, semBarra, nomeDoSite */
+/* exported TIPOS, SONS, PADRAO, mesclar, semBarra, nomeDoSite, fazerCopia, lerCopia */
 
 const TIPOS = {
   mensagem: { rotulo: 'Mensagem de cliente' },
@@ -20,6 +20,8 @@ const SONS = {
 const PADRAO = {
   ligado: true,
   naTela: true,
+  copia: true, // guarda a lista de centrais na conta do navegador
+  tema: 'padrao',
   intervaloMs: 2000,
   casas: [],
   tipos: {
@@ -33,7 +35,8 @@ const PADRAO = {
 function mesclar(salva) {
   const c = structuredClone(PADRAO)
   if (!salva || typeof salva !== 'object') return c
-  for (const k of ['ligado', 'naTela']) if (typeof salva[k] === 'boolean') c[k] = salva[k]
+  for (const k of ['ligado', 'naTela', 'copia']) if (typeof salva[k] === 'boolean') c[k] = salva[k]
+  if (['claro', 'escuro'].includes(salva.tema)) c.tema = salva.tema
   if (Array.isArray(salva.casas)) c.casas = salva.casas.filter(x => x && x.id && x.origem)
   for (const t of Object.keys(c.tipos)) {
     const v = salva.tipos && salva.tipos[t]
@@ -47,6 +50,36 @@ function mesclar(salva) {
 }
 
 const semBarra = o => String(o).replace(/\/+$/, '')
+
+// Cópia das centrais, para sobreviver à remoção da extensão. Nunca leva histórico, mensagem nem senha.
+const fazerCopia = c => ({ ronda: 1, em: Date.now(), config: { naTela: c.naTela, tema: c.tema, tipos: c.tipos, casas: c.casas } })
+// Lê uma cópia sem confiar nela: pode ter vindo de um arquivo mexido. Devolve null se não houver central válida.
+function lerCopia(o) {
+  if (!o || o.ronda !== 1 || !o.config || !Array.isArray(o.config.casas)) return null
+  const vistas = new Set()
+  const casas = []
+  for (const x of o.config.casas.slice(0, 50)) {
+    let u
+    try { u = new URL(x.origem) } catch (e) { continue }
+    if (u.protocol !== 'https:' && !(u.protocol === 'http:' && /^(127\.0\.0\.1|localhost)$/.test(u.hostname))) continue
+    if (vistas.has(u.origin)) continue
+    vistas.add(u.origin)
+    let icone = ''
+    try { if (new URL(x.icone).origin === u.origin) icone = String(x.icone) } catch (e) { /* sem ícone */ }
+    casas.push({ id: /^\w{1,24}$/.test(x.id) && !casas.some(c => c.id === x.id) ? x.id : `c${Date.now().toString(36)}${casas.length}`, nome: String(x.nome || '').trim().slice(0, 40) || nomeDoSite(u.origin), origem: u.origin, icone })
+  }
+  return casas.length ? { ...mesclar(o.config), casas } : null
+}
+
+// Restaurar precisa de um clique: o navegador só pergunta sobre os sites nessa hora, e uma vez para todos.
+/* exported pedirRestauracao, quantasCentrais */
+const quantasCentrais = n => `${n} ${n === 1 ? 'central' : 'centrais'}`
+function pedirRestauracao(copia) {
+  const lida = lerCopia(copia)
+  if (!lida) return Promise.resolve({ erro: 'Esse arquivo não é uma cópia do Ronda.' })
+  chrome.storage.session.set({ restaurar: copia })
+  return chrome.permissions.request({ origins: lida.casas.map(c => `${c.origem}/*`) }).then(sim => sim ? chrome.runtime.sendMessage({ cmd: 'restaurar' }) : { erro: 'Sem essa permissão o Ronda não consegue ler os painéis.' }, e => ({ erro: String(e.message || e) })).then(r => r && !r.erro ? { ok: true, quantas: lida.casas.length } : r)
+}
 
 // "painel.minhaloja.com.br" vira "Minhaloja": nome provisório até o site dizer o dele.
 function nomeDoSite(origem) {

@@ -5,6 +5,7 @@
 <title>Ronda instalado</title>
 <link rel="icon" href="icones/32.png">
 <link rel="stylesheet" href="popup.css">
+<script src="tema.js"></script>
 <style>
   html.pagina{width:auto;height:auto;min-height:100%}
   .pagina body{min-height:100vh;color:#fff;font-size:17px;display:flex;justify-content:center;padding:56px 24px 72px}
@@ -37,6 +38,12 @@
   .acoes{display:flex;gap:12px;margin-top:8px;padding-top:24px;border-top:1px solid rgb(255 255 255/.28)}
   .acoes .principal{background:#fff;color:var(--campo);width:auto;padding:0 24px}
   .acoes .claro{background:rgb(255 255 255/.16);color:#fff}
+  .volta-centrais{margin-top:36px;padding:22px 24px;border-radius:24px;background:rgb(255 255 255/.15)}
+  .volta-centrais h2{font-size:22px;font-weight:600;letter-spacing:-.02em}
+  .volta-centrais p{margin-top:4px;font-size:15px;opacity:.9}
+  .volta-centrais .principal{background:#fff;color:var(--campo);width:auto;margin-top:16px;padding:0 24px}
+  .volta-centrais input{display:none}
+  .rodape button{text-decoration:underline;font-weight:600}
   .rodape{margin-top:22px;font-size:15px;opacity:.85}
 </style>
 </head>
@@ -56,6 +63,13 @@
     </div>
   </div>
 
+  <section id="volta" class="volta-centrais" hidden>
+    <h2></h2>
+    <p id="voltaTexto" role="status"></p>
+    <button id="restaurar" type="button" class="principal">Restaurar</button>
+  </section>
+  <input id="arquivo" type="file" accept=".json,application/json" hidden>
+
   <ol>
     <li><b>Deixe o Ronda à vista na barra do navegador</b>
       <p>Clique no ícone de quebra-cabeça, no alto, e no alfinete ao lado do Ronda.</p>
@@ -73,8 +87,10 @@
     <button id="ouvir" type="button" class="principal">Ouvir o som de aviso</button>
     <button id="fechar" type="button" class="principal claro">Fechar esta página</button>
   </div>
+  <p class="rodape">Já usava o Ronda e salvou as centrais em um arquivo? <button id="escolher" type="button">Restaurar do arquivo</button></p>
   <p class="rodape">O Ronda vigia enquanto o navegador estiver aberto, mesmo minimizado. Fechou o navegador, os avisos param até você abrir de novo.</p>
 </main>
+<script src="config.js"></script>
 <script src="boas-vindas.js"></script>
 </body>
 </html>

@@ -7,6 +7,7 @@ importScripts('config.js')
 const MOTOR = 'motor.html'
 const MOTOR_PARADO_MS = 15000
 const MAX_HISTORICO = 150
+const HISTORICO_MS = 7 * 86400000 // tem nome e mensagem de cliente: não fica para sempre
 const DESTINOS = { mensagem: '/admin/mensagens', saque: '/admin/financeiro', deposito: '/admin/financeiro', falha: '/admin' }
 
 const lerConfig = async () => mesclar((await chrome.storage.local.get('config')).config)
@@ -69,8 +70,9 @@ let fila = Promise.resolve()
 function guardarNoHistorico(item) {
   fila = fila.then(async () => {
     const { historico = [] } = await chrome.storage.local.get('historico')
-    historico.unshift(item)
-    await chrome.storage.local.set({ historico: historico.slice(0, MAX_HISTORICO) })
+    if (item) historico.unshift(item)
+    const novo = historico.filter(h => Date.now() - h.em < HISTORICO_MS).slice(0, MAX_HISTORICO)
+    if (item || novo.length !== historico.length) await chrome.storage.local.set({ historico: novo })
   }).catch(e => console.error('histórico', e))
   return fila
 }
@@ -202,8 +204,46 @@ function adicionar(origem) {
 // Se o popup fechou enquanto o navegador pedia a permissão, termina por aqui.
 chrome.permissions.onAdded.addListener(async ({ origins = [] }) => {
   const { pendente } = await chrome.storage.session.get('pendente')
+  restaurar() // se a página fechou enquanto o navegador perguntava
   if (pendente && origins.some(o => semBarra(o.replace(/\*$/, '')) === pendente)) adicionar(pendente)
 })
+
+// ---- cópia das centrais: sobrevive se a pessoa remover e instalar de novo ----
+// Vai para o armazenamento sincronizado, que o navegador guarda na conta da pessoa quando a sincronização está ligada.
+async function guardarCopia(config, antes) {
+  try {
+    if (!config.copia) return await chrome.storage.sync.remove('copia')
+    if (config.casas.length) {
+      const copia = fazerCopia(config)
+      if (JSON.stringify(copia).length > 7500) copia.config.casas = copia.config.casas.map(c => ({ ...c, icone: '' })) // limite de 8 KB do navegador
+      return await chrome.storage.sync.set({ copia })
+    }
+    if (antes && antes.casas.length) await chrome.storage.sync.remove('copia') // tirou todas de propósito
+  } catch (e) { console.warn('cópia das centrais', e) }
+}
+// Instalação nova: se existe cópia, oferece. Fica guardada à parte, para adicionar uma central agora não apagar as antigas.
+async function oferecerCopia(copia) {
+  const { config, oferta } = await chrome.storage.local.get(['config', 'oferta'])
+  if (oferta || mesclar(config).casas.length || !lerCopia(copia)) return
+  await chrome.storage.local.set({ oferta: copia })
+}
+// A permissão para ler os sites é pedida na página, no clique. Aqui só entra o que já foi permitido.
+function restaurar() {
+  fila = fila.then(async () => {
+    const { restaurar: pedida } = await chrome.storage.session.get('restaurar')
+    const copia = lerCopia(pedida)
+    if (!copia) return { ok: true, quantas: 0 }
+    if (!(await chrome.permissions.contains({ origins: copia.casas.map(c => `${c.origem}/*`) }))) return { erro: 'Falta permitir que o Ronda leia esses painéis.' }
+    await chrome.storage.session.remove('restaurar')
+    const atual = await lerConfig()
+    const novas = copia.casas.filter(c => !atual.casas.some(a => a.origem === c.origem)).map(c => atual.casas.some(a => a.id === c.id) ? { ...c, id: `${c.id}r` } : c)
+    // Sem nenhuma central ainda, os sons e ajustes da cópia valem. Os avisos voltam ligados.
+    await salvarConfig({ ...(atual.casas.length ? atual : { ...copia, ligado: true, copia: atual.copia }), casas: [...atual.casas, ...novas] })
+    await chrome.storage.local.remove('oferta')
+    return { ok: true, quantas: novas.length }
+  }).catch(e => ({ erro: String(e.message || e) }))
+  return fila
+}
 
 // Atualização: quem extrai a versão nova por cima da mesma pasta não precisa fazer mais nada.
 // Quando a versão no disco muda, recarrega.
@@ -223,16 +263,20 @@ async function preparar() {
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   const { config } = await chrome.storage.local.get('config')
   if (!config) await salvarConfig(mesclar(null))
+  if (reason === 'install') await chrome.storage.sync.get('copia').then(r => oferecerCopia(r.copia), () => {})
+  else guardarCopia(mesclar(config)) // quem já usava ganha a cópia ao atualizar
   if (reason === 'install') chrome.tabs.create({ url: 'boas-vindas.html' })
   await preparar()
 })
 chrome.runtime.onStartup.addListener(preparar)
-chrome.alarms.onAlarm.addListener(a => { if (a.name === 'motor') { vigiarMotor(); conferirVersaoNoDisco() } })
+chrome.alarms.onAlarm.addListener(a => { if (a.name === 'motor') { guardarNoHistorico(null); vigiarMotor(); conferirVersaoNoDisco() } })
 
 chrome.storage.onChanged.addListener(async (mud, area) => {
+  if (area === 'sync' && mud.copia?.newValue) return oferecerCopia(mud.copia.newValue) // a sincronização pode chegar depois da instalação
   if (area !== 'local' || !mud.config) return
   const config = mesclar(mud.config.newValue)
   const antes = mesclar(mud.config.oldValue)
+  guardarCopia(config, antes)
   await garantirMotor()
   mandar({ cmd: 'config', config })
   if (antes.casas.map(c => c.origem).join() !== config.casas.map(c => c.origem).join()) registrarScripts(config)
@@ -271,6 +315,7 @@ chrome.runtime.onMessage.addListener((m, remetente, responder) => {
   }
   if (m.cmd === 'abrirPainel') { abrirPainel(m.origem, m.destino, m.alvo); return }
   if (m.cmd === 'adicionar') { adicionar(m.origem).then(responder, e => responder({ erro: String(e.message || e) })); return true }
+  if (m.cmd === 'restaurar') { restaurar().then(responder); return true }
   if (m.cmd === 'garantirMotor') { vigiarMotor().then(() => responder(true)); return true }
   if (m.cmd === 'testarAviso') {
     notificar({ casa: 'teste', casaNome: 'Ronda', tipo: 'mensagem', titulo: 'Aviso de teste', texto: 'É assim que os avisos aparecem.', origem: '' })

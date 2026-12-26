@@ -35,7 +35,7 @@ Clone o repositório e monte do seu jeito:
 
 O Ronda não tem conta central, banco de dados compartilhado nem servidor em comum.
 
-- **Na extensão**, centrais, ajustes e histórico ficam no perfil do seu navegador. Nenhuma senha passa pelo Ronda, e a página de download só entrega os arquivos.
+- **Na extensão**, o histórico fica só no perfil do seu navegador. A lista de centrais e os ajustes também ganham uma cópia no armazenamento sincronizado do navegador, que dá para desligar. Nenhuma senha passa pelo Ronda, e a página de download só entrega os arquivos.
 - **Na versão com servidor**, cada pessoa cria a própria hospedagem, define as próprias variáveis (`SENHA_APP` e `SEGREDO`) e guarda tudo no próprio volume. As chaves de notificação são geradas no primeiro uso, só para aquele servidor.
 - **Este repositório não contém credenciais.** Clonar o código não dá acesso ao servidor de ninguém, e nenhuma versão depende do ambiente de outra pessoa.
 
@@ -51,6 +51,8 @@ O Ronda não tem conta central, banco de dados compartilhado nem servidor em com
 - **Número no ícone** com o que está pendente. Zera sozinho quando você resolve pelo site.
 - **Silêncio na conversa aberta**: não toca som da conversa que você já está vendo.
 - **Aviso de problema**: se uma sessão expira, o ícone fica com **!** vermelho e o Ronda avisa, mesmo com os avisos desligados.
+- **Centrais protegidas**: removeu a extensão sem querer? A lista volta pela conta do navegador ou por um arquivo.
+- **Modo claro, escuro ou igual ao do aparelho**, com um botão no alto. No app também.
 - **Várias centrais**, cada uma com o nome e o ícone do próprio site.
 - **Um botão por tipo de aviso**: mensagem, saque, depósito e problema de conexão, cada um com o seu som.
 
@@ -73,6 +75,7 @@ Um servidor Node.js consulta as centrais a cada 2 segundos e manda Web Push para
 
 - **Push no iPhone e no Android**, com o número de pendências no ícone do app. Resolveu no painel, o aviso e o número somem sozinhos em poucos segundos.
 - **Qualquer sistema**, não só painéis compatíveis: ele avisa o que ficou pendente e o que foi resolvido, com os tipos de aviso que você inventar.
+- **Equipe**: cada pessoa com o próprio login, vendo e recebendo só o que é dela.
 - **Vários negócios no mesmo app**: separe a loja da clínica, filtre a tela e silencie cada um, por aparelho.
 - **Privacidade na tela bloqueada**: cada aparelho pode esconder nome, texto e valor.
 - **Liga e desliga por aparelho**, sem desconectar as centrais.
@@ -120,6 +123,7 @@ lib/vigia.js         vigia de uma central: compara leituras e emite novidades (s
 lib/painel.js        conector do servidor: login com 2FA e consultas ao painel
 lib/cofre.js         estado do servidor em disco, com sessões cifradas e cópia de segurança
 lib/entrada.js       entrada universal: outro sistema manda o que ficou pendente e o que foi resolvido
+lib/pessoas.js       pessoas, senhas e aparelhos conectados
 lib/marca.js         nome e ícone oficiais da central, lidos do site
 server.js            servidor HTTP, API, push e regras dos avisos
 public/              app web do servidor (HTML, CSS e JS sem framework) e service worker
@@ -133,8 +137,9 @@ docs/                guias e prints
 ## Segurança
 
 - **Só leitura:** o Ronda só pede listas aos painéis. Nunca abre conversa (isso marcaria como lida), aprova ou altera nada.
+- **Histórico de avisos:** cifrado no servidor e apagado depois de 7 dias. Detalhes e modelo de política em [docs/privacidade.md](docs/privacidade.md).
 - **Senha do painel:** a extensão nunca vê; o servidor usa só durante o login e guarda a sessão cifrada com AES-256-GCM.
-- **App do servidor:** senha única com cookie `HttpOnly`, `Secure` e `SameSite=Strict`, e bloqueio depois de 10 tentativas erradas em 15 minutos. Tentativas de aparelhos desconhecidos não trancam quem já usa.
+- **App do servidor:** um login por pessoa, que só vê os negócios liberados para ela. Aparelhos podem ser desconectados na hora, e o dono é avisado de cada acesso novo. Cookie `HttpOnly`, `Secure` e `SameSite=Strict`, e bloqueio depois de 10 tentativas erradas em 15 minutos. Tentativas de aparelhos desconhecidos não trancam quem já usa.
 - **Página de download:** estática, com política de segurança de conteúdo rígida e sem nenhum script de fora.
 
 Encontrou um problema de segurança? Abra uma issue sem detalhes sensíveis e peça um contato privado.

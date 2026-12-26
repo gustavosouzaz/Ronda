@@ -1,0 +1,50 @@
+# Privacidade
+
+Este documento tem duas partes: o que o Ronda guarda e um modelo de política para quem oferece o Ronda a outras pessoas.
+
+> O modelo é um ponto de partida, não é orientação jurídica. Peça para um advogado revisar antes de usar com clientes.
+
+## O que o Ronda guarda
+
+| Dado | Extensão | App com servidor próprio |
+|---|---|---|
+| Senha das centrais | Nunca vê | Usa só no login, não guarda |
+| Sessão das centrais | É a do navegador | Cifrada (AES-256-GCM) |
+| Avisos (nome do cliente, trecho da mensagem, valor) | No navegador, por 7 dias | Cifrados, por 7 dias |
+| Pendências mandadas por outros sistemas | Não se aplica | Cifradas, até serem resolvidas |
+| Lista de centrais | No navegador, com cópia opcional na conta do navegador | No servidor |
+| Pessoas e senhas do app | Não se aplica | Senha só como resumo (scrypt) |
+| Aparelhos conectados | Não se aplica | Tipo do aparelho e último uso, sem endereço IP |
+
+**Quem recebe:** as notificações passam pela Apple ou pelo Google, cifradas de ponta a ponta. A hospedagem escolhida (Railway, por exemplo) guarda o arquivo de dados. O Ronda não tem estatística de uso nem manda nada para quem o desenvolveu.
+
+**Como apagar:** Ajustes › **Apagar o histórico de avisos**. Remover uma central, uma pessoa ou um aparelho apaga os dados dele. Para apagar tudo, exclua o volume do servidor.
+
+**Tela bloqueada:** Ajustes › **Esconder detalhes nos avisos**, ou "Esconder detalhes sempre" num negócio inteiro.
+
+## Antes de oferecer para outras empresas
+
+- [ ] Autorização por escrito do dono de cada painel para o Ronda ler as listas.
+- [ ] Contrato dizendo que a empresa é a controladora dos dados e você é o operador (LGPD, art. 5º).
+- [ ] Um login por pessoa, só com os negócios de que ela cuida. Nada de senha compartilhada.
+- [ ] Clínicas e outros serviços de saúde: dados de saúde são sensíveis (LGPD, art. 11). Ligue "Esconder detalhes sempre" e mande o mínimo, como "Consulta das 15h", sem nome nem motivo.
+- [ ] Um contato para pedidos de titulares e um plano para avisar em caso de vazamento.
+
+## Modelo de política de privacidade
+
+**Política de privacidade do Ronda**
+Atualizada em [DATA]. Responsável: [NOME OU EMPRESA], [CNPJ OU CPF]. Contato: [E-MAIL].
+
+**Para que serve.** O Ronda avisa a sua equipe quando há algo pendente nos sistemas que a sua empresa conectou.
+
+**Dados que tratamos.** Da equipe: nome, usuário, tipo do aparelho e último uso. Dos clientes da sua empresa: o que aparece no aviso, como nome de usuário, trecho da mensagem e valor. Não pedimos senha de clientes nem dados de pagamento.
+
+**Por que tratamos.** Para prestar o serviço contratado pela sua empresa, que decide quais sistemas conectar e quem tem acesso.
+
+**Por quanto tempo.** Avisos: 7 dias. Pendências: até serem resolvidas. Acessos sem uso: 90 dias. Demais dados: enquanto durar o contrato.
+
+**Com quem compartilhamos.** Com a hospedagem ([NOME]) e com os serviços de notificação da Apple e do Google, que recebem o conteúdo cifrado. Não vendemos dados nem usamos para publicidade.
+
+**Segurança.** Conexão cifrada, dados cifrados no servidor, senha individual e aparelhos que podem ser desconectados a qualquer momento.
+
+**Seus direitos.** Você pode pedir acesso, correção ou exclusão dos seus dados pelo contato acima. Se for cliente de uma empresa que usa o Ronda, fale primeiro com ela.

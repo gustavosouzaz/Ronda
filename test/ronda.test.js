@@ -157,8 +157,9 @@ test('tipos por aparelho: cada um recebe e vê só o que escolheu', async t => {
   c.p.depositos = [dep(1)]
   await ate(() => quem(c, /Depósito/).length === 2); await dormir(100)
   assert.deepEqual(quem(c, /Depósito/), ['ana', 'leo'])
-  assert.equal((await c.pedir('/api/estado', undefined, DE.eu)).historico.length, 0)
-  assert.equal((await c.pedir('/api/estado', undefined, DE.ana)).historico.length, 1)
+  const vistos = async h => (await c.pedir('/api/estado', undefined, h)).historico.filter(x => x.tipo !== 'acesso').length
+  assert.equal(await vistos(DE.eu), 0)
+  assert.equal(await vistos(DE.ana), 1)
   for (const h of Object.values(DE)) await c.pedir('/api/ajustes', { saque: false }, h)
   await dormir(VOLTAS); c.p.saques = [{ id: 1, valor: 1 }]; await dormir(VOLTAS)
   await c.pedir('/api/ajustes', { saque: true }, DE.eu); await dormir(VOLTAS)
@@ -513,6 +514,7 @@ test('chutar senha de fora não tranca quem já usa o Ronda', async t => {
 
 test('sw servido leva a versão dos arquivos', async t => {
   const c = await montar(t)
+  for (const u of ['/', '/tema.js', '/app.js', '/app.css', '/fonte.woff2', '/icone.svg', '/manifest.webmanifest']) assert.equal((await fetch(c.url + u)).status, 200, u)
   const r = await fetch(`${c.url}/sw.js`)
   assert.match(await r.text(), /const VERSAO = '[0-9a-f]{16}'/)
 })
@@ -670,6 +672,167 @@ test('negócios: remover solta as centrais; nomes e opções são conferidos; so
   e = await c.pedir(`/api/grupos/${Loja.g}/remover`, {}, DE.eu)
   const casa = e.casas.find(x => x.id === Loja.id)
   assert.deepEqual([e.grupos.length, casa.grupo, casa.mudo, e.mudos], [2, undefined, false, {}])
+})
+
+// Dono, uma atendente da loja e uma da clínica, cada uma no seu celular.
+async function equipe(t, extra) {
+  const c = await montar(t, { numeroMs: 40, ...extra })
+  const como = async (dados, h) => {
+    const r = await fetch(`${c.url}/api/acesso`, { method: 'POST', body: JSON.stringify(dados), headers: { 'content-type': 'application/json', ...h } })
+    const cookie = (r.headers.get('set-cookie') || '').split(';')[0]
+    const x = { cookie, ...h }
+    if (r.status === 200) await c.pedir('/api/aparelho', { numero: true, inscricao: { endpoint: `https://web.push.apple.com/${h['x-aparelho'].split('-')[1]}`, keys: { p256dh: 'a', auth: 'b' } } }, x)
+    return { status: r.status, h: x }
+  }
+  const dono = (await como({ senha: 'senha-do-app' }, DE.eu)).h
+  const g = {}
+  for (const nome of ['Loja', 'Clínica']) {
+    g[nome] = (await c.pedir('/api/grupos', { nome }, dono)).grupos.at(-1).id
+    const r = await c.pedir('/api/casas', { entrada: true, nome: `Sis ${nome}`, grupo: g[nome] }, dono)
+    g[`manda${nome}`] = corpo => c.pedir('/api/entrada', corpo, { cookie: '', authorization: `Bearer ${r.chaveNova}` })
+    g[`casa${nome}`] = r.casaNova
+    await dormir(3)
+  }
+  const cria = async (nome, usuario, grupos) => (await c.pedir('/api/pessoas', { nome, usuario, grupos }, dono))
+  const a = await cria('Ana', 'ana', [g.Loja]); const l = await cria('Leo', 'leo', [g.Clínica])
+  const ana = (await como({ usuario: 'Ana', senha: a.senhaNova }, DE.ana)).h
+  const leo = (await como({ usuario: 'leo', senha: l.senhaNova }, DE.leo)).h
+  await dormir(100); c.pushes.length = 0
+  return { c, dono, ana, leo, g, como, senhas: { ana: a.senhaNova, leo: l.senhaNova }, ids: Object.fromEntries(l.pessoas.map(p => [p.usuario, p.id])) }
+}
+
+test('pessoas: cada uma vê e recebe só os próprios negócios', async t => {
+  const { c, dono, ana, leo, g } = await equipe(t)
+  await g.mandaLoja({ id: 1, titulo: 'Pedido' }); await g.mandaClínica({ id: 1, titulo: 'Consulta da Maria' })
+  await ate(() => quem(c, /Pedido/).length === 2 && quem(c, /Consulta/).length === 2)
+  assert.deepEqual([quem(c, /Pedido/), quem(c, /Consulta/)], [['ana', 'eu'], ['eu', 'leo']])
+  const e = await c.pedir('/api/estado', undefined, ana)
+  assert.deepEqual([e.casas.map(x => x.id), e.grupos.length, e.pendentes, e.pessoas], [[g.casaLoja], 1, 1, undefined])
+  assert.doesNotMatch(JSON.stringify(e), /Maria|Clínica/)
+  assert.equal((await c.pedir('/api/estado', undefined, dono)).pendentes, 2)
+  assert.equal(JSON.parse(JSON.stringify(c.pushes.find(x => x.a.endpoint.endsWith('/ana')))).abertos.length, 1)
+  // Adivinhar o endereço da central do outro negócio não adianta.
+  for (const acao of ['resolver', 'entrar']) assert.equal((await c.pedir(`/api/casas/${g.casaClínica}/${acao}`, { item: 'x', usuario: 'a', senha: 'b' }, ana)).status, 404)
+  assert.equal((await c.pedir(`/api/casas/casa/icone`, undefined, leo)).status, 404)
+  assert.equal((await c.pedir('/api/ajustes', { mudos: { [`c:${g.casaClínica}`]: true } }, ana)).status, 400)
+})
+
+test('pessoas: quem não administra não mexe no que é de todos', async t => {
+  const { c, ana, g, ids } = await equipe(t)
+  for (const [rota, corpo] of [['grupos', { nome: 'x' }], [`grupos/${g.Loja}/remover`, {}], ['casas', { entrada: true, nome: 'x' }], [`casas/${g.casaLoja}/remover`, {}], [`casas/${g.casaLoja}/chave`, {}], [`casas/${g.casaLoja}/editar`, { nome: 'x' }],
+    ['pessoas', { nome: 'x', usuario: 'xxx', admin: true }], [`pessoas/${ids.ana}/editar`, { admin: true }], [`pessoas/${ids.leo}/senha`, {}], ['historico/limpar', {}]]) assert.equal((await c.pedir(`/api/${rota}`, corpo, ana)).status, 403, rota)
+})
+
+test('pessoas: remover, trocar negócio e gerar senha valem na hora, inclusive nos avisos', async t => {
+  const { c, dono, ana, leo, g, ids, senhas, como } = await equipe(t)
+  await c.pedir(`/api/pessoas/${ids.ana}/editar`, { grupos: [g.Clínica] }, dono)
+  await g.mandaLoja({ id: 1, titulo: 'Pedido' }); await g.mandaClínica({ id: 1, titulo: 'Consulta' })
+  await ate(() => quem(c, /Consulta/).length === 3 && quem(c, /Pedido/).length === 1)
+  await c.pedir(`/api/pessoas/${ids.leo}/remover`, {}, dono)
+  assert.equal((await c.pedir('/api/estado', undefined, leo)).status, 401)
+  assert.equal((await como({ usuario: 'leo', senha: senhas.leo }, DE.leo)).status, 401)
+  const nova = (await c.pedir(`/api/pessoas/${ids.ana}/senha`, {}, dono)).senhaNova
+  assert.equal((await c.pedir('/api/estado', undefined, ana)).status, 401)
+  c.pushes.length = 0; await g.mandaClínica({ id: 2, titulo: 'Outra' })
+  await ate(() => quem(c, /Outra/).length === 1); await dormir(100); assert.deepEqual(quem(c, /Outra/), ['eu'])
+  const volta = await como({ usuario: 'ana', senha: nova }, DE.ana)
+  assert.equal((await c.pedir('/api/senha', { atual: 'errada', nova: 'uma-senha-bem-grande' }, volta.h)).status, 400)
+  assert.equal((await c.pedir('/api/senha', { atual: nova, nova: 'curta' }, volta.h)).status, 400)
+  assert.equal((await c.pedir('/api/senha', { atual: nova, nova: 'uma-senha-bem-grande' }, volta.h)).status, 200)
+  assert.equal((await como({ usuario: 'ana', senha: 'uma-senha-bem-grande' }, DE.ana)).status, 200)
+  const disco = fs.readFileSync(path.join(c.pasta, 'estado.json'), 'utf8')
+  for (const s of [nova, 'uma-senha-bem-grande', volta.h.cookie.split('s.')[1]]) assert.ok(!disco.includes(s))
+})
+
+test('aparelhos: desconectar corta acesso e avisos; cada pessoa só mexe nos seus', async t => {
+  const { c, dono, ana, leo, g } = await equipe(t)
+  assert.deepEqual((await c.pedir('/api/acessos', undefined, ana)).acessos.map(a => [a.quem, a.este]), [['Ana', true]])
+  const todos = (await c.pedir('/api/acessos', undefined, dono)).acessos
+  assert.equal(todos.length, 3)
+  const doLeo = todos.find(a => a.quem === 'Leo')
+  assert.equal((await c.pedir(`/api/acessos/${doLeo.ref}/desligar`, {}, ana)).status, 404)
+  assert.equal((await c.pedir(`/api/acessos/${doLeo.ref}/desligar`, {}, dono)).status, 200)
+  assert.equal((await c.pedir('/api/estado', undefined, leo)).status, 401)
+  await g.mandaClínica({ id: 1, titulo: 'Consulta' }); await ate(() => quem(c, /Consulta/).length === 1); await dormir(100)
+  assert.deepEqual(quem(c, /Consulta/), ['eu'])
+  await c.pedir('/api/sair', {}, ana)
+  assert.equal((await c.pedir('/api/estado', undefined, ana)).status, 401)
+  await c.pedir('/api/acessos/outros', {}, dono)
+  assert.equal((await c.pedir('/api/acessos', undefined, dono)).acessos.length, 1)
+})
+
+test('quem já usava continua dentro depois da atualização, e dá para desligar esse acesso', async t => {
+  const c = await montar(t)
+  const chave = require('node:crypto').scryptSync(`${'s'.repeat(32)}|senha-do-app`, 'ronda-cookie', 32)
+  const ate2 = String(Date.now() + 1e9)
+  const velho = `ronda=${ate2}.${require('node:crypto').createHmac('sha256', chave).update(ate2).digest('base64url')}`
+  const [a, b] = await Promise.all([1, 2].map(() => fetch(`${c.url}/api/estado`, { headers: { cookie: velho } }))) // app abre com dois pedidos juntos
+  assert.deepEqual([a.status, b.status], [200, 200])
+  const novo = a.headers.get('set-cookie').split(';')[0]
+  assert.match(novo, /^ronda=s\./)
+  assert.equal(b.headers.get('set-cookie').split(';')[0], novo)
+  const e = await c.pedir('/api/estado', undefined, { cookie: novo })
+  assert.deepEqual([e.status, e.eu.dono], [200, true])
+  assert.equal((await c.pedir('/api/acessos', undefined, { cookie: novo })).acessos.length, 1)
+  await c.pedir('/api/sair', {}, { cookie: novo })
+  assert.equal((await fetch(`${c.url}/api/estado`, { headers: { cookie: velho } })).status, 401) // o cookie velho não ressuscita
+})
+
+test('trocar a SENHA_APP derruba quem entrou com ela, não as pessoas', async t => {
+  const { c, dono, ana } = await equipe(t)
+  c.descer(); c.op.senhaApp = 'outra-senha-do-dono'; await c.subir()
+  assert.equal((await c.pedir('/api/estado', undefined, dono)).status, 401)
+  assert.equal((await c.pedir('/api/estado', undefined, ana)).status, 200)
+})
+
+test('histórico: cifrado no disco e na cópia, com prazo e botão de apagar', async t => {
+  const { c, dono, g } = await equipe(t, { historicoMs: 1500, rotinaMs: 60 })
+  await g.mandaLoja({ id: 1, titulo: 'Pedido da Joana', texto: 'Rua das Flores' })
+  c.descer(); await c.subir()
+  for (const f of ['estado.json', 'estado.json.copia']) assert.doesNotMatch(fs.readFileSync(path.join(c.pasta, f), 'utf8'), /Joana|Flores/, f)
+  const tem = async () => (await c.pedir('/api/estado', undefined, dono)).historico.some(h => /Joana/.test(h.titulo))
+  assert.equal(await tem(), true)
+  await ate(async () => !await tem()) // venceu
+  await g.mandaLoja({ id: 2, titulo: 'Pedido da Joana' }); assert.equal(await tem(), true)
+  await c.pedir('/api/historico/limpar', {}, dono); assert.equal(await tem(), false)
+  assert.equal((await c.pedir('/api/estado', undefined, dono)).pendentes, 2) // apaga o histórico, não o que falta resolver
+})
+
+test('arquivo de versão antiga, em texto aberto, é cifrado ao subir sem perder nada', async t => {
+  const { c, dono, g } = await equipe(t)
+  await g.mandaLoja({ id: 1, titulo: 'Pedido da Joana' }); await dormir(50)
+  const { Cofre } = require('../lib/cofre')
+  c.descer()
+  const arquivo = path.join(c.pasta, 'estado.json')
+  const aberto = JSON.stringify(new Cofre(c.pasta, 's'.repeat(32)).dados)
+  assert.match(aberto, /Joana/)
+  fs.writeFileSync(arquivo, aberto); fs.writeFileSync(`${arquivo}.copia`, aberto)
+  await c.subir()
+  for (const f of [arquivo, `${arquivo}.copia`]) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /Joana/)
+  assert.equal((await c.pedir('/api/estado', undefined, dono)).pendentes, 1)
+})
+
+test('aparelho parado sai sozinho, com um último aviso', async t => {
+  const { c, leo } = await equipe(t, { paradoMs: 700, rotinaMs: 60 })
+  await ate(() => quem(c, /parado neste aparelho/).includes('leo'))
+  assert.equal((await c.pedir('/api/estado', undefined, leo)).status, 401)
+})
+
+test('cópia das centrais: só o necessário vai, e arquivo mexido não passa', () => {
+  const ctx = { structuredClone, URL, Date }
+  require('node:vm').runInNewContext(`${fs.readFileSync(path.join(__dirname, '../extensao/config.js'), 'utf8')}\nthis.f = { mesclar, fazerCopia, lerCopia }`, ctx)
+  const { mesclar, fazerCopia, lerCopia } = ctx.f
+  const casa = { id: 'c1', nome: 'Loja', origem: 'https://loja.example', icone: 'https://loja.example/i.png' }
+  const c = mesclar({ casas: [casa], tema: 'escuro', tipos: { saque: { som: 'sino', volume: 0.5 } } })
+  const ida = JSON.parse(JSON.stringify(fazerCopia({ ...c, historico: ['segredo'] })))
+  assert.ok(!JSON.stringify(ida).includes('segredo'))
+  const volta = JSON.parse(JSON.stringify(lerCopia(ida)))
+  assert.deepEqual([volta.casas, volta.tema, volta.tipos.saque.som], [[casa], 'escuro', 'sino'])
+  const ruim = casas => lerCopia({ ronda: 1, config: { casas } })
+  assert.equal(ruim([{ id: 'x', origem: 'javascript:alert(1)' }, { id: 'y', origem: 'http://loja.example' }, null, { origem: 'file:///etc' }]), null)
+  assert.equal(lerCopia({ config: { casas: [casa] } }), null)
+  const r = ruim([{ ...casa, id: '"><b>', nome: 'n'.repeat(99), icone: 'https://outro.example/i.png' }, casa])
+  assert.deepEqual([r.casas.length, r.casas[0].nome.length, r.casas[0].icone, /^\w+$/.test(r.casas[0].id)], [1, 40, '', true])
 })
 
 test('a extensão usa o mesmo vigia do servidor', () => {

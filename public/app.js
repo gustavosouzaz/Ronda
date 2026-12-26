@@ -162,13 +162,14 @@ function leitura() {
     ? { estado: 'parado', ...(ok.length ? centro : { grande: 'Avisos parados' }), frase: paradas.length === 1 ? `${paradas[0].nome} parou. ${paradas[0].motivo}` : `${paradas.length} centrais pararam: ${paradas.map(c => c.nome).join(', ')}.` }
     : ok.length ? { estado: 'vigiando', ...centro, frase: olho }
       : lista.some(c => c.situacao === 'iniciando') ? { estado: 'vigiando', grande: 'Conectando', frase: '' }
+        : !lista.length && !st.eu.admin ? { estado: 'pausa', grande: 'Nada por aqui', frase: 'Peça a quem administra o Ronda para liberar um negócio para você.', semAcao: true }
         : { estado: 'pausa', grande: 'Vamos começar', frase: lista.length ? 'Entre em uma central para receber os avisos dela.' : 'Adicione uma central para receber os avisos dela.' }
   r.gira = ok.length > 0
 
   const semLogin = paradas.find(c => c.situacao === 'deslogado')
   // O botão sempre resolve o que a frase acima dele diz.
   if (semLogin) r.acao = [`Entrar em ${semLogin.nome}`, () => abrirCasa(semLogin.id)]
-  else if (!ok.length && !paradas.length && r.frase) {
+  else if (!ok.length && !paradas.length && r.frase && !r.semAcao) {
     const primeira = lista[0]
     r.acao = primeira ? [`Entrar em ${primeira.nome}`, () => abrirCasa(primeira.id)] : ['Adicionar central', abrirNova]
   } else if (push === 'falta' && !paradas.length && ok.length) {
@@ -309,6 +310,7 @@ function desenhar() {
 
   const foco = document.activeElement?.dataset?.foco
   desenharFiltro()
+  document.body.toggleAttribute('data-admin', st.eu.admin)
   const r = leitura()
   pintar(r.estado, !r.gira)
   arcos(naVista().map(c => semRede ? { situacao: '' } : c))
@@ -330,6 +332,7 @@ function desenhar() {
   desenharItens()
   desenharOpcoes()
   desenharGrupo()
+  desenharAcesso()
   $('#testar').hidden = push !== 'ligado' && push !== 'falta'
   $('#testar').textContent = push === 'falta' ? 'Ligar notificações' : 'Enviar aviso de teste'
   desenharCasa()
@@ -378,6 +381,11 @@ function desarmar() {
   $('#casaChave b').textContent = 'Gerar chave nova'
   $('#casaRemover span').textContent = 'Remover da lista'
   $('#grupoRemover span').textContent = 'Remover negócio'
+  $('#limparHistorico span').textContent = 'Apagar o histórico de avisos'
+  $('#sairApp span').textContent = 'Sair deste aparelho'
+  $('#pessoaSenha span').textContent = 'Gerar senha nova'
+  $('#pessoaRemover span').textContent = 'Remover pessoa'
+  $('#desligarOutros').textContent = 'Desconectar todos os outros'
 }
 // Entrar de novo dá trabalho (senha e código), então pede um segundo toque.
 function segundoToque(qual, onde, texto) {
@@ -393,8 +401,9 @@ function abrirOpcoes(id) {
   desarmar()
   $('#opcoesNome').textContent = c.nome
   $('#opcoesIcone').replaceChildren(marcaDe(c))
-  $('#casaSair').hidden = c.situacao === 'deslogado' || !!c.entrada
-  $('#casaChave').hidden = !c.entrada
+  $('#casaSair').hidden = c.situacao === 'deslogado' || !!c.entrada || !st.eu.admin
+  $('#casaChave').hidden = !c.entrada || !st.eu.admin
+  $('#casaRemover').hidden = !st.eu.admin
   desenharOpcoes()
   $('#janelaOpcoes').showModal()
 }
@@ -427,6 +436,116 @@ $('#opcoesGrupo').onchange = async e => {
   const id = opcoesDe
   if (e.target.value === '+') { $('#janelaOpcoes').close(); return abrirGrupo('', id) }
   await agir(`/api/casas/${id}/editar`, { grupo: e.target.value })
+}
+
+// ---- acesso: pessoas, aparelhos e senha ----
+function desenharAcesso() {
+  $('#quemSou').textContent = st.eu.dono ? 'Você entrou com a senha do dono.' : `Você entrou como ${st.eu.nome} (${st.eu.usuario}).`
+  $('#abrirSenha').hidden = st.eu.dono
+  $('#senhaCurta').hidden = !st.senhaCurta
+  if (!st.pessoas) return
+  $('#pessoas').replaceChildren(...(st.pessoas.length ? st.pessoas.map(p => {
+    const oque = p.admin ? 'Administra' : !p.grupos ? 'Vê tudo' : p.grupos.length ? p.grupos.map(g => st.grupos.find(x => x.id === g)?.nome).filter(Boolean).join(', ') : 'Ainda não vê nada'
+    return el('button', { type: 'button', className: 'item', onclick: () => abrirPessoa(p.id) }, el('span', { className: 'info' }, el('strong', { textContent: p.nome }), el('small', { textContent: `${p.usuario} · ${oque}` })))
+  }) : [el('p', { className: 'vazio', textContent: 'Por enquanto, todos usam a senha do dono e veem tudo.' })]))
+}
+$('#abrirPessoas').onclick = () => { $('#janelaAjustes').close(); $('#janelaPessoas').showModal() }
+
+let pessoaAberta = null
+let podeVer = [] // null = tudo
+function abrirPessoa(id) {
+  const p = st.pessoas.find(x => x.id === id)
+  pessoaAberta = id
+  podeVer = p ? p.grupos && [...p.grupos] : st.grupos.length ? [] : null
+  $('#janelaPessoas').close()
+  $('#formPessoa .erro').textContent = ''
+  $('#pessoaTitulo').textContent = p ? p.nome : 'Adicionar pessoa'
+  $('#pessoaNome').value = p?.nome || ''
+  $('#pessoaUsuario').value = p?.usuario || ''
+  $('#pessoaOpcoes').hidden = !p
+  marcar($('#pessoaAdmin'), p?.admin)
+  desarmar()
+  desenharPodeVer()
+  $('#janelaPessoa').showModal()
+}
+function desenharPodeVer() {
+  $('#pessoaVe').hidden = $('#pessoaAdmin').getAttribute('aria-checked') === 'true'
+  $('#pessoaGrupos').replaceChildren(
+    chaveLigada('Tudo', !podeVer, () => { podeVer = podeVer ? null : []; desenharPodeVer() }),
+    ...(podeVer ? st.grupos.map(g => chaveLigada(g.nome, podeVer.includes(g.id), () => { podeVer = podeVer.includes(g.id) ? podeVer.filter(x => x !== g.id) : [...podeVer, g.id]; desenharPodeVer() })) : []),
+    ...(podeVer && !st.grupos.length ? [el('p', { className: 'nota aEsquerda', textContent: 'Para liberar só uma parte, crie negócios em Ajustes e coloque as centrais neles.' })] : []))
+}
+$('#pessoaAdmin').onclick = () => { marcar($('#pessoaAdmin'), $('#pessoaAdmin').getAttribute('aria-checked') !== 'true'); desenharPodeVer() }
+$('#novaPessoa').onclick = () => abrirPessoa('')
+$('#formPessoa').onsubmit = async e => {
+  e.preventDefault()
+  $('#formPessoa .erro').textContent = ''
+  const admin = $('#pessoaAdmin').getAttribute('aria-checked') === 'true'
+  try {
+    st = await pedir(pessoaAberta ? `/api/pessoas/${pessoaAberta}/editar` : '/api/pessoas', { nome: $('#pessoaNome').value, usuario: $('#pessoaUsuario').value, admin, grupos: podeVer })
+    $('#janelaPessoa').close()
+    desenhar()
+    if (st.senhaNova) mostrarAcesso('Acesso criado')
+    else { recado('Salvo.'); $('#janelaPessoas').showModal() }
+  } catch (err) { $('#formPessoa .erro').textContent = err.message }
+}
+function mostrarAcesso(titulo) {
+  $('#acessoTitulo').textContent = titulo
+  $('#acessoTexto').textContent = `Ronda: ${location.origin}\nUsuário: ${st.usuarioNovo}\nSenha: ${st.senhaNova}`
+  delete st.senhaNova // não fica na memória do app depois de mostrada
+  $('#janelaAcesso').showModal()
+}
+$('#janelaAcesso').addEventListener('close', () => { $('#acessoTexto').textContent = '' })
+$('#copiarAcesso').onclick = () => copiar($('#acessoTexto').textContent, 'Acesso copiado.')
+$('#pessoaSenha').onclick = async () => {
+  if (!segundoToque('pessoaSenha', '#pessoaSenha span', 'Toque de novo: ela sai de todos os aparelhos')) return
+  if (await agir(`/api/pessoas/${pessoaAberta}/senha`, {})) { $('#janelaPessoa').close(); mostrarAcesso('Senha nova') }
+}
+$('#pessoaRemover').onclick = async () => {
+  if (!segundoToque('pessoaRemover', '#pessoaRemover span', 'Toque de novo para remover')) return
+  if (await agir(`/api/pessoas/${pessoaAberta}/remover`, {})) { $('#janelaPessoa').close(); recado('Acesso removido em todos os aparelhos dela.') }
+}
+
+async function desenharAparelhos() {
+  const { acessos } = await pedir('/api/acessos')
+  const quando = ms => Date.now() - ms < 900000 ? 'agora há pouco' : `${dia(ms).toLowerCase()}, ${new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+  $('#aparelhos').replaceChildren(...acessos.map(a => {
+    const info = el('span', { className: 'info' }, el('strong', { textContent: a.este ? `${a.nome} (este)` : a.nome }), el('small', { textContent: `${a.quem} · visto ${quando(a.visto)}${a.avisos ? '' : ' · sem avisos'}` }))
+    const b = el('button', { type: 'button', className: 'desligar', textContent: 'Desconectar', onclick: async () => { try { await pedir(`/api/acessos/${a.ref}/desligar`, {}); await desenharAparelhos(); recado('Aparelho desconectado.') } catch (e) { recado(e.message) } } })
+    b.setAttribute('aria-label', `Desconectar ${a.nome} de ${a.quem}`)
+    return el('div', { className: 'item' }, info, ...(a.este ? [] : [b]))
+  }))
+  $('#desligarOutros').hidden = acessos.length < 2
+}
+$('#abrirAparelhos').onclick = async () => {
+  try { await desenharAparelhos() } catch (e) { return recado(e.message) }
+  $('#janelaAjustes').close()
+  desarmar()
+  $('#janelaAparelhos').showModal()
+}
+$('#desligarOutros').onclick = async () => {
+  if (!segundoToque('outros', '#desligarOutros', st.eu.admin ? 'Toque de novo: todos vão ter de entrar outra vez' : 'Toque de novo para desconectar')) return
+  try { await pedir('/api/acessos/outros', {}); await desenharAparelhos(); recado('Só este aparelho continua conectado.') } catch (e) { recado(e.message) }
+}
+
+$('#abrirSenha').onclick = () => { $('#janelaAjustes').close(); $('#formSenha').reset(); $('#formSenha .erro').textContent = ''; $('#janelaSenha').showModal() }
+$('#formSenha').onsubmit = async e => {
+  e.preventDefault()
+  $('#formSenha .erro').textContent = ''
+  try { await pedir('/api/senha', { atual: $('#senhaAtual').value, nova: $('#senhaNova').value }); $('#janelaSenha').close(); $('#formSenha').reset(); recado('Senha trocada.') } catch (err) { $('#formSenha .erro').textContent = err.message }
+}
+$('#limparHistorico').onclick = async () => {
+  if (!segundoToque('historico', '#limparHistorico span', 'Toque de novo para apagar para todos')) return
+  if (await agir('/api/historico/limpar', {})) recado('Histórico apagado.')
+}
+$('#sairApp').onclick = async () => {
+  if (!segundoToque('sairApp', '#sairApp span', 'Toque de novo para sair')) return
+  try { await pedir('/api/sair', {}) } catch (e) { return recado(e.message) }
+  await inscricao?.unsubscribe().catch(() => {})
+  navigator.clearAppBadge?.().catch(() => {})
+  registro?.getNotifications().then(l => l.forEach(n => n.close())).catch(() => {})
+  try { localStorage.removeItem('negocio') } catch (e) { /* sem armazenamento */ }
+  location.reload()
 }
 
 // ---- negócio: criar e ajustar ----
@@ -486,6 +605,7 @@ $('#casaRemover').onclick = async () => {
 
 // ---- login em uma central ----
 function abrirCasa(id) {
+  if (!st.casas.some(c => c.id === id)) return
   casaAberta = id
   limparLogin()
   $('#casaIcone').replaceChildren(marcaDe(st.casas.find(c => c.id === id)))
@@ -683,6 +803,24 @@ $('#formCasa').onsubmit = async e => {
   botao.textContent = 'Adicionar'
 }
 
+// ---- aparência: um toque troca entre padrão, claro e escuro ----
+function desenharTema() {
+  const t = lerTema()
+  $('#tema use').setAttribute('href', `#i-${t}`)
+  $('#tema').title = TEMAS[t]
+  $('#tema').setAttribute('aria-label', `${TEMAS[t]}. Tocar para trocar`)
+}
+$('#tema').onclick = () => {
+  const lista = Object.keys(TEMAS)
+  const novo = lista[(lista.indexOf(lerTema()) + 1) % lista.length]
+  usarTema(novo)
+  desenharTema()
+  recado(TEMAS[novo])
+  pintar(document.body.dataset.estado, document.body.hasAttribute('data-parada')) // a barra do celular acompanha
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => pintar(document.body.dataset.estado, document.body.hasAttribute('data-parada')))
+desenharTema()
+
 // ---- ajustes ----
 $('#abrirAjustes').onclick = () => $('#janelaAjustes').showModal()
 $('#energia').onclick = () => { const ligado = !st.ligado; agir('/api/ajustes', { ligado }, s => { s.ligado = ligado }) }
@@ -792,13 +930,14 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); convite = e; 
 addEventListener('appinstalled', () => recado('Instalado. Abra o Ronda pelo ícone azul.'))
 
 // ---- entrada ----
+desarmar()
 $('#acesso').onsubmit = async e => {
   e.preventDefault()
   const botao = $('#acesso .principal')
   const erro = $('#acesso .erro')
   erro.textContent = ''
   botao.disabled = true
-  try { await pedir('/api/acesso', { senha: $('#senhaApp').value }); $('#acesso').reset(); await iniciar() } catch (err) {
+  try { await pedir('/api/acesso', { usuario: $('#usuarioApp').value, senha: $('#senhaApp').value }); $('#acesso').reset(); await iniciar() } catch (err) {
     erro.textContent = err.message
     $('#senhaApp').classList.add('treme')
     $('#senhaApp').select()

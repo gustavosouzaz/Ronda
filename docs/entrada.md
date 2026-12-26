@@ -58,7 +58,7 @@ Cuida de uma loja e de uma clínica ao mesmo tempo? Em **Ajustes › Criar negó
 - **Esconder detalhes sempre** vale para todos os aparelhos. Use em negócios com dados sensíveis, como saúde.
 - Cada central tem a própria chave, então o mesmo `id` em dois sistemas nunca se confunde.
 
-Negócios organizam a tela, não separam acessos: quem tem a senha do app vê todos. Para pessoas que não podem ver o negócio uma da outra, use um servidor para cada.
+Para cada pessoa ver só o negócio dela, crie um login em **Ajustes › Pessoas**. Quem entra com a senha do dono vê todos.
 
 ## Respostas
 
