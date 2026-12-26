@@ -116,16 +116,43 @@ function arcos(casas) {
 }
 
 // ---- leitura: transforma o estado em uma cor, uma frase e no máximo uma ação ----
+// Negócio na tela: filtra o anel, a lista e o histórico. Problema aparece sempre, de qualquer negócio.
+let filtro = ''
+try { filtro = localStorage.negocio || '' } catch (e) { /* sem armazenamento */ }
+const naVista = () => st.casas.filter(c => !filtro || c.grupo === filtro)
+function filtrar(id) {
+  filtro = id
+  try { localStorage.negocio = id } catch (e) { /* sem armazenamento */ }
+  desenhar()
+}
+const contar = casas => casas.reduce((n, c) => c.mudo || c.situacao !== 'ok' ? n : n + c.conversas + c.saques + (c.outros || 0), 0)
+function desenharFiltro() {
+  if (filtro && !st.grupos.some(g => g.id === filtro)) filtro = ''
+  $('#filtro').hidden = !st.grupos.length
+  const rolagem = $('#filtro').scrollLeft
+  $('#filtro').replaceChildren(...[{ id: '', nome: 'Todos' }, ...st.grupos].map(g => {
+    const casas = st.casas.filter(c => !g.id || c.grupo === g.id)
+    const sinal = casas.some(caiu) ? '!' : contar(casas) || ''
+    const b = el('button', { type: 'button', onclick: () => filtrar(g.id) }, g.nome, ...(sinal ? [el('b', { textContent: sinal })] : []))
+    b.setAttribute('aria-pressed', g.id === filtro)
+    b.dataset.foco = `filtro-${g.id}`
+    return b
+  }))
+  $('#filtro').scrollLeft = rolagem
+}
+
 const caiu = c => c.situacao === 'falha' || (c.situacao === 'deslogado' && !!c.motivo)
 function leitura() {
-  const ok = st.casas.filter(c => c.situacao === 'ok')
+  const lista = naVista()
+  const ok = lista.filter(c => c.situacao === 'ok')
   const paradas = st.casas.filter(caiu)
-  const conversas = ok.reduce((a, c) => a + c.conversas, 0)
-  const saques = ok.reduce((a, c) => a + c.saques, 0)
-  const outros = ok.reduce((a, c) => a + (c.outros || 0), 0)
+  const contam = ok.filter(c => !c.mudo)
+  const conversas = contam.reduce((a, c) => a + c.conversas, 0)
+  const saques = contam.reduce((a, c) => a + c.saques, 0)
+  const outros = contam.reduce((a, c) => a + (c.outros || 0), 0)
   const total = conversas + saques + outros
-  const centro = total ? { grande: String(total), numero: true, legenda: partes(conversas, saques, outros).join('\n') } : { grande: 'Tudo em dia' }
-  const olho = `De olho em ${plural(ok.length, 'central', 'centrais')}`
+  const centro = total ? { grande: String(total), numero: true, legenda: partes(conversas, saques, outros).join('\n') } : ok.length && !contam.length ? { grande: 'Silenciado' } : { grande: 'Tudo em dia' }
+  const olho = ok.length && !contam.length ? 'Aqui só a lista mostra o que está pendente' : `De olho em ${plural(ok.length, 'central', 'centrais')}`
 
   if (semRede) return { estado: 'pausa', grande: 'Sem conexão', frase: 'Tentando de novo.' }
   // Desligado só cala este aparelho: a vigia continua, então problema aparece na frente da pausa.
@@ -134,15 +161,15 @@ function leitura() {
   const r = paradas.length
     ? { estado: 'parado', ...(ok.length ? centro : { grande: 'Avisos parados' }), frase: paradas.length === 1 ? `${paradas[0].nome} parou. ${paradas[0].motivo}` : `${paradas.length} centrais pararam: ${paradas.map(c => c.nome).join(', ')}.` }
     : ok.length ? { estado: 'vigiando', ...centro, frase: olho }
-      : st.casas.some(c => c.situacao === 'iniciando') ? { estado: 'vigiando', grande: 'Conectando', frase: '' }
-        : { estado: 'pausa', grande: 'Vamos começar', frase: st.casas.length ? 'Entre em uma central para receber os avisos dela.' : 'Adicione uma central para receber os avisos dela.' }
+      : lista.some(c => c.situacao === 'iniciando') ? { estado: 'vigiando', grande: 'Conectando', frase: '' }
+        : { estado: 'pausa', grande: 'Vamos começar', frase: lista.length ? 'Entre em uma central para receber os avisos dela.' : 'Adicione uma central para receber os avisos dela.' }
   r.gira = ok.length > 0
 
   const semLogin = paradas.find(c => c.situacao === 'deslogado')
   // O botão sempre resolve o que a frase acima dele diz.
   if (semLogin) r.acao = [`Entrar em ${semLogin.nome}`, () => abrirCasa(semLogin.id)]
   else if (!ok.length && !paradas.length && r.frase) {
-    const primeira = st.casas[0]
+    const primeira = lista[0]
     r.acao = primeira ? [`Entrar em ${primeira.nome}`, () => abrirCasa(primeira.id)] : ['Adicionar central', abrirNova]
   } else if (push === 'falta' && !paradas.length && ok.length) {
     r.acao = ['Ligar notificações', ligarPush]
@@ -153,6 +180,10 @@ function leitura() {
 }
 
 function textoCasa(c) {
+  const t = situacaoCasa(c)
+  return c.mudo ? `${t} · Silenciada` : t
+}
+function situacaoCasa(c) {
   if (c.situacao === 'deslogado') return c.motivo || 'Falta entrar'
   if (c.situacao === 'ok') return partes(c.conversas, c.saques, c.outros).join(' e ') || (c.entrada && !c.ultimoOk ? 'Esperando o primeiro aviso' : 'Tudo em dia')
   return c.motivo || 'Conectando…'
@@ -178,7 +209,7 @@ function marcaDe(c) {
 function linhaCasa(c) {
   const falta = c.situacao === 'deslogado'
   const conteudo = [marcaDe(c), el('span', { className: 'info' }, el('strong', { textContent: c.nome }), el('small', { textContent: textoCasa(c) }))]
-  const classe = `item${caiu(c) ? ' ruim' : ''}${c.situacao === 'ok' && c.conversas + c.saques + (c.outros || 0) ? ' espera' : ''}`
+  const classe = `item${caiu(c) ? ' ruim' : ''}${c.mudo ? ' semAviso' : ''}${c.situacao === 'ok' && !c.mudo && c.conversas + c.saques + (c.outros || 0) ? ' espera' : ''}`
   // Conectada, o toque abre o painel; sem conta, abre o login.
   const l = falta ? el('button', { type: 'button', className: classe, onclick: () => abrirCasa(c.id) }, ...conteudo, el('span', { className: 'entrar', textContent: 'Entrar' }))
     : c.entrada ? el('button', { type: 'button', className: classe, onclick: () => abrirItens(c.id) }, ...conteudo)
@@ -196,7 +227,7 @@ function linhaAviso(h) {
   const casa = st.casas.find(c => c.id === h.casa)
   const conteudo = [
     simbolo(`i-${['mensagem', 'saque', 'deposito', 'falha'].includes(h.tipo) ? h.tipo : 'sino'}`, 'icone'),
-    el('span', { className: 'info' }, el('strong', { textContent: h.titulo }), el('small', { textContent: [h.casaNome, h.texto].filter(Boolean).join(' · ') })),
+    el('span', { className: 'info' }, el('strong', { textContent: h.titulo }), el('small', { textContent: [!filtro && st.grupos.find(g => g.id === casa?.grupo)?.nome, h.casaNome, h.texto].filter(Boolean).join(' · ') })),
     el('time', { textContent: new Date(h.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), dateTime: new Date(h.em).toISOString() }),
   ]
   const classe = `item${h.tipo === 'falha' ? ' falha' : ''}${!primeiroHistorico && !vistos.has(h.id) ? ' nova' : ''}`
@@ -216,17 +247,38 @@ function dia(ms) {
   if (d.toDateString() === ontem.toDateString()) return 'Ontem'
   return d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })
 }
+// Com negócios, a lista ganha um título para cada um. Sem nenhum, fica como sempre foi.
+function listaDeCasas() {
+  if (!st.grupos.length) return st.casas.map(linhaCasa)
+  const linhas = []
+  for (const g of [...st.grupos, null]) {
+    if (filtro && g?.id !== filtro) continue
+    const casas = st.casas.filter(c => (c.grupo || null) === (g ? g.id : null))
+    if (!g && !casas.length) continue
+    const titulo = el('div', { className: 'negocio' }, el('h3', { textContent: g ? g.nome : 'Sem negócio' }))
+    if (g) {
+      const mais = el('button', { type: 'button', className: 'mais', onclick: () => abrirGrupo(g.id) }, simbolo('i-pontos'))
+      mais.setAttribute('aria-label', `Opções do negócio ${g.nome}`)
+      mais.dataset.foco = `grupo-${g.id}`
+      titulo.append(mais)
+    }
+    linhas.push(titulo, ...(casas.length ? casas.map(linhaCasa) : [el('p', { className: 'vazio', textContent: 'Nenhuma central aqui. Adicione uma ou mova pelas opções dela.' })]))
+  }
+  return linhas
+}
 function desenharHistorico() {
+  const daVista = new Set(naVista().map(c => c.id))
   const itens = []
   let ultimoDia = 'Hoje'
   const chegou = !primeiroHistorico && st.historico.some(h => !vistos.has(h.id))
-  for (const h of st.historico) {
+  for (const h of st.historico.filter(x => !filtro || daVista.has(x.casa)).slice(0, 30)) {
     const d = dia(h.em)
     if (d !== ultimoDia) itens.push(el('h3', { textContent: d }))
     ultimoDia = d
     itens.push(linhaAviso(h))
   }
   primeiroHistorico = false
+  for (const h of st.historico) vistos.add(h.id)
   $('#historico').replaceChildren(...(itens.length ? itens : [el('p', { className: 'vazio', textContent: 'Mensagens, saques e depósitos novos aparecem aqui.' })]))
   if (chegou && !semMovimento()) {
     $('.eco').animate([{ opacity: 0.8, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.35)' }], { duration: 1100, easing: 'cubic-bezier(.2,.8,.3,1)' })
@@ -251,13 +303,15 @@ function desenhar() {
   acertarIcone()
   // Só redesenha quando algo mudou, para não atrapalhar quem está tocando.
   const { agora, aparelhos, abertos, ...resto } = st
-  const assinatura = JSON.stringify([resto, push, semRede, new Date().toDateString()], (k, v) => k === 'ultimoOk' ? !!v : v)
+  const assinatura = JSON.stringify([resto, filtro, push, semRede, new Date().toDateString()], (k, v) => k === 'ultimoOk' ? !!v : v)
   if (assinatura === ultimoDesenho) return
   ultimoDesenho = assinatura
 
+  const foco = document.activeElement?.dataset?.foco
+  desenharFiltro()
   const r = leitura()
   pintar(r.estado, !r.gira)
-  arcos(st.casas.map(c => semRede ? { situacao: '' } : c))
+  arcos(naVista().map(c => semRede ? { situacao: '' } : c))
   $('#grande').textContent = r.grande
   $('#grande').className = r.numero ? `numero${r.grande.length > 2 ? ' longo' : ''}` : r.grande === 'Tudo em dia' ? '' : 'discreto'
   $('#legenda').textContent = r.legenda || ''
@@ -265,17 +319,17 @@ function desenhar() {
   $('#proximo').hidden = !r.acao
   if (r.acao) { $('#proximo').textContent = r.acao[0]; $('#proximo').onclick = r.acao[1] }
 
-  const foco = document.activeElement?.dataset?.foco
-  $('#casas').replaceChildren(...(st.casas.length ? st.casas.map(linhaCasa) : [el('p', { className: 'vazio', textContent: 'Nenhuma central ainda.' })]))
+  $('#casas').replaceChildren(...(st.casas.length || st.grupos.length ? listaDeCasas() : [el('p', { className: 'vazio', textContent: 'Nenhuma central ainda.' })]))
   desenharHistorico()
   if (foco) document.querySelector(`[data-foco="${CSS.escape(foco)}"]`)?.focus({ preventScroll: true })
 
   marcar($('#energia'), st.ligado)
   $('#meusAvisos').hidden = push !== 'ligado' || semRede || !st.casas.some(c => c.situacao !== 'deslogado' || c.motivo)
-  desenharTiposLivres()
   for (const b of document.querySelectorAll('[data-tipo]')) marcar(b, st.tipos[b.dataset.tipo] !== false)
   marcar($('#discreto'), st.discreto)
   desenharItens()
+  desenharOpcoes()
+  desenharGrupo()
   $('#testar').hidden = push !== 'ligado' && push !== 'falta'
   $('#testar').textContent = push === 'falta' ? 'Ligar notificações' : 'Enviar aviso de teste'
   desenharCasa()
@@ -323,6 +377,7 @@ function desarmar() {
   $('#casaSair b').textContent = 'Sair da conta'
   $('#casaChave b').textContent = 'Gerar chave nova'
   $('#casaRemover span').textContent = 'Remover da lista'
+  $('#grupoRemover span').textContent = 'Remover negócio'
 }
 // Entrar de novo dá trabalho (senha e código), então pede um segundo toque.
 function segundoToque(qual, onde, texto) {
@@ -340,8 +395,79 @@ function abrirOpcoes(id) {
   $('#opcoesIcone').replaceChildren(marcaDe(c))
   $('#casaSair').hidden = c.situacao === 'deslogado' || !!c.entrada
   $('#casaChave').hidden = !c.entrada
+  desenharOpcoes()
   $('#janelaOpcoes').showModal()
 }
+const NOMES = { mensagem: 'Mensagens de clientes', saque: 'Saques para aprovar', deposito: 'Depósitos confirmados' }
+const silenciar = (chave, sim) => agir('/api/ajustes', { mudos: { [chave]: sim } })
+function chaveLigada(rotulo, ligada, aoTocar) {
+  const b = el('button', { type: 'button', className: 'chave', onclick: aoTocar })
+  b.setAttribute('role', 'switch')
+  b.setAttribute('aria-label', rotulo)
+  b.dataset.foco = `opcao-${rotulo}`
+  marcar(b, ligada)
+  return el('div', { className: 'linha' }, el('span', { textContent: rotulo }), b)
+}
+function desenharOpcoes() {
+  const c = opcoesDe && st.casas.find(x => x.id === opcoesDe)
+  if (!c) return
+  const g = $('#opcoesGrupo')
+  g.replaceChildren(new Option('Nenhum', ''), ...st.grupos.map(x => new Option(x.nome, x.id)), new Option('Criar negócio…', '+'))
+  g.value = c.grupo || ''
+  const grupoMudo = st.mudos?.[`g:${c.grupo}`]
+  marcar($('#opcoesAvisar'), !c.mudo)
+  $('#opcoesAvisar').disabled = !!grupoMudo
+  $('#r-casa small').textContent = grupoMudo ? 'O negócio todo está silenciado neste aparelho' : 'Só neste aparelho'
+  // Só os tipos que os ajustes gerais deixam passar: os outros já estão desligados para todas.
+  const tipos = c.mudo ? [] : c.tipos.filter(t => st.tipos[t.codigo] !== false)
+  $('#opcoesTipos').replaceChildren(...tipos.map(t => chaveLigada(NOMES[t.codigo] || t.nome, t.ligado, () => silenciar(`t:${c.id}:${t.codigo}`, t.ligado))))
+}
+$('#opcoesAvisar').onclick = () => { const c = st.casas.find(x => x.id === opcoesDe); silenciar(`c:${c.id}`, !c.mudo) }
+$('#opcoesGrupo').onchange = async e => {
+  const id = opcoesDe
+  if (e.target.value === '+') { $('#janelaOpcoes').close(); return abrirGrupo('', id) }
+  await agir(`/api/casas/${id}/editar`, { grupo: e.target.value })
+}
+
+// ---- negócio: criar e ajustar ----
+let grupoDe = null // null = janela fechada; '' = criando
+let casaDoGrupo = ''
+function abrirGrupo(id, casa = '') {
+  grupoDe = id
+  casaDoGrupo = casa
+  desarmar()
+  $('#formGrupo .erro').textContent = ''
+  $('#nomeGrupo').value = st.grupos.find(g => g.id === id)?.nome || ''
+  desenharGrupo()
+  $('#janelaGrupo').showModal()
+}
+$('#janelaGrupo').addEventListener('close', () => { grupoDe = null; desarmar() })
+function desenharGrupo() {
+  if (grupoDe === null) return
+  const g = st.grupos.find(x => x.id === grupoDe)
+  $('#grupoTitulo').textContent = g ? g.nome : 'Criar negócio'
+  $('#grupoOpcoes').hidden = !g
+  if (!g) return
+  marcar($('#grupoAvisar'), !st.mudos?.[`g:${g.id}`])
+  marcar($('#grupoDiscreto'), g.discreto)
+}
+$('#grupoAvisar').onclick = () => silenciar(`g:${grupoDe}`, !st.mudos?.[`g:${grupoDe}`])
+$('#grupoDiscreto').onclick = () => agir(`/api/grupos/${grupoDe}/editar`, { discreto: !st.grupos.find(g => g.id === grupoDe).discreto })
+$('#grupoRemover').onclick = async () => {
+  if (!segundoToque('grupo', '#grupoRemover span', 'Toque de novo para remover')) return
+  if (await agir(`/api/grupos/${grupoDe}/remover`, {})) $('#janelaGrupo').close()
+}
+$('#formGrupo').onsubmit = async e => {
+  e.preventDefault()
+  $('#formGrupo .erro').textContent = ''
+  try {
+    st = await pedir(grupoDe ? `/api/grupos/${grupoDe}/editar` : '/api/grupos', { nome: $('#nomeGrupo').value, ...(casaDoGrupo && { casa: casaDoGrupo }) })
+    $('#janelaGrupo').close()
+    desenhar()
+  } catch (err) { $('#formGrupo .erro').textContent = err.message }
+}
+$('#novoGrupo').onclick = () => { $('#janelaAjustes').close(); abrirGrupo('') }
+
 $('#janelaOpcoes').addEventListener('close', () => { opcoesDe = null; desarmar() })
 $('#casaSair').onclick = async () => {
   if (!segundoToque('sair', '#casaSair b', 'Toque de novo para sair')) return
@@ -525,21 +651,6 @@ function desenharItens() {
     return el('div', { className: 'central' }, i.link ? el('a', { className: 'item', href: i.link, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo) : el('div', { className: 'item' }, ...conteudo), feito)
   }) : [el('p', { className: 'vazio', textContent: c.ultimoOk ? 'Nada pendente.' : 'O seu sistema ainda não mandou nada. Perdeu a chave? Gere outra nas opções da central.' })]))
 }
-function desenharTiposLivres() {
-  const atuais = [...document.querySelectorAll('#tipos [data-livre]')].map(x => x.dataset.livre).join()
-  if (atuais === st.tiposLivres.map(t => t.codigo).join()) return
-  document.querySelectorAll('#tipos [data-livre]').forEach(x => x.remove())
-  for (const t of st.tiposLivres) {
-    const b = el('button', { type: 'button', className: 'chave', onclick: () => trocarTipo(t.codigo) })
-    b.setAttribute('role', 'switch')
-    b.setAttribute('aria-label', t.nome)
-    b.dataset.tipo = t.codigo
-    const linha = el('div', { className: 'linha' }, el('span', { textContent: t.nome }), b)
-    linha.dataset.livre = t.codigo
-    $('#tipos').append(linha)
-  }
-}
-
 // ---- central nova ----
 let novaEntrada = false
 function escolherCentral(qual) {
@@ -561,10 +672,10 @@ $('#formCasa').onsubmit = async e => {
   botao.textContent = 'Conferindo…'
   try {
     if (novaEntrada) {
-      st = await pedir('/api/casas', { entrada: true, nome: $('#nomeCasa').value })
+      st = await pedir('/api/casas', { entrada: true, nome: $('#nomeCasa').value, grupo: filtro })
       $('#janelaNova').close()
       mostrarChave()
-    } else st = await pedir('/api/casas', { nome: $('#nomeCasa').value, endereco: $('#enderecoCasa').value.trim() })
+    } else st = await pedir('/api/casas', { nome: $('#nomeCasa').value, endereco: $('#enderecoCasa').value.trim(), grupo: filtro })
     desenhar()
     if (!novaEntrada && $('#janelaNova').open) { $('#janelaNova').close(); abrirCasa(st.casas.at(-1).id) } // já emenda no login
   } catch (err) { $('#formCasa .erro').textContent = err.message }

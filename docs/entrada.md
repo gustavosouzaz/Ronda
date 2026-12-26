@@ -37,7 +37,7 @@ curl -X POST https://seu-ronda/api/entrada \
 | `status` | Não | `pendente` (padrão), `resolvido` ou `aviso` (só informa, não fica pendente) |
 | `titulo` | Sim, menos em `resolvido` | Até 100 caracteres |
 | `texto` | Não | Até 140 caracteres |
-| `tipo` | Não | A categoria, como `Pedido novo`. Vira um botão de ligar e desligar nos ajustes de cada aparelho |
+| `tipo` | Não | A categoria, como `Pedido novo`. Vira um botão de ligar e desligar nas opções daquela central, por aparelho |
 | `link` | Não | Endereço `http(s)` que abre ao tocar no item dentro do app |
 
 ## Bom saber
@@ -47,6 +47,18 @@ curl -X POST https://seu-ronda/api/entrada \
 - **Limites por sistema:** 120 pedidos por minuto, 500 pendências e 20 tipos.
 - **A chave só serve para mandar avisos.** Não lê nada nem abre o app. Guarde numa variável de ambiente do servidor, nunca no JavaScript da página.
 - **Ferramenta que só aceita um endereço?** Use `https://seu-ronda/api/entrada/SUA_CHAVE`. Prefira o cabeçalho quando puder, porque endereços costumam ficar em registros de acesso.
+
+## Vários negócios
+
+Cuida de uma loja e de uma clínica ao mesmo tempo? Em **Ajustes › Criar negócio**, crie um para cada e mova as centrais pelos três pontinhos.
+
+- O alto da tela ganha um filtro com o número de cada negócio. Um **!** mostra qual tem problema.
+- O aviso diz de onde veio: `Loja · Estoque: Camiseta azul: 2 unidades`.
+- Cada aparelho pode silenciar um negócio, uma central ou só um tipo de aviso de uma central. O silenciado continua na lista, mas não avisa nem conta no ícone.
+- **Esconder detalhes sempre** vale para todos os aparelhos. Use em negócios com dados sensíveis, como saúde.
+- Cada central tem a própria chave, então o mesmo `id` em dois sistemas nunca se confunde.
+
+Negócios organizam a tela, não separam acessos: quem tem a senha do app vê todos. Para pessoas que não podem ver o negócio uma da outra, use um servidor para cada.
 
 ## Respostas
 

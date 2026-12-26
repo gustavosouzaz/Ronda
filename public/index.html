@@ -59,6 +59,7 @@
 </header>
 
 <section id="campo">
+  <div id="filtro" class="so-painel" role="group" aria-label="Negócio na tela" hidden></div>
   <div id="anel">
     <svg viewBox="0 0 200 200" aria-hidden="true">
       <circle class="eco" cx="100" cy="100" r="86"/>
@@ -168,9 +169,33 @@
 <dialog id="janelaOpcoes" aria-labelledby="opcoesNome">
   <div class="quem"><span id="opcoesIcone"></span><h2 id="opcoesNome" tabindex="-1" autofocus></h2></div>
   <div class="lista">
+    <div class="linha"><label for="opcoesGrupo">Negócio</label><select id="opcoesGrupo"></select></div>
+    <div class="linha"><span id="r-casa">Receber avisos daqui<small>Só neste aparelho</small></span><button id="opcoesAvisar" type="button" role="switch" class="chave" aria-labelledby="r-casa"></button></div>
+  </div>
+  <div id="opcoesTipos" class="lista"></div>
+  <div class="lista">
     <button id="casaSair" type="button" class="linha comIcone"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sair"/></svg><span><b></b><small>Os avisos dela param</small></span></button>
     <button id="casaChave" type="button" class="linha comIcone"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chave"/></svg><span><b></b><small>A chave atual para de funcionar</small></span></button>
     <button id="casaRemover" type="button" class="linha comIcone perigo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-remover"/></svg><span></span></button>
+  </div>
+</dialog>
+
+<dialog id="janelaGrupo" class="alta" aria-labelledby="grupoTitulo">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <h2 id="grupoTitulo" tabindex="-1" autofocus></h2>
+  <form id="formGrupo">
+    <label for="nomeGrupo">Nome do negócio</label>
+    <input id="nomeGrupo" maxlength="30" autocomplete="off" enterkeyhint="done" placeholder="Loja, clínica...">
+    <p class="erro" role="alert"></p>
+    <button class="principal">Salvar</button>
+  </form>
+  <div id="grupoOpcoes">
+    <div class="lista">
+      <div class="linha"><span id="r-grupo">Receber avisos deste negócio<small>Só neste aparelho</small></span><button id="grupoAvisar" type="button" role="switch" class="chave" aria-labelledby="r-grupo"></button></div>
+      <div class="linha"><span id="r-grupoDiscreto">Esconder detalhes sempre<small>Para todos os aparelhos. Bom para dados de saúde</small></span><button id="grupoDiscreto" type="button" role="switch" class="chave" aria-labelledby="r-grupoDiscreto"></button></div>
+      <button id="grupoRemover" type="button" class="linha comIcone perigo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-remover"/></svg><span></span></button>
+    </div>
+    <p class="nota aEsquerda">Remover o negócio não apaga as centrais. Elas só ficam sem grupo.</p>
   </div>
 </dialog>
 
@@ -220,6 +245,7 @@
     <div class="linha"><span id="r-saque">Saques para aprovar</span><button data-tipo="saque" type="button" role="switch" class="chave" aria-labelledby="r-saque"></button></div>
     <div class="linha"><span id="r-deposito">Depósitos confirmados</span><button data-tipo="deposito" type="button" role="switch" class="chave" aria-labelledby="r-deposito"></button></div>
   </div>
+  <p class="nota aEsquerda">Vale para todas as centrais. Para mudar só uma, toque nos três pontinhos dela.</p>
   <h3>Privacidade</h3>
   <div class="lista">
     <div class="linha"><span id="r-discreto">Esconder detalhes nos avisos<small>Sem nome de cliente, texto nem valor na tela bloqueada</small></span><button id="discreto" type="button" role="switch" class="chave" aria-labelledby="r-discreto"></button></div>
@@ -228,6 +254,10 @@
   <h3>Centrais</h3>
   <div class="lista">
     <button id="novaCasa" type="button" class="linha"><span>Adicionar outra central de atendimento</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mais"/></svg></button>
+  </div>
+  <h3>Negócios</h3>
+  <div class="lista">
+    <button id="novoGrupo" type="button" class="linha"><span>Criar negócio<small>Separe a loja da clínica, por exemplo</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mais"/></svg></button>
   </div>
   <button id="testar" type="button" class="secundario">Enviar aviso de teste</button>
 </dialog>

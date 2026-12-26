@@ -44,11 +44,18 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   d.sessoes = d.sessoes || {}
   d.estado = d.estado || {}
   d.historico = d.historico || []
+  d.grupos = d.grupos || [] // negócios: loja, clínica... cada central pode ficar em um
   cofre.gravar()
   const vapidDetails = { subject: contato, ...d.vapid }
   const chaveCookie = crypto.scryptSync(`${segredo}|${senhaApp}`, 'ronda-cookie', 32) // trocar a senha derruba os acessos
   const vigias = {}
   const prefDe = id => d.prefs[id] || PREF_PADRAO
+  // Escolhas por negócio (g:), por central (c:) e por tipo numa central (t:), guardadas só quando a pessoa silencia.
+  const mudo = (p, c) => !!(p.mudos && ((c.grupo && p.mudos[`g:${c.grupo}`]) || p.mudos[`c:${c.id}`]))
+  const tiposDaCasa = c => c.entrada ? Object.keys(vigias[c.id]?.nomes || {}) : TIPOS
+  const tiposDe = (p, c, silencio = mudo(p, c)) => Object.fromEntries([...TIPOS, ...tiposDaCasa(c)].map(t => [t, !silencio && p.tipos[t] !== false && !p.mudos?.[`t:${c.id}:${t}`]]))
+  const grupoDe = c => c && d.grupos.find(g => g.id === c.grupo)
+  function esquecerMudos(eh) { for (const p of Object.values(d.prefs)) for (const k of Object.keys(p.mudos || {})) if (eh(k)) delete p.mudos[k] }
   const prefDoAparelho = a => a.id ? prefDe(a.id) : d.antigo || PREF_PADRAO
   // O servidor vigia tudo o que algum aparelho quer, mesmo pausado: assim a sessão não vence e o problema aparece.
   function tiposVigiados() {
@@ -58,7 +65,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
 
   // ---- push ----
   async function mandar(aviso, quem = () => true, ttl = 3600, topic) {
-    const { oculto, ...resto } = aviso // oculto: o que aparece para quem escondeu os detalhes
+    const { oculto, sempreOculto, ...resto } = aviso // oculto: o que aparece para quem escondeu os detalhes
     const alvos = d.aparelhos.filter(quem)
     const r = await Promise.all(alvos.map(async a => {
       for (let tentativa = 0; tentativa < 3; tentativa++) {
@@ -69,7 +76,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
           const lista = abertos(p)
           const cabe = JSON.stringify(lista).length <= MAX_ABERTOS
           // urgency high: entrega na hora mesmo com o aparelho em repouso. topic: parado na fila, só o último vale.
-          await enviarPush(a, JSON.stringify({ ...resto, ...(p.discreto && oculto), em: Date.now(), numero: a.numero, ...(cabe && { abertos: lista }) }), { vapidDetails, TTL: ttl, urgency: 'high', timeout: 10000, ...(topic && { topic }) })
+          await enviarPush(a, JSON.stringify({ ...resto, ...((p.discreto || sempreOculto) && oculto), em: Date.now(), numero: a.numero, ...(cabe && { abertos: lista }) }), { vapidDetails, TTL: ttl, urgency: 'high', timeout: 10000, ...(topic && { topic }) })
           return true
         } catch (e) {
           a.numero = null // não chegou: tenta de novo depois
@@ -97,12 +104,12 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   function pendentes(p) {
     if (!p.ligado) return 0
     return d.casas.reduce((n, c) => {
-      if (vigias[c.id]?.contar) return n + vigias[c.id].contar(p.tipos)
+      if (vigias[c.id]?.contar) return n + vigias[c.id].contar(tiposDe(p, c))
       const r = vigias[c.id]?.resumo()
-      return !r || r.situacao === 'deslogado' ? n : n + (p.tipos.mensagem ? r.conversas : 0) + (p.tipos.saque ? r.saques : 0)
+      return !r || r.situacao === 'deslogado' ? n : n + (tiposDe(p, c).mensagem ? r.conversas : 0) + (tiposDe(p, c).saque ? r.saques : 0)
     }, 0)
   }
-  const abertos = p => p.ligado ? d.casas.flatMap(c => (vigias[c.id]?.abertos(p.tipos) || []).map(i => `${c.id}.${i}`)) : []
+  const abertos = p => p.ligado ? d.casas.flatMap(c => (vigias[c.id]?.abertos(tiposDe(p, c)) || []).map(i => `${c.id}.${i}`)) : []
   // Com o app na tela, ele mesmo acerta o ícone e confirma em /api/icone. Se fechar antes de confirmar, o push acerta.
   const naTela = new Map() // id do aparelho -> última consulta
   const folgaDaTela = a => a.id && naTela.has(a.id) ? Math.max(0, naTela.get(a.id) + abertoMs - Date.now()) : 0
@@ -128,16 +135,25 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     }
   }
 
-  // Problema chega a todos, até a quem desligou os avisos. O resto respeita a escolha de cada aparelho.
-  const quer = (a, tipo) => { const p = prefDoAparelho(a); return tipo === 'falha' || (p.ligado && p.tipos[tipo] !== false) }
+  // Problema chega até a quem desligou os avisos, menos a quem silenciou aquela central. Se todos silenciaram, chega a todos.
+  function quer(a, ev) {
+    const p = prefDoAparelho(a)
+    const c = d.casas.find(x => x.id === ev.casa)
+    if (ev.tipo === 'falha') return !c || !mudo(p, c) || d.aparelhos.every(x => mudo(prefDoAparelho(x), c))
+    return p.ligado && (c ? tiposDe(p, c)[ev.tipo] !== false : p.tipos[ev.tipo] !== false)
+  }
   function emitir(ev, menos = '') {
     d.historico.unshift({ id: crypto.randomUUID(), ...ev })
     d.historico.length = Math.min(d.historico.length, 200)
     cofre.salvar()
-    const aviso = { id: d.historico[0].id, tipo: ev.tipo, titulo: ev.casaNome ? `${ev.casaNome}: ${ev.titulo}` : ev.titulo, texto: ev.texto || '', casa: ev.casa, ...(ev.item && { chave: `${ev.casa}.${ev.item}` }) }
-    if (ev.tipo !== 'falha') aviso.oculto = { titulo: `${ev.casaNome}: ${OCULTO[ev.tipo] || ev.tipoNome}`, texto: 'Abra o Ronda para ver.' }
+    // Com vários negócios, o aviso diz de qual deles é.
+    const g = grupoDe(d.casas.find(c => c.id === ev.casa))
+    const dono = g && !ev.casaNome.toLowerCase().includes(g.nome.toLowerCase()) ? `${g.nome} · ${ev.casaNome}` : ev.casaNome
+    const aviso = { id: d.historico[0].id, tipo: ev.tipo, titulo: dono ? `${dono}: ${ev.titulo}` : ev.titulo, texto: ev.texto || '', casa: ev.casa, ...(ev.item && { chave: `${ev.casa}.${ev.item}` }) }
+    if (ev.tipo !== 'falha') aviso.sempreOculto = !!g?.discreto
+    if (ev.tipo !== 'falha') aviso.oculto = { titulo: `${dono}: ${OCULTO[ev.tipo] || ev.tipoNome}`, texto: 'Abra o Ronda para ver.' }
     // Espera a consulta terminar de atualizar as listas, para o número sair certo.
-    setImmediate(() => mandar(aviso, a => quer(a, ev.tipo) && !(menos && a.id === menos), ev.tipo === 'falha' ? 86400 : 3600))
+    setImmediate(() => mandar(aviso, a => quer(a, ev) && !(menos && a.id === menos), ev.tipo === 'falha' ? 86400 : 3600))
   }
 
   // ---- casas ----
@@ -182,7 +198,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       if (Date.now() - lembrado[casa.id] < lembreteMs) continue
       lembrado[casa.id] = Date.now()
       // Lembrete só para quem está com os avisos ligados: quem desligou já recebeu o primeiro.
-      mandar({ id: crypto.randomUUID(), titulo: `${casa.nome}: continua sem avisos`, texto: v.situacao === 'deslogado' ? `${v.motivo} Abra o Ronda e entre de novo.` : v.motivo, casa: casa.id }, a => prefDoAparelho(a).ligado)
+      mandar({ id: crypto.randomUUID(), titulo: `${casa.nome}: continua sem avisos`, texto: v.situacao === 'deslogado' ? `${v.motivo} Abra o Ronda e entre de novo.` : v.motivo, casa: casa.id }, a => prefDoAparelho(a).ligado && quer(a, { tipo: 'falha', casa: casa.id }))
     }
   }, rotinaMs)
 
@@ -212,12 +228,20 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     if (d.aparelhos.some(a => id && a.id === id)) naTela.set(id, Date.now())
     return montarEstado(id, pendentes(prefDe(id)))
   }
-  const tiposLivres = () => Object.assign({}, ...Object.values(vigias).map(v => v.nomes || {}))
+  // Cada central como este aparelho a vê: silenciada continua mostrando o que tem, só não avisa nem conta no ícone.
+  function casaPara({ hashChave, ...c }, p) {
+    const t = tiposDe(p, c, false)
+    const r = vigias[c.id].resumo(t)
+    return { ...c, ...r, conversas: t.mensagem ? r.conversas : 0, saques: t.saque ? r.saques : 0, mudo: mudo(p, c), tipos: tiposDaCasa(c).map(codigo => ({ codigo, nome: vigias[c.id].nomes?.[codigo] || '', ligado: !p.mudos?.[`t:${c.id}:${codigo}`] })) }
+  }
+  function noHistorico(h, p) {
+    const c = d.casas.find(x => x.id === h.casa)
+    return h.tipo === 'falha' || (c ? tiposDe(p, c) : p.tipos)[h.tipo] !== false
+  }
   const montarEstado = (id, numero) => ({
     ...prefDe(id), pendentes: numero, abertos: abertos(prefDe(id)), inscrito: d.aparelhos.some(a => a.id === id), aparelhos: d.aparelhos.length, chavePush: d.vapid.publicKey, agora: Date.now(),
-    historico: d.historico.filter(h => h.tipo === 'falha' || prefDe(id).tipos[h.tipo] !== false).slice(0, 30),
-    casas: d.casas.map(({ hashChave, ...c }) => ({ ...c, ...vigias[c.id].resumo(prefDe(id).tipos) })),
-    tiposLivres: Object.entries(tiposLivres()).map(([codigo, nome]) => ({ codigo, nome })),
+    historico: d.historico.filter(h => noHistorico(h, prefDe(id))).slice(0, d.grupos.length ? 100 : 30),
+    casas: d.casas.map(c => casaPara(c, prefDe(id))), grupos: d.grupos,
   })
 
   function guardarPref(id, p) {
@@ -291,20 +315,59 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     if (chave === 'POST /api/ajustes') {
       if (!id) return responder(400, { erro: 'Feche o Ronda e abra de novo.' }) // página de uma versão antiga
       const p = structuredClone(prefDe(id))
-      for (const t of [...TIPOS, ...Object.keys(tiposLivres())]) if (typeof b[t] === 'boolean') p.tipos[t] = b[t]
+      for (const t of TIPOS) if (typeof b[t] === 'boolean') p.tipos[t] = b[t]
       if (typeof b.ligado === 'boolean') p.ligado = b.ligado
       if (typeof b.discreto === 'boolean') p.discreto = b.discreto
+      for (const [k, v] of Object.entries(b.mudos && typeof b.mudos === 'object' ? b.mudos : {})) {
+        const [, letra, alvo, tipo] = /^([gct]):(\w+)(?::([\w-]+))?$/.exec(k) || []
+        const c = d.casas.find(x => x.id === alvo)
+        const existe = letra === 'g' ? !tipo && d.grupos.some(g => g.id === alvo) : letra === 'c' ? !tipo && c : letra === 't' && c && tiposDaCasa(c).includes(tipo)
+        if (!existe) return responder(400, { erro: 'Essa opção não existe mais. Abra o Ronda de novo.' })
+        p.mudos = p.mudos || {}
+        if (v === true) p.mudos[k] = true
+        else delete p.mudos[k]
+      }
       guardarPref(id, p)
       cofre.salvar()
       conferirNumero()
       return responder(200, estado(id))
     }
+    // Negócios: criar, mudar e remover. Remover um negócio solta as centrais dele, sem apagar nenhuma.
+    const mg = /^POST \/api\/grupos(?:\/(\w+)\/(editar|remover))?$/.exec(chave)
+    if (mg) {
+      const g = mg[1] && d.grupos.find(x => x.id === mg[1])
+      if (mg[1] && !g) return responder(404, { erro: 'Não encontrado.' })
+      if (mg[2] === 'remover') {
+        d.grupos = d.grupos.filter(x => x !== g)
+        for (const c of d.casas) if (c.grupo === g.id) delete c.grupo
+        esquecerMudos(k => k === `g:${g.id}`)
+      } else {
+        if (!g || b.nome !== undefined) {
+          const nome = String(b.nome || '').trim().slice(0, 30)
+          if (!nome) return responder(400, { erro: 'Dê um nome ao negócio.' })
+          if (d.grupos.some(x => x !== g && x.nome.toLowerCase() === nome.toLowerCase())) return responder(400, { erro: 'Já existe um negócio com esse nome.' })
+          if (!g && d.grupos.length >= 20) return responder(400, { erro: 'Limite de 20 negócios.' })
+          if (g) g.nome = nome
+          else {
+            const novo = { id: `g${Date.now()}${crypto.randomInt(1000)}`, nome }
+            d.grupos.push(novo)
+            const c = b.casa && d.casas.find(x => x.id === b.casa)
+            if (c) c.grupo = novo.id
+          }
+        }
+        if (g && typeof b.discreto === 'boolean') g.discreto = b.discreto
+      }
+      cofre.salvar()
+      conferirNumero()
+      return responder(200, estado(id))
+    }
+    const grupoPedido = d.grupos.some(g => g.id === b.grupo) ? { grupo: b.grupo } : {}
     if (chave === 'POST /api/casas' && b.entrada === true) {
       const nome = String(b.nome || '').trim().slice(0, 40)
       if (!nome) return responder(400, { erro: 'Dê um nome para reconhecer os avisos.' })
       if (d.casas.length >= 20) return responder(400, { erro: 'Limite de 20 centrais.' })
       const segredoNovo = novaChave()
-      const casa = { id: `casa${Date.now()}`, nome, entrada: true, hashChave: hash(segredoNovo) }
+      const casa = { id: `casa${Date.now()}`, nome, ...grupoPedido, entrada: true, hashChave: hash(segredoNovo) }
       d.casas.push(casa)
       montar(casa)
       cofre.salvar()
@@ -320,7 +383,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       if (problema) return responder(400, { erro: problema })
       const nome = String(b.nome || '').trim().slice(0, 40) || await marca.nome(origem) || new URL(origem).hostname
       if (recusa()) return responder(400, { erro: recusa() }) // outro pedido pode ter entrado durante a checagem
-      const casa = { id: `casa${Date.now()}`, nome, origem }
+      const casa = { id: `casa${Date.now()}`, nome, origem, ...grupoPedido }
       d.casas.push(casa)
       montar(casa)
       cofre.salvar()
@@ -335,9 +398,24 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       res.writeHead(200, { 'content-type': i.tipo, 'cache-control': 'private, max-age=86400', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" })
       return res.end(i.corpo)
     }
-    const m = /^POST \/api\/casas\/(\w+)\/(entrar|sair|remover|chave|resolver)$/.exec(chave)
+    const m = /^POST \/api\/casas\/(\w+)\/(entrar|sair|remover|chave|resolver|editar)$/.exec(chave)
     const casa = m && d.casas.find(c => c.id === m[1])
     if (!casa) return responder(404, { erro: 'Não encontrado.' })
+    if (m[2] === 'editar') {
+      if (b.nome !== undefined) {
+        const nome = String(b.nome).trim().slice(0, 40)
+        if (!nome) return responder(400, { erro: 'O nome não pode ficar vazio.' })
+        casa.nome = nome // o vigia usa este mesmo objeto
+      }
+      if (b.grupo === '') delete casa.grupo
+      else if (b.grupo !== undefined) {
+        if (!grupoPedido.grupo) return responder(400, { erro: 'Esse negócio não existe mais.' })
+        casa.grupo = b.grupo
+      }
+      cofre.salvar()
+      conferirNumero()
+      return responder(200, estado(id))
+    }
     if (!!casa.entrada !== ['chave', 'resolver'].includes(m[2]) && m[2] !== 'remover') return responder(400, { erro: 'Essa central não tem essa opção.' })
     if (m[2] === 'chave') {
       const segredoNovo = novaChave()
@@ -370,6 +448,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       vigias[casa.id].desligar()
       delete vigias[casa.id]; delete d.sessoes[casa.id]; delete d.estado[casa.id]; delete icones[casa.id]
       d.casas = d.casas.filter(c => c !== casa)
+      esquecerMudos(k => k === `c:${casa.id}` || k.startsWith(`t:${casa.id}:`))
       parou('removida da lista', 'Você tirou esta central do Ronda. Os avisos dela pararam.')
     }
     cofre.salvar()

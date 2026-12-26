@@ -543,6 +543,7 @@ test('entrada: recusa pedido torto, link perigoso e excesso', async t => {
   await c.manda({ id: 1, titulo: 'x', link: 'javascript:alert(1)', tipo: '__proto__' })
   const casa = (await c.pedir('/api/estado')).casas.find(x => x.id === c.id)
   assert.deepEqual([casa.itens[0].link, casa.itens[0].tipo], ['', 'x-proto'])
+  assert.equal((await c.manda({ id: 2, titulo: 'y', tipo: 'constructor' })).status, 200)
   const r = await Promise.all(Array.from({ length: 130 }, () => c.manda({ id: 1, status: 'resolvido' })))
   assert.ok(r.some(x => x.status === 429))
 })
@@ -551,11 +552,11 @@ test('entrada: tipo livre pode ser desligado por aparelho; marcar resolvido no a
   const c = await comEntrada(t)
   await c.manda({ id: 1, tipo: 'Pedido novo', titulo: 'A' }); await c.manda({ id: 2, tipo: 'Estoque', titulo: 'B' })
   await ate(() => c.pushes.length === 2)
-  let e = await c.pedir('/api/ajustes', { 'x-estoque': false }, DE.eu)
-  assert.deepEqual([e.pendentes, e.tiposLivres.map(x => x.nome).sort()], [1, ['Estoque', 'Pedido novo']])
+  let e = await c.pedir('/api/ajustes', { mudos: { [`t:${c.id}:x-estoque`]: true } }, DE.eu)
+  assert.deepEqual([e.pendentes, e.casas.find(x => x.id === c.id).tipos.map(x => [x.nome, x.ligado])], [1, [['Pedido novo', true], ['Estoque', false]]])
   await c.manda({ id: 3, tipo: 'Estoque', titulo: 'C' }); await dormir(150)
   assert.ok(!c.pushes.some(x => /: C$/.test(x.titulo)))
-  const item = e.casas.find(x => x.id === c.id).itens[0].chave
+  const item = e.casas.find(x => x.id === c.id).itens.find(i => i.titulo === 'A').chave
   e = await c.pedir(`/api/casas/${c.id}/resolver`, { item }, DE.eu)
   assert.equal(e.pendentes, 0)
 })
@@ -571,6 +572,73 @@ test('esconder detalhes: nome, texto e valor não saem no push; problema continu
   assert.doesNotMatch(JSON.stringify(meus().map(x => [x.titulo, x.texto, x.oculto])), /Ana|Rua|s7|u8|10,00|oi/)
   c.p.sessaoValida = false
   await ate(() => meus().some(x => /Entre de novo/.test(x.titulo)))
+})
+
+// Loja, clínica e cassino no mesmo Ronda.
+async function tresNegocios(t) {
+  const c = await montar(t, { numeroMs: 40 }); await trio(c)
+  const lojas = {}
+  for (const nome of ['Loja', 'Clínica', 'Cassino']) {
+    const g = (await c.pedir('/api/grupos', { nome }, DE.eu)).grupos.at(-1).id
+    const r = await c.pedir('/api/casas', { entrada: true, nome: 'Sistema', grupo: g }, DE.eu)
+    lojas[nome] = { g, id: r.casaNova, manda: corpo => c.pedir('/api/entrada', corpo, { cookie: '', authorization: `Bearer ${r.chaveNova}` }) }
+    await dormir(3)
+  }
+  await c.pedir('/api/icone', { numero: 0, saindo: true }, DE.eu)
+  return { c, ...lojas }
+}
+
+test('negócios: o mesmo id e o mesmo tipo em dois negócios não se misturam', async t => {
+  const { c, Loja, Clínica } = await tresNegocios(t)
+  await Loja.manda({ id: 1, tipo: 'Estoque', titulo: 'Camiseta' }); await Clínica.manda({ id: 1, tipo: 'Estoque', titulo: 'Luvas' })
+  await ate(() => quem(c, /^Loja · Sistema: Camiseta$/).length === 3 && quem(c, /^Clínica · Sistema: Luvas$/).length === 3)
+  await c.pedir('/api/ajustes', { mudos: { [`t:${Loja.id}:x-estoque`]: true } }, DE.eu) // só o estoque da loja
+  await Loja.manda({ id: 2, tipo: 'Estoque', titulo: 'Boné' }); await Clínica.manda({ id: 2, tipo: 'Estoque', titulo: 'Gaze' })
+  await ate(() => quem(c, /Gaze/).length === 3); await dormir(100)
+  assert.deepEqual(quem(c, /Boné/), ['ana', 'leo'])
+  await Loja.manda({ id: 1, status: 'resolvido' })
+  const e = await c.pedir('/api/estado', undefined, DE.ana)
+  assert.deepEqual([Loja, Clínica].map(x => e.casas.find(k => k.id === x.id).outros), [1, 2])
+})
+
+test('negócios: silenciar vale só no aparelho, inclusive para central nova e para problema', async t => {
+  const { c, Loja, Cassino } = await tresNegocios(t)
+  await c.pedir('/api/casas/casa/editar', { grupo: Cassino.g }, DE.eu)
+  let e = await c.pedir('/api/ajustes', { mudos: { [`g:${Cassino.g}`]: true } }, DE.eu)
+  await Cassino.manda({ id: 1, titulo: 'Mesa' }); await Loja.manda({ id: 1, titulo: 'Pedido' })
+  await ate(() => quem(c, /Pedido/).length === 3); await dormir(100)
+  assert.deepEqual(quem(c, /Mesa/), ['ana', 'leo'])
+  e = await c.pedir('/api/estado', undefined, DE.eu)
+  const casa = e.casas.find(x => x.id === Cassino.id)
+  assert.deepEqual([e.pendentes, casa.mudo, casa.outros], [1, true, 1]) // continua visível na tela
+  const nova = await c.pedir('/api/casas', { entrada: true, nome: 'Nova', grupo: Cassino.g }, DE.eu)
+  assert.equal(nova.casas.at(-1).mudo, true)
+  c.p.sessaoValida = false
+  await ate(() => quem(c, /Entre de novo/).length === 2); await dormir(100)
+  assert.deepEqual(quem(c, /Entre de novo/), ['ana', 'leo'])
+})
+
+test('negócios: esconder detalhes na clínica vale para todos os aparelhos e não afeta a loja', async t => {
+  const { c, Loja, Clínica } = await tresNegocios(t)
+  await c.pedir(`/api/grupos/${Clínica.g}/editar`, { discreto: true }, DE.eu)
+  await Clínica.manda({ id: 1, tipo: 'Consulta', titulo: 'Maria, retorno' }); await Loja.manda({ id: 1, titulo: 'Pedido da Ana' })
+  await ate(() => quem(c, /^Clínica · Sistema: Consulta$/).length === 3 && quem(c, /Pedido da Ana/).length === 3)
+  assert.doesNotMatch(JSON.stringify(c.pushes.map(({ a, o, ...x }) => x)), /Maria/)
+})
+
+test('negócios: remover solta as centrais; nomes e opções são conferidos; sobrevive a reinício', async t => {
+  const { c, Loja } = await tresNegocios(t)
+  assert.equal((await c.pedir('/api/grupos', { nome: 'loja' }, DE.eu)).status, 400)
+  assert.equal((await c.pedir('/api/grupos', { nome: ' ' }, DE.eu)).status, 400)
+  assert.equal((await c.pedir('/api/ajustes', { mudos: { 'g:nada': true } }, DE.eu)).status, 400)
+  assert.equal((await c.pedir('/api/casas/casa/editar', { grupo: 'nada' }, DE.eu)).status, 400)
+  await c.pedir('/api/ajustes', { mudos: { [`g:${Loja.g}`]: true } }, DE.eu)
+  c.descer(); await c.subir()
+  let e = await c.pedir('/api/estado', undefined, DE.eu)
+  assert.deepEqual([e.grupos.length, e.casas.find(x => x.id === Loja.id).mudo], [3, true])
+  e = await c.pedir(`/api/grupos/${Loja.g}/remover`, {}, DE.eu)
+  const casa = e.casas.find(x => x.id === Loja.id)
+  assert.deepEqual([e.grupos.length, casa.grupo, casa.mudo, e.mudos], [2, undefined, false, {}])
 })
 
 test('a extensão usa o mesmo vigia do servidor', () => {

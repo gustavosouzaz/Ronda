@@ -119,6 +119,23 @@ body:not([data-tela=acesso]) .so-acesso,body:not([data-tela=instalar]) .so-insta
 .dica{font-size:15px;padding:16px 0;border-top:1px solid rgb(255 255 255/.28)}
 .semInstalar{display:block;width:100%;min-height:52px;font-weight:600}
 
+/* negócios: filtro no alto e títulos na lista */
+#filtro{display:flex;gap:8px;width:calc(100% + 48px);margin:0 -24px;padding:0 24px;overflow-x:auto;scrollbar-width:none;touch-action:pan-x pan-y}
+#filtro::before,#filtro::after{content:"";margin:auto}
+#filtro button{flex:none;min-height:40px;padding:0 16px;border-radius:20px;background:rgb(255 255 255/.14);font-size:15px;font-weight:600;white-space:nowrap}
+#filtro button[aria-pressed=true]{background:#fff;color:var(--campo)}
+#filtro b{margin-left:7px;font-weight:600;opacity:.75}
+#filtro:not([hidden])~#anel{--lado:min(60vw,30svh,260px)}
+.negocio{display:flex;align-items:center;justify-content:space-between;margin-right:-12px}
+#folha .negocio h3{padding:14px 0 4px;font-weight:600}
+.semAviso{opacity:.62}
+select{font:inherit;color:inherit;max-width:56%;min-height:44px;padding:0 12px;border:0;border-radius:14px;background:var(--toque);text-overflow:ellipsis}
+.linha label{margin:0;font-size:17px;font-weight:400}
+#opcoesTipos:empty{display:none}
+#opcoesTipos{margin-top:0;border-top:1px solid var(--linha)}
+#janelaOpcoes .lista:last-of-type{margin-top:0;border-top:1px solid var(--linha)}
+#grupoOpcoes{margin-top:20px}
+
 /* escolha entre painel e outro sistema */
 .escolha{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:18px;padding:4px;border-radius:26px;background:var(--toque)}
 .escolha button{min-height:44px;border-radius:22px;font-size:16px;font-weight:600;color:var(--fraco)}
@@ -245,6 +262,7 @@ input{width:100%;height:56px;border-radius:18px;border:1px solid transparent;bac
 .linha b{font-weight:inherit}
 .lista{margin-top:12px}
 .linha{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:60px;text-align:left}
+.linha:has(small){padding:8px 0}
 .linha+.linha{border-top:1px solid var(--linha)}
 .linha small{display:block;color:var(--fraco);font-size:15px}
 .linha svg{flex:none;width:24px;height:24px;color:var(--acao)}

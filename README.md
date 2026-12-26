@@ -73,6 +73,7 @@ Um servidor Node.js consulta as centrais a cada 2 segundos e manda Web Push para
 
 - **Push no iPhone e no Android**, com o número de pendências no ícone do app. Resolveu no painel, o aviso e o número somem sozinhos em poucos segundos.
 - **Qualquer sistema**, não só painéis compatíveis: ele avisa o que ficou pendente e o que foi resolvido, com os tipos de aviso que você inventar.
+- **Vários negócios no mesmo app**: separe a loja da clínica, filtre a tela e silencie cada um, por aparelho.
 - **Privacidade na tela bloqueada**: cada aparelho pode esconder nome, texto e valor.
 - **Liga e desliga por aparelho**, sem desconectar as centrais.
 - **Login com 2FA** pelo app. A senha do painel nunca é gravada; só a sessão, cifrada.
