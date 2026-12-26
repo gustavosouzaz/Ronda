@@ -20,6 +20,7 @@ const ESTATICOS = {
 }
 // O aviso sai curto: a casa e o que chegou. Nome, valor e mensagem só para quem pedir.
 const CURTO = { mensagem: 'Nova mensagem', saque: 'Saque para aprovar', deposito: 'Depósito confirmado' }
+const MAX_DIAS = 92 // contas por dia, sem dado de cliente
 const MAX_ABERTOS = 2200 // o push inteiro tem de caber em 4 KB
 const lerPublico = arquivo => fs.readFileSync(path.join(__dirname, 'public', arquivo))
 function versaoPublica() {
@@ -170,19 +171,25 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     const comum = ev.tipo !== 'falha' && ev.tipo !== 'acesso'
     if (comum) aviso.nuncaDetalhar = !!g?.discreto
     if (comum) aviso.curto = { titulo: dono, texto: ev.quantos ? ev.titulo : CURTO[ev.tipo] || ev.tipoNome }
-    if (ev.tipo === 'deposito' && ev.casa) contarHoje(ev.casa, 'depositos', ev.quantos || 1)
+    if (ev.tipo === 'deposito' && ev.casa) contar(ev.casa, 'd', { chegou: ev.quantos || 1, valor: ev.valor || 0 })
     // Espera a consulta terminar de atualizar as listas, para o número sair certo.
     setImmediate(() => mandar(aviso, a => quer(a, ev) && !(menos && a.id === menos), comum ? 3600 : 86400))
   }
 
   // ---- espera: quem está há mais tempo e como foi o dia. Só contas e horários, sem nome nem mensagem ----
   d.esperas = d.esperas || {} // central -> { conhece: { m, s, e }, itens: { item: { desde, novo } } }
-  d.dias = d.dias || {} // dia -> central -> contas
+  d.dias = d.dias || {} // dia -> central -> { m, s, e, d }: mensagens, saques, outros sistemas e depósitos
+  for (const dia of Object.values(d.dias)) for (const [id, c] of Object.entries(dia)) if (typeof c.chegou === 'number') { // primeira versão, sem separar por tipo
+    const { depositos = 0, ...resto } = c
+    dia[id] = { e: resto, d: { chegou: depositos } }
+  }
   const diaDe = ms => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
-  function contarHoje(casa, campo, n) {
-    const dia = d.dias[diaDe(Date.now())] = d.dias[diaDe(Date.now())] || {}
-    const c = dia[casa] = dia[casa] || { chegou: 0, resolvidos: 0, tempo: 0, medidos: 0, depositos: 0 }
-    c[campo] += n
+  function contar(casa, tipo, somas) {
+    const hoje = diaDe(Date.now())
+    d.dias[hoje] = d.dias[hoje] || {}
+    const c = d.dias[hoje][casa] = d.dias[hoje][casa] || {}
+    const t = c[tipo] = c[tipo] || {}
+    for (const [k, n] of Object.entries(somas)) t[k] = Math.round(((t[k] || 0) + n) * 100) / 100
   }
   function acompanhar(casa, v) {
     const lista = v.abertos({ mensagem: true, saque: true })
@@ -194,22 +201,22 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       if (antes.itens[i]) { itens[i] = antes.itens[i]; continue }
       // O que já estava lá quando o Ronda chegou entra na fila, mas não conta como novo de hoje.
       const novo = !!antes.conhece[i[0]]
-      itens[i] = { desde: Math.min(Date.now(), v.desde(i) || Date.now()), novo }
-      if (novo) contarHoje(casa.id, 'chegou', 1)
+      const { desde, valor } = v.info(i)
+      itens[i] = { desde: Math.min(Date.now(), desde || Date.now()), novo, ...(valor && { valor }) }
+      if (novo) contar(casa.id, i[0], { chegou: 1 })
     }
     for (const [i, x] of Object.entries(antes.itens)) {
       if (itens[i]) continue
       if (!sabe(i[0])) { itens[i] = x; continue } // central sem conexão: ainda não se sabe
-      contarHoje(casa.id, 'resolvidos', 1)
-      if (x.novo) { contarHoje(casa.id, 'tempo', Date.now() - x.desde); contarHoje(casa.id, 'medidos', 1) }
+      contar(casa.id, i[0], { resolvidos: 1, ...(x.valor && { valor: x.valor }), ...(x.novo && { tempo: Date.now() - x.desde, medidos: 1 }) })
     }
     d.esperas[casa.id] = { conhece: casa.entrada ? { e: true } : { m: sabe('m'), s: sabe('s') }, itens }
   }
   function filaDe(p, pes) {
     return casasDe(pes).filter(c => !mudo(p, c)).flatMap(c => {
       const v = vigias[c.id]
-      return v.abertos(tiposDe(p, c)).filter(i => d.esperas[c.id]?.itens[i]).map(i => ({ casa: c.id, tipo: i[0], desde: d.esperas[c.id].itens[i].desde, ...(c.entrada && { nome: v.itens.get(i)?.titulo, link: v.itens.get(i)?.link }) }))
-    }).sort((a, b) => a.desde - b.desde).slice(0, 40)
+      return v.abertos(tiposDe(p, c)).filter(i => d.esperas[c.id]?.itens[i]).map(i => ({ casa: c.id, tipo: i[0], ...v.info(i), desde: d.esperas[c.id].itens[i].desde }))
+    }).sort((a, b) => a.desde - b.desde).slice(0, 100)
   }
 
   // ---- casas ----
@@ -240,7 +247,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   // Privacidade: aviso guardado tem prazo, e aparelho esquecido sai sozinho.
   function limparAntigos() {
     d.historico = d.historico.filter(h => Date.now() - h.em < historicoMs)
-    for (const dia of Object.keys(d.dias).sort().slice(0, -7)) delete d.dias[dia]
+    for (const dia of Object.keys(d.dias).sort().slice(0, -MAX_DIAS)) delete d.dias[dia]
     for (const [k, ate] of Object.entries(d.revogados)) if (ate < Date.now()) delete d.revogados[k]
     for (const [h, s] of Object.entries(d.acessos)) {
       if (Date.now() - s.visto < paradoMs) continue
@@ -354,7 +361,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     ...(eu.admin && { pessoas: d.pessoas.map(({ id: pid, nome, usuario, admin, grupos }) => ({ id: pid, nome, usuario, admin, grupos })), senhaCurta: senhaApp.length < 16 }),
     ...prefDe(id), pendentes: pendentes(prefDe(id), eu), abertos: abertos(prefDe(id), eu), inscrito: d.aparelhos.some(a => a.id === id), aparelhos: d.aparelhos.length, chavePush: d.vapid.publicKey, agora: Date.now(),
     historico: d.historico.filter(h => noHistorico(h, prefDe(id), eu)).slice(0, d.grupos.length ? 100 : 30),
-    casas: casasDe(eu).map(c => casaPara(c, prefDe(id))), fila: filaDe(prefDe(id), eu), hoje: Object.fromEntries(casasDe(eu).map(c => [c.id, d.dias[diaDe(Date.now())]?.[c.id]]).filter(x => x[1])), grupos: d.grupos.filter(g => !eu.grupos || eu.grupos.includes(g.id)),
+    casas: casasDe(eu).map(c => casaPara(c, prefDe(id))), fila: filaDe(prefDe(id), eu), dia: diaDe(Date.now()), hoje: Object.fromEntries(casasDe(eu).map(c => [c.id, d.dias[diaDe(Date.now())]?.[c.id]]).filter(x => x[1])), grupos: d.grupos.filter(g => !eu.grupos || eu.grupos.includes(g.id)),
   })
 
   function guardarPref(id, p) {
@@ -454,6 +461,15 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       desligarOnde((s, h) => h !== pedinte.h && meus([h, s]))
       cofre.salvar()
       return responder(200, { ok: true })
+    }
+    if (chave === 'GET /api/relatorio') {
+      const q = new URL(req.url, 'http://x').searchParams
+      const [de, ate] = [q.get('de') || '', q.get('ate') || '']
+      const vale = x => /^\d{4}-\d\d-\d\d$/.test(x) && !Number.isNaN(Date.parse(x))
+      if (!vale(de) || !vale(ate) || de > ate) return responder(400, { erro: 'Confira as datas do período.' })
+      const minhas = casasDe(eu).map(c => c.id)
+      const dias = Object.keys(d.dias).filter(x => x >= de && x <= ate).sort()
+      return responder(200, { dias: dias.map(x => ({ dia: x, casas: Object.fromEntries(minhas.filter(c => d.dias[x][c]).map(c => [c, d.dias[x][c]])) })), primeiro: Object.keys(d.dias).sort()[0] || '' })
     }
     const md = /^POST \/api\/acessos\/([\w-]{16})\/desligar$/.exec(chave)
     if (md) {

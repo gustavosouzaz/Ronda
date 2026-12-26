@@ -343,14 +343,13 @@ $('#naTela').onclick = async () => { config.naTela = !config.naTela; await salva
 // ---- aparência: um toque troca entre padrão, claro e escuro ----
 function desenharTema() {
   const t = lerTema()
-  $('#tema use').setAttribute('href', `#i-${t}`)
   $('#tema').title = TEMAS[t]
   $('#tema').setAttribute('aria-label', `${TEMAS[t]}. Tocar para trocar`)
 }
 $('#tema').onclick = async () => {
   const lista = Object.keys(TEMAS)
   config.tema = lista[(lista.indexOf(lerTema()) + 1) % lista.length]
-  usarTema(config.tema)
+  trocarAparencia($('#tema'), () => usarTema(config.tema))
   desenharTema()
   recado(TEMAS[config.tema])
   await salvar()

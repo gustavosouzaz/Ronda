@@ -12,7 +12,8 @@ Este documento tem duas partes: o que o Ronda guarda e um modelo de política pa
 | Sessão das centrais | É a do navegador | Cifrada (AES-256-GCM) |
 | Avisos (nome do cliente, trecho da mensagem, valor) | No navegador, por 7 dias | Cifrados, por 7 dias |
 | Pendências mandadas por outros sistemas | Não se aplica | Cifradas, até serem resolvidas |
-| Fila de espera e resumo do dia | Não se aplica | Só horários e contas, sem nome, por 7 dias |
+| Fila de espera | Não se aplica | Nome e valor só na memória, enquanto está pendente. No disco, só o horário e o valor, cifrados |
+| Relatório por dia | Não se aplica | Só quantidades, valores somados e tempos, sem nome, por 92 dias |
 | Lista de centrais | No navegador, com cópia opcional na conta do navegador | No servidor |
 | Pessoas e senhas do app | Não se aplica | Senha só como resumo (scrypt) |
 | Aparelhos conectados | Não se aplica | Tipo do aparelho e último uso, sem endereço IP |

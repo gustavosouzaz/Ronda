@@ -57,7 +57,7 @@
 
 <header id="topo">
   <h1>Ronda</h1>
-  <button id="tema" type="button" class="redondo"><svg viewBox="0 0 24 24" aria-hidden="true"><use/></svg></button>
+  <button id="tema" type="button" class="redondo"><svg viewBox="0 0 24 24" data-t="padrao" aria-hidden="true"><use href="#i-padrao"/></svg><svg viewBox="0 0 24 24" data-t="claro" aria-hidden="true"><use href="#i-claro"/></svg><svg viewBox="0 0 24 24" data-t="escuro" aria-hidden="true"><use href="#i-escuro"/></svg></button>
   <button id="abrirAjustes" type="button" class="redondo" aria-label="Ajustes">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h7M18.500 8H20M4 16h1.500M13 16h7"/><g fill="currentColor"><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></g></svg>
   </button>
@@ -83,10 +83,10 @@
   </div>
 
   </div>
-  <div class="pagina so-painel" id="pgFila"><h2>Esperando há mais tempo</h2><div id="fila"></div></div>
-  <div class="pagina so-painel" id="pgHoje"><h2>Hoje</h2><div id="hoje"></div></div>
+  <div class="pagina so-painel" id="pgFila"><h2>Esperando há mais tempo</h2><p class="resumoFila"></p><div class="fichas" id="filaTipos" role="group" aria-label="O que mostrar"></div><div id="fila"></div><button id="verFila" type="button" class="verTudo" hidden></button></div>
+  <div class="pagina so-painel" id="pgHoje"><h2 id="relTitulo">Hoje</h2><div class="fichas" data-dias role="group" aria-label="Dia"></div><div id="hoje"></div><button id="verRelatorio" type="button" class="verTudo">Ver relatório</button></div>
   </div>
-  <div id="pontos" class="so-painel" role="group" aria-label="Telas"><button type="button" aria-label="Agora"></button><button type="button" aria-label="Fila de espera"></button><button type="button" aria-label="Resumo de hoje"></button></div>
+  <div id="pontos" class="so-painel" role="group" aria-label="Telas"><button type="button" aria-label="Agora"></button><button type="button" aria-label="Fila de espera"></button><button type="button" aria-label="Relatório"></button></div>
 
   <form id="acesso" class="so-acesso">
     <label for="usuarioApp">Usuário <span class="suave">(vazio se você usa a senha do dono)</span></label>
@@ -311,6 +311,25 @@
   <div id="itens"></div>
 </dialog>
 
+<dialog id="janelaFila" aria-labelledby="filaTitulo">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <h2 id="filaTitulo" tabindex="-1" autofocus>Fila de espera</h2>
+  <p class="nota aEsquerda resumoFila"></p>
+  <div id="filaToda"></div>
+</dialog>
+
+<dialog id="janelaRelatorio" class="alta" aria-labelledby="relatorioTitulo">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <h2 id="relatorioTitulo" tabindex="-1" autofocus>Relatório</h2>
+  <div class="fichas" data-dias role="group" aria-label="Dia"></div>
+  <form class="datas" id="datas" hidden>
+    <div><label for="relDe">De</label><input id="relDe" type="date" required></div>
+    <div><label for="relAte">Até</label><input id="relAte" type="date" required></div>
+  </form>
+  <p class="erro" role="alert"></p>
+  <div id="relatorio"></div>
+</dialog>
+
 <dialog id="janelaAjustes" aria-labelledby="ajustesTitulo">
   <h2 id="ajustesTitulo" tabindex="-1" autofocus>Ajustes</h2>
   <h3>Me avise sobre</h3>
@@ -320,6 +339,9 @@
     <div class="linha"><span id="r-deposito">Depósitos confirmados</span><button data-tipo="deposito" type="button" role="switch" class="chave" aria-labelledby="r-deposito"></button></div>
   </div>
   <p class="nota aEsquerda">Vale para todas as centrais. Para mudar só uma, toque nos três pontinhos dela.</p>
+  <h3>Aparência</h3>
+  <div class="escolha tres" id="modos" role="group" aria-label="Modo"><button type="button" data-modo="padrao">Padrão</button><button type="button" data-modo="claro">Claro</button><button type="button" data-modo="escuro">Escuro</button></div>
+  <div class="cores" id="cores" role="group" aria-label="Cor de fundo"></div>
   <h3>Privacidade</h3>
   <div class="lista">
     <div class="linha"><span id="r-detalhes">Mostrar detalhes nos avisos<small>Nome, valor e mensagem na tela bloqueada. Desligado, aparece só a casa e o tipo</small></span><button id="detalhes" type="button" role="switch" class="chave" aria-labelledby="r-detalhes"></button></div>

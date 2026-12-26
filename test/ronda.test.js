@@ -834,16 +834,35 @@ test('fila de espera e resumo do dia: contam certo, sem nome de cliente e só do
   await ate(async () => (await c.pedir('/api/estado', undefined, dono)).fila.length === 3)
   let e = await c.pedir('/api/estado', undefined, dono)
   assert.deepEqual(e.fila.map(f => [f.casa, f.tipo, Math.round((e.agora - f.desde) / 60000)]), [['casa', 'm', 40], ['casa', 's', 10], [g.casaLoja, 'e', 0]])
-  assert.doesNotMatch(JSON.stringify([e.fila, e.hoje]), /u1|s1"/)
+  assert.deepEqual([e.fila[1].quem, e.fila[1].valor], ['s1', 10])
+  assert.doesNotMatch(JSON.stringify(e.hoje), /u1|s1/) // as contas do dia não levam nome
   c.p.saques = []; c.p.conversas = []; c.p.depositos = [dep(1), dep(2)]
-  await ate(async () => { const h = (await c.pedir('/api/estado', undefined, dono)).hoje.casa; return h?.resolvidos === 2 && h.depositos === 2 })
+  await ate(async () => { const h = (await c.pedir('/api/estado', undefined, dono)).hoje.casa; return h?.s?.resolvidos === 1 && h.m?.resolvidos === 1 && h.d?.chegou === 2 })
   const h = (await c.pedir('/api/estado', undefined, dono)).hoje.casa
-  assert.deepEqual([h.chegou, h.resolvidos, h.medidos, Math.round(h.tempo / 60000), h.depositos], [1, 2, 1, 10, 2])
+  assert.deepEqual([h.s.chegou, h.s.valor, h.s.medidos, Math.round(h.s.tempo / 60000), h.m.chegou, h.m.medidos, h.d.valor], [1, 10, 1, 10, undefined, undefined, 100])
+  const rel = q => c.pedir(`/api/relatorio?${q}`, undefined, dono)
+  const r = await rel(`de=${e.dia}&ate=${e.dia}`)
+  assert.deepEqual([r.dias.length, r.dias[0].casas.casa.s.resolvidos, r.primeiro], [1, 1, e.dia])
+  assert.deepEqual((await rel('de=2020-01-01&ate=2020-01-02')).dias, [])
+  for (const q of ['', 'de=x&ate=y', 'de=2026-02-02&ate=2026-01-01', 'de=2026-99-99&ate=2026-99-99']) assert.equal((await rel(q)).status, 400, q)
+  assert.deepEqual(Object.keys((await c.pedir(`/api/relatorio?de=${e.dia}&ate=${e.dia}`, undefined, ana)).dias[0].casas), [g.casaLoja])
   e = await c.pedir('/api/estado', undefined, ana)
   assert.deepEqual([e.fila.map(f => f.casa), Object.keys(e.hoje)], [[g.casaLoja], [g.casaLoja]])
   c.p.sessaoValida = false // sem conexão, nada vira "resolvido"
   await ate(async () => (await c.pedir('/api/estado', undefined, dono)).casas.find(x => x.id === 'casa').situacao === 'deslogado')
-  assert.equal((await c.pedir('/api/estado', undefined, dono)).hoje.casa.resolvidos, 2)
+  assert.equal((await c.pedir('/api/estado', undefined, dono)).hoje.casa.m.resolvidos, 1)
+})
+
+test('contas da primeira versão do resumo continuam depois de atualizar', async t => {
+  const { c, dono } = await equipe(t)
+  c.descer()
+  const { Cofre } = require('../lib/cofre')
+  const k = new Cofre(c.pasta, 's'.repeat(32))
+  k.dados.dias = { '2026-12-25': { casa: { chegou: 3, resolvidos: 2, tempo: 60000, medidos: 1, depositos: 4 } } }
+  k.gravar()
+  await c.subir()
+  const r = await c.pedir('/api/relatorio?de=2026-12-25&ate=2026-12-25', undefined, dono)
+  assert.deepEqual(r.dias[0].casas.casa, { e: { chegou: 3, resolvidos: 2, tempo: 60000, medidos: 1 }, d: { chegou: 4 } })
 })
 
 test('cópia das centrais: só o necessário vai, e arquivo mexido não passa', () => {
