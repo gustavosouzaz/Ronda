@@ -133,7 +133,9 @@ Use quando cada pessoa tem o próprio usuário no painel. Cada conta é um Ronda
 
 ## Aprovar saque
 
-Vem desligado. Cada pessoa liga na própria conta, casa por casa: três pontinhos › **Aprovar saques por aqui**. Pede a senha do Ronda e cadastra o Face ID ou a digital.
+Vem desligado. Cada pessoa liga na própria conta, casa por casa: três pontinhos › **Aprovar saques por aqui**. Pede a senha do Ronda e cadastra o desbloqueio do aparelho.
+
+**Funciona com** o que a pessoa já usa para desbloquear: Face ID, Touch ID ou código no iPhone; digital, rosto, PIN, desenho ou senha no Android; Windows Hello (PIN, digital ou rosto); Touch ID ou senha no Mac. Aparelho sem bloqueio de tela não aprova. O Ronda recebe só a confirmação, nunca o PIN ou a senha do aparelho.
 
 **O que o Ronda faz a cada aprovação**
 

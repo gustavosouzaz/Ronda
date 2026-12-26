@@ -855,7 +855,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       const dona = d.casas.find(c => c.id === mv[1] && !c.entrada)
       if (!dona) return responder(404, { erro: 'Não encontrado.' })
       if (mv[2] === 'aprovacao') {
-        if (b.ligar === true && !d.digitais.length) return responder(400, { erro: 'Cadastre o Face ID primeiro.' })
+        if (b.ligar === true && !d.digitais.length) return responder(400, { erro: 'Cadastre este aparelho primeiro.' })
         if (b.ligar === true) dona.aprovar = true
         else { delete dona.aprovar; pedidos.clear() }
         cofre.gravar()
@@ -878,7 +878,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       if (!p || p.id !== b.pedido || p.casa !== dona.id || p.saque !== saque || p.ate < Date.now()) return responder(409, { erro: 'A confirmação venceu. Abra de novo.' })
       if (p.avisos && b.visto !== true) return responder(400, { erro: 'Confirme que viu os alertas.' })
       const prova = b.prova && typeof b.prova === 'object' ? b.prova : {}
-      if (!digital.conferir(d.digitais.find(y => y.id === prova.id), prova, p.desafio)) return responder(403, { erro: 'Face ID não conferiu. Nada foi enviado.' })
+      if (!digital.conferir(d.digitais.find(y => y.id === prova.id), prova, p.desafio)) return responder(403, { erro: 'Não conferiu. Nada foi enviado.' })
       const feito = await aprovador.aprovar({ casa: dona, painel: v.painel, id: saque, marca: p.marca, aparelho: pedinte.sessao.nome })
       if (feito.motivo) return responder(409, { erro: feito.motivo })
       emitir({ tipo: 'acesso', casa: dona.id, casaNome: dona.nome, titulo: feito.fim === 'aprovado' ? 'saque aprovado pelo Ronda' : 'confira um saque no painel', texto: `${pedinte.sessao.nome}. Não foi você? Desligue em Ajustes.`, em: Date.now() }, id)

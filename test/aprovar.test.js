@@ -101,7 +101,7 @@ test('desligado por padrão; ligar exige Face ID, que exige a senha', async t =>
   await ate(async () => (await c.pedir('/api/estado', undefined, h)).fila.length === 1)
   assert.equal((await c.pedir(`/api/casas/casa/saque/${id}`, undefined, h)).aprovar, undefined)
   assert.equal((await c.pedir(`/api/casas/casa/saque/${id}/preparar`, {}, h)).status, 403)
-  assert.match((await c.pedir('/api/casas/casa/aprovacao', { ligar: true }, h)).erro, /Face ID/)
+  assert.match((await c.pedir('/api/casas/casa/aprovacao', { ligar: true }, h)).erro, /Cadastre este aparelho/)
   assert.equal((await c.pedir('/api/digital/iniciar', { senha: 'errada' }, h)).status, 400)
   const face = aparelhoFalso({ origem: c.url })
   assert.equal((await c.pedir('/api/digital/salvar', face.criar(crypto.randomBytes(32).toString('base64url')), h)).status, 400) // sem pedir antes
