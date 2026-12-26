@@ -28,7 +28,8 @@ Clone o repositório e monte do seu jeito:
 
 - **[docs/servidor.md](docs/servidor.md)**: instalar as dependências, gerar as suas credenciais e publicar o servidor no Railway, em Docker ou numa máquina sua, para receber push no celular.
 - **[docs/extensao.md](docs/extensao.md#para-quem-desenvolve)**: como a extensão funciona por dentro, gerar os pacotes e publicar a sua própria página de download no Vercel.
-- **[docs/adaptar.md](docs/adaptar.md)**: usar o Ronda com outro sistema de atendimento.
+- **[docs/entrada.md](docs/entrada.md)**: conectar qualquer sistema (loja, site, n8n) com um pedido HTTP, sem mexer no código do Ronda.
+- **[docs/adaptar.md](docs/adaptar.md)**: fazer o Ronda consultar sozinho outro painel de atendimento.
 
 ## Cada pessoa com os seus dados
 
@@ -71,6 +72,9 @@ O Ronda não tem conta central, banco de dados compartilhado nem servidor em com
 Um servidor Node.js consulta as centrais a cada 2 segundos e manda Web Push para o celular. É um app web instalado na Tela de Início: funciona com o celular bloqueado e o app fechado, sem app nativo.
 
 - **Push no iPhone e no Android**, com o número de pendências no ícone do app. Resolveu no painel, o aviso e o número somem sozinhos em poucos segundos.
+- **Qualquer sistema**, não só painéis compatíveis: ele avisa o que ficou pendente e o que foi resolvido, com os tipos de aviso que você inventar.
+- **Vários negócios no mesmo app**: separe a loja da clínica, filtre a tela e silencie cada um, por aparelho.
+- **Privacidade na tela bloqueada**: cada aparelho pode esconder nome, texto e valor.
 - **Liga e desliga por aparelho**, sem desconectar as centrais.
 - **Login com 2FA** pelo app. A senha do painel nunca é gravada; só a sessão, cifrada.
 - **Leve**: um processo, uma dependência, cerca de 65 MB de memória.
@@ -115,6 +119,7 @@ Para testar a extensão, carregue a pasta `extensao/` na página de extensões d
 lib/vigia.js         vigia de uma central: compara leituras e emite novidades (servidor e extensão)
 lib/painel.js        conector do servidor: login com 2FA e consultas ao painel
 lib/cofre.js         estado do servidor em disco, com sessões cifradas e cópia de segurança
+lib/entrada.js       entrada universal: outro sistema manda o que ficou pendente e o que foi resolvido
 lib/marca.js         nome e ícone oficiais da central, lidos do site
 server.js            servidor HTTP, API, push e regras dos avisos
 public/              app web do servidor (HTML, CSS e JS sem framework) e service worker
@@ -138,7 +143,7 @@ Encontrou um problema de segurança? Abra uma issue sem detalhes sensíveis e pe
 
 - **Extensão:** só avisa com o navegador aberto (pode estar minimizado). Firefox e Safari ainda não são compatíveis.
 - **Servidor:** precisa de hospedagem sempre ligada; Vercel e planos que dormem não servem. No iPhone, app web só toca o som padrão de notificação e exige iOS 16.4 ou mais novo, pela Tela de Início.
-- **Painéis:** o conector incluído fala com painéis Next.js com login NextAuth. Para outros sistemas, veja [docs/adaptar.md](docs/adaptar.md).
+- **Painéis:** o conector incluído fala com painéis Next.js com login NextAuth. Para outros sistemas, use a [entrada universal](docs/entrada.md) (só no servidor) ou [adapte o conector](docs/adaptar.md).
 
 ## Tecnologias
 

@@ -486,6 +486,161 @@ test('sw servido leva a versão dos arquivos', async t => {
   assert.match(await r.text(), /const VERSAO = '[0-9a-f]{16}'/)
 })
 
+async function comEntrada(t, extra) {
+  const c = await montar(t, { numeroMs: 40, ...extra }); await c.pedir('/api/acesso', { senha: 'senha-do-app' })
+  await c.pedir('/api/aparelho', { numero: true, inscricao: { endpoint: 'https://web.push.apple.com/eu', keys: { p256dh: 'a', auth: 'b' } } }, DE.eu)
+  const r = await c.pedir('/api/casas', { entrada: true, nome: 'Minha loja' }, DE.eu)
+  await c.pedir('/api/icone', { numero: 0, saindo: true }, DE.eu)
+  c.id = r.casaNova; c.chave = r.chaveNova
+  c.manda = (corpo, chave = c.chave) => c.pedir('/api/entrada', corpo, { cookie: '', authorization: `Bearer ${chave}` })
+  return c
+}
+
+test('entrada: pendente avisa uma vez, resolvido tira o aviso e o número', async t => {
+  const c = await comEntrada(t)
+  const pedido = { id: 'p.1', tipo: 'Pedido novo', titulo: 'Pedido 1', texto: 'Ana', link: 'https://loja.example/1' }
+  assert.deepEqual(await c.manda(pedido), { status: 200, ok: true, mudou: true, pendentes: 1 })
+  assert.equal((await c.manda(pedido)).mudou, false) // tentativa repetida
+  await ate(() => c.pushes.length === 1); await dormir(150)
+  const [p] = c.pushes
+  assert.deepEqual([p.titulo, p.texto, p.tipo, p.numero, p.abertos.includes(p.chave)], ['Minha loja: Pedido 1', 'Ana', 'x-pedido-novo', 1, true])
+  await c.manda({ ...pedido, texto: 'Ana, 2 itens' }) // conteúdo novo avisa
+  await ate(() => c.pushes.length === 2)
+  c.descer(); await c.subir() // sobrevive a reinício
+  const e = await c.pedir('/api/estado')
+  const casa = e.casas.find(x => x.id === c.id)
+  assert.deepEqual([casa.outros, casa.itens[0].tipoNome, casa.itens[0].link, e.pendentes], [1, 'Pedido novo', 'https://loja.example/1', 1])
+  await c.manda({ id: 'p.1', status: 'resolvido' })
+  await ate(() => c.pushes.at(-1).soNumero && c.pushes.at(-1).numero === 0)
+  assert.deepEqual(c.pushes.at(-1).abertos.filter(x => x.startsWith(c.id)), [])
+  await c.manda({ status: 'aviso', titulo: 'Backup feito' }) // só informa: não fica pendente
+  await ate(() => /Backup/.test(c.pushes.at(-1).titulo))
+  assert.deepEqual([c.pushes.at(-1).numero, c.pushes.at(-1).chave], [0, undefined])
+})
+
+test('entrada: chave só serve para avisar, não vaza e pode ser trocada', async t => {
+  const c = await comEntrada(t)
+  assert.equal((await c.manda({ id: 1, titulo: 'x' }, 'ronda_errada_errada_errada')).status, 401)
+  assert.equal((await c.pedir('/api/estado', undefined, { cookie: '', authorization: `Bearer ${c.chave}` })).status, 401)
+  const e = JSON.stringify(await c.pedir('/api/estado'))
+  assert.ok(!e.includes(c.chave) && !e.includes('hashChave'))
+  assert.equal((await c.pedir(`/api/entrada/${c.chave}`, { id: 1, titulo: 'pelo endereço' }, { cookie: '' })).status, 200)
+  const nova = (await c.pedir(`/api/casas/${c.id}/chave`, {})).chaveNova
+  assert.equal((await c.manda({ id: 2, titulo: 'x' })).status, 401)
+  assert.equal((await c.manda({ id: 2, titulo: 'x' }, nova)).status, 200)
+  assert.equal((await c.pedir(`/api/casas/${c.id}/entrar`, { usuario: 'a', senha: 'b' })).status, 400)
+  assert.equal((await c.pedir('/api/casas/casa/chave', {})).status, 400)
+  c.descer()
+  assert.ok(!fs.readFileSync(path.join(c.pasta, 'estado.json'), 'utf8').includes(nova))
+  await c.subir()
+})
+
+test('entrada: recusa pedido torto, link perigoso e excesso', async t => {
+  const c = await comEntrada(t)
+  assert.match((await c.manda({ titulo: 'sem id' })).erro, /id/)
+  assert.match((await c.manda({ id: 1 })).erro, /titulo/)
+  assert.match((await c.manda({ id: 1, titulo: 'x', status: 'talvez' })).erro, /status/)
+  await c.manda({ id: 1, titulo: 'x', link: 'javascript:alert(1)', tipo: '__proto__' })
+  const casa = (await c.pedir('/api/estado')).casas.find(x => x.id === c.id)
+  assert.deepEqual([casa.itens[0].link, casa.itens[0].tipo], ['', 'x-proto'])
+  assert.equal((await c.manda({ id: 2, titulo: 'y', tipo: 'constructor' })).status, 200)
+  const r = await Promise.all(Array.from({ length: 130 }, () => c.manda({ id: 1, status: 'resolvido' })))
+  assert.ok(r.some(x => x.status === 429))
+})
+
+test('entrada: tipo livre pode ser desligado por aparelho; marcar resolvido no app funciona', async t => {
+  const c = await comEntrada(t)
+  await c.manda({ id: 1, tipo: 'Pedido novo', titulo: 'A' }); await c.manda({ id: 2, tipo: 'Estoque', titulo: 'B' })
+  await ate(() => c.pushes.length === 2)
+  let e = await c.pedir('/api/ajustes', { mudos: { [`t:${c.id}:x-estoque`]: true } }, DE.eu)
+  assert.deepEqual([e.pendentes, e.casas.find(x => x.id === c.id).tipos.map(x => [x.nome, x.ligado])], [1, [['Pedido novo', true], ['Estoque', false]]])
+  await c.manda({ id: 3, tipo: 'Estoque', titulo: 'C' }); await dormir(150)
+  assert.ok(!c.pushes.some(x => /: C$/.test(x.titulo)))
+  const item = e.casas.find(x => x.id === c.id).itens.find(i => i.titulo === 'A').chave
+  e = await c.pedir(`/api/casas/${c.id}/resolver`, { item }, DE.eu)
+  assert.equal(e.pendentes, 0)
+})
+
+test('esconder detalhes: nome, texto e valor não saem no push; problema continua claro', async t => {
+  const c = await comEntrada(t); await c.pronto(); c.pushes.length = 0
+  await c.pedir('/api/ajustes', { discreto: true }, DE.eu)
+  c.p.saques = [sq(7)]; c.p.conversas = [msg(8)]
+  await c.manda({ id: 9, tipo: 'Pedido novo', titulo: 'Pedido da Ana', texto: 'Rua X' })
+  const meus = () => c.pushes.filter(x => x.a.endpoint.endsWith('/eu') && !x.soNumero)
+  await ate(() => meus().length === 3)
+  assert.deepEqual(meus().map(x => x.titulo).sort(), ['Casa: Mensagem nova', 'Casa: Saque para aprovar', 'Minha loja: Pedido novo'])
+  assert.doesNotMatch(JSON.stringify(meus().map(x => [x.titulo, x.texto, x.oculto])), /Ana|Rua|s7|u8|10,00|oi/)
+  c.p.sessaoValida = false
+  await ate(() => meus().some(x => /Entre de novo/.test(x.titulo)))
+})
+
+// Loja, clínica e cassino no mesmo Ronda.
+async function tresNegocios(t) {
+  const c = await montar(t, { numeroMs: 40 }); await trio(c)
+  const lojas = {}
+  for (const nome of ['Loja', 'Clínica', 'Cassino']) {
+    const g = (await c.pedir('/api/grupos', { nome }, DE.eu)).grupos.at(-1).id
+    const r = await c.pedir('/api/casas', { entrada: true, nome: 'Sistema', grupo: g }, DE.eu)
+    lojas[nome] = { g, id: r.casaNova, manda: corpo => c.pedir('/api/entrada', corpo, { cookie: '', authorization: `Bearer ${r.chaveNova}` }) }
+    await dormir(3)
+  }
+  await c.pedir('/api/icone', { numero: 0, saindo: true }, DE.eu)
+  return { c, ...lojas }
+}
+
+test('negócios: o mesmo id e o mesmo tipo em dois negócios não se misturam', async t => {
+  const { c, Loja, Clínica } = await tresNegocios(t)
+  await Loja.manda({ id: 1, tipo: 'Estoque', titulo: 'Camiseta' }); await Clínica.manda({ id: 1, tipo: 'Estoque', titulo: 'Luvas' })
+  await ate(() => quem(c, /^Loja · Sistema: Camiseta$/).length === 3 && quem(c, /^Clínica · Sistema: Luvas$/).length === 3)
+  await c.pedir('/api/ajustes', { mudos: { [`t:${Loja.id}:x-estoque`]: true } }, DE.eu) // só o estoque da loja
+  await Loja.manda({ id: 2, tipo: 'Estoque', titulo: 'Boné' }); await Clínica.manda({ id: 2, tipo: 'Estoque', titulo: 'Gaze' })
+  await ate(() => quem(c, /Gaze/).length === 3); await dormir(100)
+  assert.deepEqual(quem(c, /Boné/), ['ana', 'leo'])
+  await Loja.manda({ id: 1, status: 'resolvido' })
+  const e = await c.pedir('/api/estado', undefined, DE.ana)
+  assert.deepEqual([Loja, Clínica].map(x => e.casas.find(k => k.id === x.id).outros), [1, 2])
+})
+
+test('negócios: silenciar vale só no aparelho, inclusive para central nova e para problema', async t => {
+  const { c, Loja, Cassino } = await tresNegocios(t)
+  await c.pedir('/api/casas/casa/editar', { grupo: Cassino.g }, DE.eu)
+  let e = await c.pedir('/api/ajustes', { mudos: { [`g:${Cassino.g}`]: true } }, DE.eu)
+  await Cassino.manda({ id: 1, titulo: 'Mesa' }); await Loja.manda({ id: 1, titulo: 'Pedido' })
+  await ate(() => quem(c, /Pedido/).length === 3); await dormir(100)
+  assert.deepEqual(quem(c, /Mesa/), ['ana', 'leo'])
+  e = await c.pedir('/api/estado', undefined, DE.eu)
+  const casa = e.casas.find(x => x.id === Cassino.id)
+  assert.deepEqual([e.pendentes, casa.mudo, casa.outros], [1, true, 1]) // continua visível na tela
+  const nova = await c.pedir('/api/casas', { entrada: true, nome: 'Nova', grupo: Cassino.g }, DE.eu)
+  assert.equal(nova.casas.at(-1).mudo, true)
+  c.p.sessaoValida = false
+  await ate(() => quem(c, /Entre de novo/).length === 2); await dormir(100)
+  assert.deepEqual(quem(c, /Entre de novo/), ['ana', 'leo'])
+})
+
+test('negócios: esconder detalhes na clínica vale para todos os aparelhos e não afeta a loja', async t => {
+  const { c, Loja, Clínica } = await tresNegocios(t)
+  await c.pedir(`/api/grupos/${Clínica.g}/editar`, { discreto: true }, DE.eu)
+  await Clínica.manda({ id: 1, tipo: 'Consulta', titulo: 'Maria, retorno' }); await Loja.manda({ id: 1, titulo: 'Pedido da Ana' })
+  await ate(() => quem(c, /^Clínica · Sistema: Consulta$/).length === 3 && quem(c, /Pedido da Ana/).length === 3)
+  assert.doesNotMatch(JSON.stringify(c.pushes.map(({ a, o, ...x }) => x)), /Maria/)
+})
+
+test('negócios: remover solta as centrais; nomes e opções são conferidos; sobrevive a reinício', async t => {
+  const { c, Loja } = await tresNegocios(t)
+  assert.equal((await c.pedir('/api/grupos', { nome: 'loja' }, DE.eu)).status, 400)
+  assert.equal((await c.pedir('/api/grupos', { nome: ' ' }, DE.eu)).status, 400)
+  assert.equal((await c.pedir('/api/ajustes', { mudos: { 'g:nada': true } }, DE.eu)).status, 400)
+  assert.equal((await c.pedir('/api/casas/casa/editar', { grupo: 'nada' }, DE.eu)).status, 400)
+  await c.pedir('/api/ajustes', { mudos: { [`g:${Loja.g}`]: true } }, DE.eu)
+  c.descer(); await c.subir()
+  let e = await c.pedir('/api/estado', undefined, DE.eu)
+  assert.deepEqual([e.grupos.length, e.casas.find(x => x.id === Loja.id).mudo], [3, true])
+  e = await c.pedir(`/api/grupos/${Loja.g}/remover`, {}, DE.eu)
+  const casa = e.casas.find(x => x.id === Loja.id)
+  assert.deepEqual([e.grupos.length, casa.grupo, casa.mudo, e.mudos], [2, undefined, false, {}])
+})
+
 test('a extensão usa o mesmo vigia do servidor', () => {
   const ler = f => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', f), 'utf8').replace(/\r\n/g, '\n')
   assert.equal(ler('extensao/vigia.js'), ler('lib/vigia.js'), 'rode: cp lib/vigia.js extensao/vigia.js')
