@@ -365,24 +365,139 @@ const espera = ms => {
   return min < 1 ? 'agora' : min < 60 ? `${min} min` : min < 1440 ? `${Math.floor(min / 60)} h` : plural(Math.floor(min / 1440), 'dia', 'dias')
 }
 const TIPO_FILA = { m: 'Mensagem', s: 'Saque' }
+const reais = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', ...(v >= 100000 && { notation: 'compact', maximumFractionDigits: 1 }) })
+let filtroFila = '' // '' = tudo; m, s ou e
 let ultimoTempo = ''
+function linhaFila(f, c) {
+  const oque = [f.titulo || (f.valor ? reais(f.valor) : TIPO_FILA[f.tipo]), f.quem].filter(Boolean).join(' · ')
+  const passou = st.agora - f.desde
+  const conteudo = [marcaDe(c), el('span', { className: 'info' }, el('strong', {}, c.nome, ...(f.vip ? [el('span', { className: 'vip', textContent: 'VIP' })] : [])), el('small', { textContent: oque })), el('time', { textContent: espera(passou), className: passou > 15 * 60000 ? 'demora' : '' })]
+  const destino = c.entrada ? f.link : `${c.origem}/admin/${f.tipo === 's' ? 'financeiro' : 'mensagens'}`
+  return destino ? el('a', { className: 'espera-linha', href: destino, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo)
+    : el('button', { type: 'button', className: 'espera-linha', onclick: () => { $('#janelaFila').close(); abrirItens(c.id) } }, ...conteudo)
+}
 function desenharTempo() {
   const casas = new Map(naVista().map(c => [c.id, c]))
-  const fila = st.fila.filter(f => casas.has(f.casa))
-  const hoje = Object.entries(st.hoje).filter(([id]) => casas.has(id)).map(x => x[1])
-  const assinatura = JSON.stringify([fila.map(f => [f, espera(st.agora - f.desde)]), hoje, [...casas.values()].map(c => c.nome)])
+  const todos = st.fila.filter(f => casas.has(f.casa))
+  if (filtroFila && !todos.some(f => f.tipo === filtroFila)) filtroFila = ''
+  const fila = todos.filter(f => !filtroFila || f.tipo === filtroFila)
+  const assinatura = JSON.stringify([filtroFila, filtro, st.dia, dias, rel && [rel.chave, rel.em], todos.map(f => [f, espera(st.agora - f.desde)]), st.hoje, [...casas.values()].map(c => c.nome)])
   if (assinatura === ultimoTempo) return
   ultimoTempo = assinatura
-  $('#fila').replaceChildren(...(fila.length ? fila.slice(0, 4).map(f => {
-    const c = casas.get(f.casa)
-    const conteudo = [marcaDe(c), el('span', { className: 'info' }, el('strong', { textContent: c.nome }), el('small', { textContent: f.nome || TIPO_FILA[f.tipo] })), el('time', { textContent: espera(st.agora - f.desde) })]
-    const destino = c.entrada ? f.link : `${c.origem}/admin/${f.tipo === 's' ? 'financeiro' : 'mensagens'}`
-    return destino ? el('a', { className: 'espera-linha', href: destino, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo) : el('button', { type: 'button', className: 'espera-linha', onclick: () => abrirItens(c.id) }, ...conteudo)
-  }) : [el('p', { className: 'vazia', textContent: 'Ninguém esperando.' })]))
-  const soma = campo => hoje.reduce((n, x) => n + x[campo], 0)
-  const conta = (valor, nome) => el('div', { className: 'conta' }, el('b', { textContent: valor }), el('span', { textContent: nome }))
-  const medidos = soma('medidos')
-  $('#hoje').replaceChildren(conta(soma('chegou'), 'chegaram'), conta(soma('resolvidos'), 'resolvidos'), conta(medidos ? espera(soma('tempo') / medidos).replace('agora', '< 1 min') : '–', 'tempo médio'), conta(soma('depositos'), 'depósitos'))
+
+  const emSaques = todos.reduce((n, f) => n + (f.valor || 0), 0)
+  for (const p of document.querySelectorAll('.resumoFila')) p.textContent = [todos.length && `${todos.length}${todos.length === 100 ? '+' : ''} na fila`, emSaques && `${reais(emSaques)} em saques`].filter(Boolean).join(' · ')
+  const conta = t => todos.filter(f => f.tipo === t).length
+  const fichas = [['', 'Tudo', todos.length], ['s', 'Saques', conta('s')], ['m', 'Mensagens', conta('m')], ['e', 'Outros', conta('e')]].filter(([t, , n]) => !t || n)
+  $('#filaTipos').hidden = fichas.length < 3
+  $('#filaTipos').replaceChildren(...fichas.map(([t, nome, n]) => ficha(`${nome} ${n}`, t === filtroFila, () => { filtroFila = t; desenharTempo() })))
+  const cabem = fila.length > 4 ? 3 : 4
+  $('#fila').replaceChildren(...(fila.length ? fila.slice(0, cabem).map(f => linhaFila(f, casas.get(f.casa))) : [el('p', { className: 'vazia', textContent: 'Ninguém esperando.' })]))
+  $('#verFila').hidden = fila.length <= cabem
+  $('#verFila').textContent = `Ver todos (${fila.length})`
+  $('#filaToda').replaceChildren(...(fila.length ? fila.map(f => linhaFila(f, casas.get(f.casa))) : [el('p', { className: 'vazio', textContent: 'Ninguém esperando.' })]))
+  desenharRelatorio(casas)
+}
+function ficha(texto, ligada, aoTocar) {
+  const b = el('button', { type: 'button', textContent: texto, onclick: aoTocar })
+  b.setAttribute('aria-pressed', ligada)
+  return b
+}
+$('#verFila').onclick = () => $('#janelaFila').showModal()
+
+// ---- relatório: hoje, ontem, os dois dias antes e um período à escolha ----
+let dias = { qual: 0 } // 0 = hoje, 1 = ontem... ou 'periodo', com de e ate
+let rel = null
+const diaMenos = n => { const x = new Date(`${st.dia}T12:00:00Z`); x.setUTCDate(x.getUTCDate() - n); return x.toISOString().slice(0, 10) }
+const nomeDia = (x, como) => new Date(`${x}T12:00:00Z`).toLocaleDateString('pt-BR', { timeZone: 'UTC', ...como })
+const semana = x => { const n = nomeDia(x, { weekday: 'short' }).replace('.', ''); return n[0].toUpperCase() + n.slice(1) }
+const faixa = () => dias.qual === 'periodo' ? [dias.de, dias.ate] : [diaMenos(dias.qual), diaMenos(dias.qual)]
+async function buscarRelatorio() {
+  const [de, ate] = faixa()
+  const chave = `${de}|${ate}`
+  if (rel?.chave === chave && Date.now() - rel.em < 60000) return
+  if (rel?.chave !== chave) rel = { chave, em: Date.now(), dias: null }
+  else rel.em = Date.now()
+  try {
+    const r = await pedir(`/api/relatorio?de=${de}&ate=${ate}`)
+    if (rel.chave !== chave) return // escolheu outro dia enquanto esperava
+    rel = { chave, em: Date.now(), dias: r.dias, primeiro: r.primeiro }
+    $('#janelaRelatorio .erro').textContent = ''
+  } catch (e) { if (rel.chave === chave) { rel.dias = rel.dias || []; $('#janelaRelatorio .erro').textContent = e.message } }
+  desenharTempo()
+}
+function escolherDia(qual) {
+  dias = qual === 'periodo' ? { qual, de: dias.de || diaMenos(6), ate: dias.ate || st.dia } : { ...dias, qual }
+  if (qual === 'periodo') {
+    Object.assign($('#relDe'), { max: st.dia, value: dias.de })
+    Object.assign($('#relAte'), { max: st.dia, value: dias.ate })
+    if (!$('#janelaRelatorio').open) $('#janelaRelatorio').showModal()
+  }
+  desenharTempo()
+}
+$('#datas').onchange = () => {
+  let [de, ate] = [$('#relDe').value, $('#relAte').value]
+  if (!de || !ate) return
+  if (de > ate) [de, ate] = [ate, de] // datas trocadas: entende do mesmo jeito
+  dias = { qual: 'periodo', de, ate }
+  $('#relDe').value = de
+  $('#relAte').value = ate
+  desenharTempo()
+}
+$('#datas').onsubmit = e => e.preventDefault()
+$('#verRelatorio').onclick = () => $('#janelaRelatorio').showModal()
+
+const somar = (lista, tipo) => lista.reduce((a, c) => { for (const [k, n] of Object.entries(c[tipo] || {})) a[k] = (a[k] || 0) + n; return a }, { chegou: 0, resolvidos: 0, tempo: 0, medidos: 0, valor: 0 })
+function resumir(lista) {
+  const [m, s, e, d] = ['m', 's', 'e', 'd'].map(t => somar(lista, t))
+  const medidos = m.medidos + s.medidos + e.medidos
+  return { m, s, e, d, media: medidos ? espera((m.tempo + s.tempo + e.tempo) / medidos).replace('agora', '< 1 min') : '–' }
+}
+function contas(r, completo) {
+  const uma = (valor, nome, extra) => el('div', { className: 'conta' }, el('b', { textContent: valor }), el('span', { textContent: nome }), ...(extra ? [el('small', { textContent: extra })] : []))
+  return [
+    uma(r.s.resolvidos, r.s.resolvidos === 1 ? 'saque resolvido' : 'saques resolvidos', r.s.valor && reais(r.s.valor)),
+    uma(r.m.resolvidos, r.m.resolvidos === 1 ? 'mensagem respondida' : 'mensagens respondidas'),
+    uma(r.d.chegou, r.d.chegou === 1 ? 'depósito' : 'depósitos', r.d.valor && reais(r.d.valor)),
+    uma(r.media, 'tempo médio'),
+    ...(completo && r.e.resolvidos ? [uma(r.e.resolvidos, 'outros resolvidos')] : []),
+  ]
+}
+function desenharRelatorio(casas) {
+  const [de, ate] = faixa()
+  const rotulos = [[0, 'Hoje'], [1, 'Ontem'], [2, semana(diaMenos(2))], [3, semana(diaMenos(3))], ['periodo', 'Período']]
+  for (const f of document.querySelectorAll('[data-dias]')) f.replaceChildren(...rotulos.map(([q, nome]) => ficha(nome, dias.qual === q, () => escolherDia(q))))
+  $('#datas').hidden = dias.qual !== 'periodo'
+  const curto = { day: 'numeric', month: 'short' }
+  $('#relTitulo').textContent = dias.qual === 'periodo' ? `${nomeDia(de, curto)} a ${nomeDia(ate, curto)}` : dias.qual === 0 ? 'Hoje' : dias.qual === 1 ? 'Ontem' : nomeDia(de, { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, l => l.toUpperCase())
+  let porDia
+  if (dias.qual === 0) porDia = [{ dia: st.dia, casas: st.hoje }] // vem junto com o estado, sempre em dia
+  else {
+    buscarRelatorio()
+    if (!rel?.dias || rel.chave !== `${de}|${ate}`) return
+    porDia = rel.dias
+  }
+  const daVista = x => Object.entries(x.casas).filter(([id]) => casas.has(id))
+  const r = resumir(porDia.flatMap(x => daVista(x).map(y => y[1])))
+  $('#hoje').replaceChildren(...contas(r))
+
+  const partesRel = [el('div', { className: 'contas' }, ...contas(r, true))]
+  if (porDia.length > 1 && porDia.length <= 31) {
+    const totais = porDia.map(x => { const y = resumir(daVista(x).map(z => z[1])); return y.m.resolvidos + y.s.resolvidos + y.e.resolvidos })
+    const maior = Math.max(1, ...totais)
+    const passo = Math.ceil(porDia.length / 8)
+    partesRel.push(el('h3', { textContent: 'Resolvidos por dia' }), el('div', { className: 'barras' }, ...porDia.map((x, i) => {
+      const barra = el('i', { title: `${nomeDia(x.dia, curto)}: ${totais[i]}` })
+      barra.style.height = `${totais[i] / maior * 78}%`
+      return el('div', {}, String(porDia.length <= 10 ? totais[i] : ''), barra, el('span', { textContent: i % passo ? '\u00a0' : nomeDia(x.dia, { day: 'numeric' }) }))
+    })))
+  }
+  const linhas = [...casas.values()].map(c => [c, resumir(porDia.map(x => x.casas[c.id]).filter(Boolean))]).filter(([, y]) => y.m.chegou + y.s.chegou + y.e.chegou + y.d.chegou + y.m.resolvidos + y.s.resolvidos + y.e.resolvidos)
+  if (linhas.length) partesRel.push(el('h3', { textContent: 'Por central' }), ...linhas.map(([c, y]) => el('div', { className: 'porCasa' }, marcaDe(c), el('span', { className: 'info' }, el('strong', { textContent: c.nome }), el('small', { textContent: [
+    y.s.resolvidos && `${plural(y.s.resolvidos, 'saque', 'saques')}${y.s.valor ? ` (${reais(y.s.valor)})` : ''}`, y.m.resolvidos && plural(y.m.resolvidos, 'mensagem', 'mensagens'), y.e.resolvidos && plural(y.e.resolvidos, 'outro', 'outros'), y.d.chegou && `${plural(y.d.chegou, 'depósito', 'depósitos')}${y.d.valor ? ` (${reais(y.d.valor)})` : ''}`, y.media !== '–' && `média ${y.media}`,
+  ].filter(Boolean).join(' · ') || 'Chegou, ainda sem resolver' })))))
+  partesRel.push(el('p', { className: 'nota aEsquerda', textContent: `Saque resolvido é o que saiu da fila: o Ronda ainda não sabe se foi aprovado ou recusado.${rel?.primeiro && de < rel.primeiro ? ` A contagem começou em ${nomeDia(rel.primeiro, curto)}.` : ''}` }))
+  $('#relatorio').replaceChildren(...partesRel)
 }
 const paginas = $('#paginas')
 const pontos = [...document.querySelectorAll('#pontos button')]
@@ -862,18 +977,25 @@ $('#formCasa').onsubmit = async e => {
 // ---- aparência: um toque troca entre padrão, claro e escuro ----
 function desenharTema() {
   const t = lerTema()
-  $('#tema use').setAttribute('href', `#i-${t}`)
+  for (const b of document.querySelectorAll('#modos button')) b.setAttribute('aria-pressed', b.dataset.modo === t)
+  for (const b of document.querySelectorAll('#cores button')) b.setAttribute('aria-pressed', b.dataset.cor === lerCor())
   $('#tema').title = TEMAS[t]
   $('#tema').setAttribute('aria-label', `${TEMAS[t]}. Tocar para trocar`)
 }
 $('#tema').onclick = () => {
   const lista = Object.keys(TEMAS)
   const novo = lista[(lista.indexOf(lerTema()) + 1) % lista.length]
-  usarTema(novo)
-  desenharTema()
+  mudarModo(novo, $('#tema'))
   recado(TEMAS[novo])
-  pintar(document.body.dataset.estado, document.body.hasAttribute('data-parada')) // a barra do celular acompanha
 }
+const repintar = () => pintar(document.body.dataset.estado, document.body.hasAttribute('data-parada')) // a barra do celular acompanha
+function mudarModo(modo, alvo) { trocarAparencia(alvo, () => { usarTema(modo); desenharTema(); repintar() }) }
+for (const b of document.querySelectorAll('#modos button')) b.onclick = () => mudarModo(b.dataset.modo, b)
+$('#cores').replaceChildren(...Object.entries(CORES).map(([cor, nome]) => {
+  const b = el('button', { type: 'button', onclick: () => trocarAparencia(b, () => { usarCor(cor); desenharTema(); repintar() }) }, el('i'), nome)
+  b.dataset.cor = cor
+  return b
+}))
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => pintar(document.body.dataset.estado, document.body.hasAttribute('data-parada')))
 desenharTema()
 

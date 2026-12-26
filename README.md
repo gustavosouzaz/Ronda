@@ -78,7 +78,8 @@ Um servidor Node.js consulta as centrais a cada 2 segundos e manda Web Push para
 - **Equipe**: cada pessoa com o próprio login, vendo e recebendo só o que é dela.
 - **Vários negócios no mesmo app**: separe a loja da clínica, filtre a tela e silencie cada um, por aparelho.
 - **Privacidade na tela bloqueada**: o aviso mostra só a casa e o tipo. Nome, valor e mensagem, só para quem ligar.
-- **Fila e resumo do dia**: passe a parte colorida para o lado e veja quem espera há mais tempo, quantos foram resolvidos e o tempo médio.
+- **Fila e relatório**: passe a parte colorida para o lado e veja quem espera há mais tempo, com valor e filtro por saque ou mensagem, e o relatório de hoje, de ontem ou de um período.
+- **Seis cores de fundo**, além dos modos claro e escuro.
 - **Liga e desliga por aparelho**, sem desconectar as centrais.
 - **Login com 2FA** pelo app. A senha do painel nunca é gravada; só a sessão, cifrada.
 - **Leve**: um processo, uma dependência, cerca de 65 MB de memória.
