@@ -26,6 +26,7 @@ const ESTATICOS = {
 const CURTO = { mensagem: '💬 Mensagem nova', saque: '💰 Saque para aprovar', deposito: '✅ Depósito confirmado' }
 const EMOJI = { mensagem: '💬', saque: '💰', deposito: '✅' }
 const MAX_CONTAS = 10 // cada conta consulta os painéis por conta própria
+const LIMITE = { quantos: 5, valor: 5000 } // saques de um cliente em 24 horas, para quem não ajustou o da casa. Só informa: quem decide é a pessoa
 const PEDIDO_MS = 120000 // tempo para confirmar um saque depois de aberto
 const MAX_DIAS = 92 // contas por dia, sem dado de cliente
 const MAX_ABERTOS = 2200 // o push inteiro tem de caber em 4 KB
@@ -471,7 +472,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   function casaPara({ hashChave, ...c }, p) {
     const t = tiposDe(p, c, false)
     const r = vigias[c.id].resumo(t)
-    return { ...c, ...r, conversas: t.mensagem ? r.conversas : 0, saques: t.saque ? r.saques : 0, mudo: mudo(p, c), tipos: tiposDaCasa(c).map(codigo => ({ codigo, nome: vigias[c.id].nomes?.[codigo] || '', ligado: !p.mudos?.[`t:${c.id}:${codigo}`] })) }
+    return { ...c, ...(!c.entrada && { limite: c.limite || LIMITE }), ...r, conversas: t.mensagem ? r.conversas : 0, saques: t.saque ? r.saques : 0, mudo: mudo(p, c), tipos: tiposDaCasa(c).map(codigo => ({ codigo, nome: vigias[c.id].nomes?.[codigo] || '', ligado: !p.mudos?.[`t:${c.id}:${codigo}`] })) }
   }
   function noHistorico(h, p, pes) {
     const c = d.casas.find(x => x.id === h.casa)
@@ -687,7 +688,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
           if ([...d.pessoas, ...d.contas].some(x => x.usuario === usuario)) return responder(400, { erro: 'Esse usuário já existe.' })
           d.contas.push(ligarConta(nova))
           // Já vem com as mesmas casas, sem login nenhum: cada um entra com o seu.
-          abrirConta(nova, d.casas.filter(c => !c.entrada).map(({ id: idCasa, nome: nomeCasa, origem }) => ({ id: idCasa, nome: nomeCasa, origem })))
+          abrirConta(nova, d.casas.filter(c => !c.entrada).map(({ id: idCasa, nome: nomeCasa, origem, limite }) => ({ id: idCasa, nome: nomeCasa, origem, ...(limite && { limite }) })))
         }
       }
       cofre.gravar()
@@ -869,7 +870,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
         // Um desafio para cada decisão: o Face ID dado para recusar não serve para aprovar, nem o contrário.
         const novo = { id: crypto.randomUUID(), casa: dona.id, saque, marca: x.marca, desafios: { aprovar: x.impede ? '' : digital.desafioNovo(), recusar: digital.desafioNovo() }, ate: Date.now() + PEDIDO_MS }
         pedidos.set(pedinte.h, novo)
-        return responder(200, { pedido: novo.id, desafios: novo.desafios, chaves: d.digitais.map(y => y.id), valor: x.valor / 100, quem: x.quem, avisos: x.avisos, impede: x.impede, dia, ultimos })
+        return responder(200, { pedido: novo.id, desafios: novo.desafios, chaves: d.digitais.map(y => y.id), valor: x.valor / 100, quem: x.quem, avisos: x.avisos, impede: x.impede, dia, ultimos, limite: dona.limite || LIMITE })
       }
       const acao = mv[3]
       if (!p || p.id !== b.pedido || p.casa !== dona.id || p.saque !== saque || p.ate < Date.now()) return responder(409, { erro: 'A confirmação venceu. Abra de novo.' })
@@ -905,6 +906,11 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       else if (b.grupo !== undefined) {
         if (!grupoPedido.grupo) return responder(400, { erro: 'Esse negócio foi removido.' })
         casa.grupo = b.grupo
+      }
+      if (b.limite !== undefined) { // zero é sem limite
+        const { quantos, valor } = b.limite || {}
+        if (casa.entrada || !Number.isInteger(quantos) || quantos < 0 || quantos > 100 || !Number.isFinite(valor) || valor < 0 || valor > 1000000) return responder(400, { erro: 'Limite inválido.' })
+        casa.limite = { quantos, valor: Math.round(valor * 100) / 100 }
       }
       cofre.salvar()
       conferirNumero()

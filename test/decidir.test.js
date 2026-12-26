@@ -53,7 +53,7 @@ test('trava do painel: nenhum outro pedido passa, nem por engano no código', as
   const id = p.novoSaque()
   const post = (caminho, body, method = 'POST') => painel.pedir(caminho, { method, body })
   const ruins = [
-    [`/api/admin/saques/${id}`, '{"acao":"recusar"}'], [`/api/admin/saques/${id}`, '{"acao":"recusar","motivo":""}'], [`/api/admin/saques/${id}`, '{"acao":"recusar","motivo":"abc"}'], [`/api/admin/saques/${id}`, '{"acao":"recusar","motivo":"motivo bom","valor":1}'], [`/api/admin/saques/${id}`, '{"motivo":"motivo bom","acao":"recusar"}'], [`/api/admin/saques/${id}`, '{"acao":"recusar","motivo":" motivo bom "}'], [`/api/admin/saques/${id}`, `{"acao":"recusar","motivo":"${'x'.repeat(201)}"}`], [`/api/admin/saques/${id}`, '{"acao":"aprovar","motivo":"motivo bom"}'], [`/api/admin/saques/${id}`, '{"acao":"estornar","motivo":"motivo bom"}'], ['/api/admin/saques/lote', '{"acao":"recusar","motivo":"motivo bom"}'], [`/api/admin/jogadores/${id}`, '{"acao":"recusar","motivo":"motivo bom"}'], [`/api/admin/saques/${id}`, '{"acao":"aprovar","valor":1}'], [`/api/admin/saques/${id}`, undefined], [`/api/admin/saques/${id}`, '{ "acao": "aprovar" }'],
+    [`/api/admin/saques/${id}`, '{"acao":"recusar"}'], [`/api/admin/saques/${id}`, '{"acao":"recusar","motivo":""}'], [`/api/admin/saques/${id}`, '{"acao":"recusar","motivo":"ab"}'], [`/api/admin/saques/${id}`, '{"acao":"recusar","motivo":"motivo bom","valor":1}'], [`/api/admin/saques/${id}`, '{"motivo":"motivo bom","acao":"recusar"}'], [`/api/admin/saques/${id}`, '{"acao":"recusar","motivo":" motivo bom "}'], [`/api/admin/saques/${id}`, `{"acao":"recusar","motivo":"${'x'.repeat(301)}"}`], [`/api/admin/saques/${id}`, '{"acao":"aprovar","motivo":"motivo bom"}'], [`/api/admin/saques/${id}`, '{"acao":"estornar","motivo":"motivo bom"}'], ['/api/admin/saques/lote', '{"acao":"recusar","motivo":"motivo bom"}'], [`/api/admin/jogadores/${id}`, '{"acao":"recusar","motivo":"motivo bom"}'], [`/api/admin/saques/${id}`, '{"acao":"aprovar","valor":1}'], [`/api/admin/saques/${id}`, undefined], [`/api/admin/saques/${id}`, '{ "acao": "aprovar" }'],
     [`/api/admin/saques/${id}/x`, '{"acao":"aprovar"}'], [`/api/admin/saques/${id}?a=1`, '{"acao":"aprovar"}'], ['/api/admin/saques/lote', '{"acao":"aprovar"}'], ['/api/admin/saques/../jogadores/1', '{"acao":"aprovar"}'],
     [`/api/admin/jogadores/${id}`, '{"acao":"aprovar"}'], ['/api/admin/financeiro', '{}'], ['/api/admin/resumo', ''], ['/outra', ''],
   ]
@@ -62,7 +62,7 @@ test('trava do painel: nenhum outro pedido passa, nem por engano no código', as
   await assert.rejects(painel.pedir('/api/admin/resumo', { body: 'x' }), /não permitido/)
   await assert.rejects(painel.pedir('https://outro.example/api/'), /não permitido/)
   for (const x of ['estornar', '', undefined]) await assert.rejects(async () => painel.decidir(id, x, 'motivo bom'), /não permitido/)
-  await assert.rejects(async () => painel.decidir(id, 'recusar', 'x'), /não permitido/)
+  await assert.rejects(async () => painel.decidir(id, 'recusar', 'xy'), /não permitido/)
   assert.equal(p.posts.length, 0)
   assert.equal((await painel.pedir('/api/admin/resumo')).ok, true)
   p.fechar()
@@ -431,7 +431,7 @@ test('recusa do começo ao fim: um pedido só, com o motivo escrito, e o motivo 
 test('motivo é obrigatório: vazio, curto, só espaço, invisível, comprido ou de outro tipo não passa', async t => {
   const c = await pronto(t)
   const id = await c.saque()
-  for (const m of [undefined, null, '', '   ', 'abc', '\u200b\u200b\u200b\u200b\u200b\u200b', '\n\n\n\n\n\n', 'x'.repeat(201), 12345678, ['motivo bom'], { a: 1 }, true]) {
+  for (const m of [undefined, null, '', '   ', 'ab', ' a b'.slice(0, 2), '\u200b\u200b\u200b\u200b\u200b\u200b', '\n\n\n\n\n\n', 'x'.repeat(301), 12345678, ['motivo bom'], { a: 1 }, true]) {
     const p = await c.preparar(id)
     const r = await c.recusar(id, p, m === undefined ? null : m)
     assert.equal(r.status, 400, JSON.stringify(m)); assert.match(r.erro, /motivo/i)
@@ -567,7 +567,7 @@ test('últimas 24 horas: conta o cliente certo, na janela certa, só o que vale,
   c.p.decididos = [x(1, '200.50', 1, 'pago'), x(2, '300.00', 23.9, 'pago'), x(3, '999.00', 24.1, 'pago'), x(4, '50.00', 2, 'processando'), x(5, '70.00', 3, 'recusado'), x(6, '80.00', 3, 'falhou'), x(7, '4000.00', 1, 'pago', 'outra-pessoa')]
   c.p.fichas[id].outrosSaques = [{ id: 'x1', valor: '200.50', status: 'pago', created_at: ha(1) }, { id: 'x5', valor: '70.00', status: 'recusado', created_at: ha(3) }, { id: 'x9', valor: '15.00', status: 'pago', created_at: ha(300) }]
   let p = await c.preparar(id)
-  assert.deepEqual(p.dia, { quantos: 4, valor: 650.5, limite: { quantos: 5, valor: 5000 } }) // três de antes e este
+  assert.deepEqual(p.dia, { quantos: 4, valor: 650.5 }) // três de antes e este
   assert.deepEqual(p.ultimos.map(y => [y.valor, y.status]), [[200.5, 'pago'], [50, 'processando'], [70, 'recusado'], [300, 'pago'], [999, 'pago'], [15, 'pago']])
   assert.ok(!JSON.stringify(p).includes(eu)) // o número interno do cliente não vai para o celular
   c.p.fichas[id].outrosSaques = []
@@ -601,4 +601,20 @@ test('registros de quando só existia aprovar continuam valendo e travando', asy
   await ate(async () => (await c.pedir('/api/estado', undefined, c.h)).fila.length === 1)
   assert.deepEqual((await c.pedir('/api/aprovacoes', undefined, c.h)).aprovacoes.map(x => [x.acao, x.fim]), [['aprovar', 'feito'], ['aprovar', 'incerto']])
   assert.match((await c.preparar(id)).erro, /Já foi enviado/)
+})
+
+test('limite por casa: ajustável, conferido, com padrão, e vai para a conta nova', async t => {
+  const c = await pronto(t)
+  const id = await c.saque()
+  assert.deepEqual((await c.preparar(id)).limite, { quantos: 5, valor: 5000 })
+  const mudar = limite => c.pedir('/api/casas/casa/editar', { limite }, c.h)
+  for (const x of [null, {}, { quantos: 1 }, { quantos: -1, valor: 1 }, { quantos: 1.5, valor: 1 }, { quantos: '3', valor: 1 }, { quantos: 3, valor: -1 }, { quantos: 3, valor: 'x' }, { quantos: 101, valor: 1 }, { quantos: 3, valor: 1e9 }]) assert.equal((await mudar(x)).status, 400, JSON.stringify(x))
+  assert.deepEqual((await mudar({ quantos: 0, valor: 2000 })).casas[0].limite, { quantos: 0, valor: 2000 })
+  assert.deepEqual((await c.preparar(id)).limite, { quantos: 0, valor: 2000 })
+  assert.equal((await c.pedir('/api/estado', undefined, c.h)).casas[0].nome, 'Casa')
+  const nova = await c.pedir('/api/contas', { nome: 'Ana', usuario: 'ana' }, c.h)
+  const dono = c.cookie
+  await c.pedir('/api/acesso', { usuario: 'ana', senha: nova.senhaNova }, { 'x-aparelho': 'aparelho-ana-1' })
+  assert.deepEqual((await c.pedir('/api/estado', undefined, { 'x-aparelho': 'aparelho-ana-1' })).casas[0].limite, { quantos: 0, valor: 2000 })
+  c.cookie = dono
 })

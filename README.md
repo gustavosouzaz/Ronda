@@ -9,7 +9,7 @@ São duas formas de usar, com o mesmo coração (`lib/vigia.js`):
 | | **Extensão** | **App com servidor próprio** |
 |---|---|---|
 | Onde avisa | No computador, com som | No celular, com notificação |
-| Aprova saque | Não, só avisa | Sim, com Face ID, digital ou PIN |
+| Aprova e recusa saque | Não, só avisa | Sim, com Face ID, digital ou PIN |
 | Precisa de servidor | Não | Sim, o seu |
 | Funciona com o computador desligado | Não | Sim |
 | Para começar | **[Baixar a extensão](https://ronda-extensao.vercel.app)** | **[Guia do servidor](docs/servidor.md)** |
@@ -20,10 +20,10 @@ São duas formas de usar, com o mesmo coração (`lib/vigia.js`):
   <tr>
     <td align="center" width="33%"><img src="docs/telas/principal.png" alt="Tela principal com 5 pendências em 4 centrais"><br><sub><b>Tudo numa olhada</b><br>O anel mostra o que espera agora</sub></td>
     <td align="center" width="33%"><img src="docs/telas/fila.png" alt="Fila de espera com o botão Aprovar em cada saque"><br><sub><b>Fila de espera</b><br>Quem espera há mais tempo vem primeiro</sub></td>
-    <td align="center" width="33%"><img src="docs/telas/aprovar.png" alt="Confirmação de um saque com o alerta do painel e o botão Aprovar com Face ID"><br><sub><b>Aprovar saque</b><br>Valor, cliente, alertas e Face ID</sub></td>
+    <td align="center" width="33%"><img src="docs/telas/aprovar.png" alt="Decisão de um saque: alerta do painel, conta das últimas 24 horas, saques anteriores e os botões Recusar e Aprovar"><br><sub><b>Decidir o saque</b><br>Alertas, últimas 24 horas e saques anteriores</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/telas/saque.png" alt="Detalhes de um saque: sinais do painel, conta do cliente e saques anteriores"><br><sub><b>Detalhes do saque</b><br>Sinais de risco e saques anteriores</sub></td>
+    <td align="center"><img src="docs/telas/recusar.png" alt="Recusa de um saque com textos prontos e o motivo"><br><sub><b>Recusar com motivo</b><br>Textos prontos para tocar e editar</sub></td>
     <td align="center"><img src="docs/telas/relatorio.png" alt="Relatório do dia com saques pagos, mensagens e tempo médio"><br><sub><b>Relatório</b><br>Hoje, ontem ou um período</sub></td>
     <td align="center"><img src="docs/telas/contas.png" alt="Lista de contas dos atendentes"><br><sub><b>Contas separadas</b><br>Cada atendente com o próprio login</sub></td>
   </tr>
@@ -32,7 +32,8 @@ São duas formas de usar, com o mesmo coração (`lib/vigia.js`):
 Um app web instalado na Tela de Início do iPhone ou do Android. Avisa com o celular bloqueado e o app fechado.
 
 - **Aviso que se resolve sozinho.** Respondeu ou aprovou no painel? A notificação e o número no ícone somem em segundos.
-- **Aprovar sem sair da fila.** Até R$ 700 por saque, um de cada vez, sempre com o desbloqueio do aparelho. Saque com risco sério só pelo painel. [Como funciona](docs/servidor.md#aprovar-saque).
+- **Aprovar ou recusar sem sair da fila.** Aprova até R$ 700 por saque. Recusa qualquer valor, com motivo obrigatório. Um de cada vez, sempre com o desbloqueio do aparelho. [Como funciona](docs/servidor.md#aprovar-e-recusar-saque).
+- **Quanto o cliente já sacou.** Na hora de decidir, a conta das últimas 24 horas e os últimos saques, com o limite que você define para cada casa.
 - **Uma conta por atendente.** Casas, logins, avisos e aprovações de cada um, sem nada passar de uma conta para a outra. [Como criar](docs/servidor.md#contas-cada-atendente-com-o-próprio-login-nas-casas).
 - **Do seu jeito, em cada aparelho.** Ordem das centrais, tipos de aviso, silêncio por central, modo claro ou escuro e seis cores.
 - **Tela bloqueada discreta.** O aviso mostra só a casa e o tipo. Nome, valor e mensagem, só para quem ligar.
@@ -73,7 +74,7 @@ flowchart LR
   subgraph S[O seu servidor]
     V[Vigia de cada central] --> E[Compara com o que já viu]
     E --> H[(Volume: sessões e<br>histórico cifrados)]
-    A[Aprovar saque:<br>confere, registra<br>e envia uma vez]
+    A[Decidir saque:<br>confere, registra<br>e envia uma vez]
   end
   E -- "Web Push" --> N[Apple / Google]
   N --> C[O seu celular]
@@ -106,7 +107,7 @@ npm install
 | Comando | O que faz |
 |---|---|
 | `npm run local` | Sobe o app com quatro centrais fictícias em `http://localhost:3000` (senha `ronda-local`) |
-| `npm test` | Mais de 100 testes do servidor, das contas e da aprovação contra painéis falsos, sem rede |
+| `npm test` | Mais de 100 testes do servidor, das contas e das decisões contra painéis falsos, sem rede |
 | `npm run pacote` | Gera o `.zip` e o `versao.json` da extensão em `site/downloads/` |
 | `npm start` | Sobe o servidor de produção (precisa de `SENHA_APP` e `SEGREDO`) |
 
@@ -124,7 +125,7 @@ lib/painel.js        conector do servidor: login com 2FA e consultas ao painel
 lib/cofre.js         estado do servidor em disco, com sessões cifradas e cópia de segurança
 lib/entrada.js       entrada universal: outro sistema manda o que ficou pendente e o que foi resolvido
 lib/pessoas.js       pessoas, senhas e aparelhos conectados
-lib/aprovar.js       aprovar um saque: conferências, trava de envio único e registro
+lib/decidir.js       aprovar ou recusar um saque: conferências, trava de envio único e registro
 lib/digital.js       desbloqueio do aparelho (WebAuthn), conferido no servidor
 lib/saques.js        detalhe de um saque e contas de pagos, recusados e falhas (só leitura)
 lib/marca.js         nome e ícone oficiais da central, lidos do site
@@ -139,8 +140,8 @@ docs/                guias e prints
 
 ## Segurança
 
-- **Só leitura:** o Ronda só pede listas aos painéis. Nunca abre conversa (isso marcaria como lida) nem altera nada. A única exceção é aprovar saque, no app com servidor, quando a pessoa toca em Aprovar e confirma.
-- **Aprovar saque:** a conexão com o painel recusa qualquer pedido que não seja leitura, login ou a aprovação de um saque específico. Cada envio exige o desbloqueio do aparelho, conferido no servidor, é registrado antes de sair e nunca se repete. Como funciona: [docs/servidor.md](docs/servidor.md#aprovar-saque).
+- **Só leitura:** o Ronda só pede listas aos painéis. Nunca abre conversa (isso marcaria como lida) nem altera nada. A única exceção é aprovar ou recusar um saque, no app com servidor, quando a pessoa toca e confirma.
+- **Aprovar e recusar:** a conexão com o painel barra qualquer pedido que não seja leitura, login ou a decisão de um saque específico. Cada envio exige o desbloqueio do aparelho, conferido no servidor, é registrado antes de sair e nunca se repete. Como funciona: [docs/servidor.md](docs/servidor.md#aprovar-e-recusar-saque).
 - **Histórico de avisos:** cifrado no servidor e apagado depois de 7 dias. Detalhes e modelo de política em [docs/privacidade.md](docs/privacidade.md).
 - **Senha do painel:** a extensão nunca vê; o servidor usa só durante o login e guarda a sessão cifrada com AES-256-GCM.
 - **Contas:** cada uma numa pasta, cifrada com chave própria. Remover a conta apaga a pasta.
