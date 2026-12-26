@@ -1,8 +1,9 @@
 // Imita o painel: login NextAuth com 2FA e as listas que o vigia consulta. Usuário ana, senha senha-certa, código 123456.
 const http = require('node:http')
+const crypto = require('node:crypto')
 const ICONE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#0a7d5a"/><circle cx="5" cy="5" r="2.6" fill="#ffd23c"/></svg>'
 function painelFalso({ nome = 'Casa Falsa', icone = ICONE } = {}) {
-  const p = { conversas: [], saques: [], depositos: [], decididos: [], detalhe: null, sessaoValida: true, forcar: 0, escritas: 0, csrfOk: true }
+  const p = { conversas: [], saques: [], depositos: [], decididos: [], detalhe: null, fichas: {}, aprovar: null, posts: [], atraso: 0, sessaoValida: true, forcar: 0, escritas: 0, csrfOk: true }
   const s = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x')
     const json = (st, b, h = {}) => { res.writeHead(st, { 'content-type': 'application/json', ...h }); res.end(JSON.stringify(b)) }
@@ -20,9 +21,15 @@ function painelFalso({ nome = 'Casa Falsa', icone = ICONE } = {}) {
       p.sessaoValida = true
       return json(200, { url: 'http://x/admin' }, { 'set-cookie': ['next-auth.session-token=SESSAO1; Path=/; HttpOnly; Expires=Wed, 21 Dec 2099 00:00:00 GMT'] })
     }
-    if (req.method !== 'GET') p.escritas++
+    let corpo = ''
+    if (req.method !== 'GET') {
+      p.escritas++
+      for await (const x of req) corpo += x
+      p.posts.push({ rota: u.pathname, corpo, tipo: req.headers['content-type'] })
+    }
     if (p.forcar) return json(p.forcar, { error: 'x' }, p.forcar === 301 ? { location: 'https://outro.example/admin' } : {})
     if (!p.sessaoValida || !cookie.includes('session-token=SESSAO')) return json(403, { error: 'Acesso negado' })
+    if (p.atraso) await new Promise(ok => setTimeout(ok, p.atraso))
     if (u.pathname === '/api/auth/session') return json(200, { user: {} }, { 'set-cookie': ['next-auth.session-token=SESSAO2; Path=/; HttpOnly'] })
     if (u.pathname === '/api/admin/resumo') return json(200, {})
     const pag = Number(u.searchParams.get('pagina') || 1)
@@ -33,9 +40,35 @@ function painelFalso({ nome = 'Casa Falsa', icone = ICONE } = {}) {
       const l = u.searchParams.get('tipo') !== 'saques' ? p.depositos : status === 'aguardando_aprovacao' ? p.saques : p.decididos.filter(x => x.status === status)
       return json(200, { itens: fatia(l, Number(u.searchParams.get('porPagina'))), total: l.length })
     }
+    // Saque com ficha: o detalhe completo, e a aprovação do jeito que o painel de verdade responde.
+    const ficha = u.pathname.startsWith('/api/admin/saques/') && p.fichas[u.pathname.split('/').pop()]
+    if (ficha && req.method === 'GET') return json(200, ficha)
+    if (ficha && req.method === 'POST') {
+      const aprova = () => {
+        if (ficha.saque.status !== 'aguardando_aprovacao') return { status: 409, corpo: { error: 'Saque já decidido' } }
+        Object.assign(ficha.saque, { status: JSON.parse(corpo).acao === 'aprovar' ? 'processando' : 'recusado', decidido_em: new Date().toISOString(), decidido_por_nome: 'ana' })
+        p.saques = p.saques.filter(x => x.id !== ficha.saque.id)
+        return { status: 200, corpo: { saque: { id: ficha.saque.id, status: ficha.saque.status, motivo: null } } }
+      }
+      const x = p.aprovar ? await p.aprovar({ ficha, aprova, res }) : aprova()
+      return x === 'mudo' ? undefined : json(x.status, x.corpo)
+    }
     if (u.pathname.startsWith('/api/admin/saques/') && p.detalhe) return json(200, p.detalhe(u.pathname.split('/').pop()))
     json(404, {})
   })
+  // Põe um saque na fila, com o detalhe no formato real do painel.
+  p.novoSaque = (valor = '120.00', { saque = {}, jogador = {}, sinais = [] } = {}) => {
+    const id = crypto.randomUUID()
+    const user = crypto.randomUUID()
+    const criado = new Date().toISOString()
+    p.fichas[id] = {
+      saque: { id, valor, status: 'aguardando_aprovacao', motivo: null, cpf: '00000000000', nome: 'Cliente de Teste', created_at: criado, decidido_em: null, pago_em: null, gateway_id: null, decidido_por: null, decidido_por_nome: null, user_id: user, revisao_motivo: null, envio_incerto_em: null, chave_tipo: 'email', chave: 'teste@example.com', terceiro: false, ...saque },
+      jogador: { id: user, username: 'cliente.teste', nome_completo: 'Cliente de Teste', phone: '5500000000000', cpf: '00000000000', status: 'active', created_at: criado, pagador_divergente_em: null, pagadores_divergentes: null, saldo: '0.00', depositado: '500.00', sacado: '0', apostado: '300', lucro_jogador: '0', ultimo_deposito_valor: '100.00', ultimo_deposito_em: criado, apostado_desde_deposito: '100', idade_dias: 30, ...jogador },
+      sinais, historico: [], outrosSaques: [], pix: { planos: [] },
+    }
+    p.saques = [{ id, username: p.fichas[id].jogador.username, valor, created_at: criado, status: 'aguardando_aprovacao' }, ...p.saques]
+    return id
+  }
   return new Promise(ok => s.listen(0, '127.0.0.1', () => ok(Object.assign(p, { origem: `http://127.0.0.1:${s.address().port}`, fechar: () => { s.closeAllConnections(); s.close() } }))))
 }
 module.exports = { painelFalso }

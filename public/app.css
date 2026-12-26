@@ -148,6 +148,22 @@ dialog .subtitulo{color:var(--fraco);opacity:1}
 .outroSaque+.outroSaque{border-top:1px solid var(--linha)}
 .outroSaque span{color:var(--fraco);text-align:right}
 .buscando{padding:26px 0;text-align:center;color:var(--fraco);animation:indo 1.2s ease-in-out infinite}
+/* aprovar saque */
+a.secundario{display:flex;align-items:center;justify-content:center;color:inherit;text-decoration:none}
+#janelaSaque .principal+.secundario{margin-top:10px}
+#aprovarCasa{color:var(--fraco);font-size:15px}
+#aprovarValor{font-size:40px;font-variant-numeric:tabular-nums}
+#aprovarAlertas .linha{margin-top:4px}
+#aprovarFim{padding-top:8px;text-align:center}
+#aprovarFim p{margin:8px 0 26px;color:var(--fraco)}
+.selo{display:grid;place-items:center;width:84px;height:84px;margin:0 auto 18px;border-radius:50%;background:#e39a14;color:#fff;animation:pousa .4s var(--mola)}
+.selo.bom{background:#12a47c}
+.selo svg{width:40px;height:40px}
+.regras{margin:14px 0 4px;padding-left:20px;color:var(--fraco);font-size:16px}
+.regras li+li{margin-top:4px}
+#aprovacoes,#contas{margin:12px 0}
+#janelaDigital>.principal{margin-top:24px}
+[hidden]{display:none!important}
 /* relatório */
 .datas{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .datas input{min-width:0;padding:0 12px;-webkit-appearance:none;appearance:none}

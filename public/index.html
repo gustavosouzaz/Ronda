@@ -190,6 +190,9 @@
     <div class="linha"><span id="r-casa">Receber avisos daqui<small>Só neste aparelho</small></span><button id="opcoesAvisar" type="button" role="switch" class="chave" aria-labelledby="r-casa"></button></div>
   </div>
   <div id="opcoesTipos" class="lista"></div>
+  <div class="lista" id="opcoesAprovar">
+    <div class="linha"><span id="r-aprovar">Aprovar saques por aqui<small></small></span><button id="casaAprovar" type="button" role="switch" class="chave" aria-labelledby="r-aprovar"></button></div>
+  </div>
   <div class="lista">
     <button id="casaOrdem" type="button" class="linha comIcone"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ordem"/></svg><span>Arrumar a lista</span></button>
     <button id="casaSair" type="button" class="linha comIcone"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sair"/></svg><span><b></b><small>Os avisos dela param</small></span></button>
@@ -254,6 +257,32 @@
   </div>
 </dialog>
 
+<dialog id="janelaContas" aria-labelledby="contasTitulo">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <h2 id="contasTitulo" tabindex="-1" autofocus>Contas</h2>
+  <p class="nota aEsquerda">Cada atendente entra nas casas com o próprio login. Ninguém vê os dados do outro.</p>
+  <div id="contas"></div>
+  <button id="novaConta" type="button" class="principal">Criar conta</button>
+</dialog>
+
+<dialog id="janelaConta" class="alta" aria-labelledby="contaTitulo">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <h2 id="contaTitulo" tabindex="-1" autofocus></h2>
+  <form id="formConta" autocomplete="off">
+    <label for="contaNome">Nome</label>
+    <input id="contaNome" maxlength="40" autocomplete="off" enterkeyhint="next">
+    <label for="contaUsuario">Usuário</label>
+    <input id="contaUsuario" maxlength="30" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ana.souza" enterkeyhint="done">
+    <p class="erro" role="alert"></p>
+    <button class="principal">Salvar</button>
+    <p class="nota" id="contaNota">Já vem com as suas casas, sem login.</p>
+  </form>
+  <div id="contaOpcoes" class="lista">
+    <button id="contaSenha" type="button" class="linha"><span><b></b><small>A pessoa entra de novo em tudo</small></span></button>
+    <button id="contaRemover" type="button" class="linha perigo"><span><b></b><small>Apaga tudo o que é dela</small></span></button>
+  </div>
+</dialog>
+
 <dialog id="janelaAcesso" class="alta" aria-labelledby="acessoTitulo">
   <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
   <h2 id="acessoTitulo" tabindex="-1" autofocus>Acesso criado</h2>
@@ -280,7 +309,7 @@
     <input id="senhaNova" type="password" autocomplete="new-password" enterkeyhint="done">
     <p class="erro" role="alert"></p>
     <button class="principal">Trocar</button>
-    <p class="nota">Os outros aparelhos vão sair.</p>
+    <p class="nota" id="senhaNota">Os outros aparelhos vão sair.</p>
   </form>
 </dialog>
 
@@ -334,7 +363,53 @@
   <div class="quem"><span id="saqueIcone"></span><div><p id="saqueCasa"></p><h2 id="saqueValor" tabindex="-1" autofocus></h2></div></div>
   <p id="saqueQuem" class="nota aEsquerda"></p>
   <div id="saqueCorpo" aria-live="polite"></div>
+  <p id="saqueBloqueio" class="nota aEsquerda" hidden></p>
+  <button id="saqueAprovar" type="button" class="principal" hidden></button>
   <a id="saqueAbrir" class="principal" target="_blank" rel="noopener noreferrer">Abrir no painel</a>
+</dialog>
+
+<dialog id="janelaAprovar" aria-labelledby="aprovarValor">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <div id="aprovarPedido">
+    <div class="quem"><span id="aprovarIcone"></span><div><p id="aprovarCasa"></p><h2 id="aprovarValor" tabindex="-1" autofocus></h2></div></div>
+    <p id="aprovarQuem" class="nota aEsquerda"></p>
+    <div id="aprovarAlertas">
+      <div class="sinais"></div>
+      <div class="lista"><div class="linha"><span id="r-visto">Vi os alertas</span><button id="aprovarVisto" type="button" role="switch" class="chave" aria-labelledby="r-visto"></button></div></div>
+    </div>
+    <p class="erro" role="alert"></p>
+    <button id="aprovarSim" type="button" class="principal"></button>
+  </div>
+  <div id="aprovarFim" hidden>
+    <span class="selo" aria-hidden="true"><svg viewBox="0 0 24 24"><use/></svg></span>
+    <h2 tabindex="-1"></h2>
+    <p role="status"></p>
+    <button type="button" class="principal">Pronto</button>
+  </div>
+</dialog>
+
+<dialog id="janelaDigital" class="alta" aria-labelledby="digitalTitulo">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <h2 id="digitalTitulo" tabindex="-1" autofocus>Aprovar saques</h2>
+  <ul class="regras"><li>Até R$ 700 por saque.</li><li>Um de cada vez, sempre com <span data-rosto></span>.</li><li>Saque com risco sério só no painel.</li></ul>
+  <form id="formDigital">
+    <label for="digitalSenha">Sua senha do Ronda</label>
+    <input id="digitalSenha" type="password" autocomplete="current-password" enterkeyhint="go">
+    <p class="erro" role="alert"></p>
+    <button class="principal">Continuar</button>
+  </form>
+  <button id="digitalCriar" type="button" class="principal" hidden></button>
+</dialog>
+
+<dialog id="janelaAprovacoes" aria-labelledby="aprovacoesTitulo">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <h2 id="aprovacoesTitulo" tabindex="-1" autofocus>Saques aprovados</h2>
+  <p class="nota aEsquerda">Feitos pelo Ronda, nos últimos 3 meses.</p>
+  <div id="aprovacoes"></div>
+  <div class="lista">
+    <button id="digitalNovo" type="button" class="linha"><span>Usar este aparelho para aprovar</span></button>
+    <button id="digitalRemover" type="button" class="linha perigo"><span></span></button>
+  </div>
 </dialog>
 
 <dialog id="janelaRelatorio" class="alta" aria-labelledby="relatorioTitulo">
@@ -377,7 +452,9 @@
   <h3>Acesso</h3>
   <p class="nota aEsquerda" id="senhaCurta" hidden>Senha fraca. Troque no Railway.</p>
   <div class="lista">
-    <button id="abrirPessoas" type="button" class="linha so-admin"><span>Pessoas<small>Um login para cada</small></span></button>
+    <button id="abrirContas" type="button" class="linha"><span>Contas<small>Cada atendente com o próprio login nas casas</small></span></button>
+    <button id="abrirPessoas" type="button" class="linha so-admin"><span>Pessoas<small>Quem acompanha as suas casas com você</small></span></button>
+    <button id="abrirAprovacoes" type="button" class="linha"><span>Saques aprovados<small>O que foi aprovado pelo Ronda</small></span></button>
     <button id="abrirAparelhos" type="button" class="linha"><span>Aparelhos conectados<small>Desconecte um celular perdido</small></span></button>
     <button id="abrirSenha" type="button" class="linha"><span>Trocar a minha senha</span></button>
     <button id="limparHistorico" type="button" class="linha perigo so-admin"><span></span></button>
