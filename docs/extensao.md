@@ -65,6 +65,8 @@ No botão de ajustes, no alto do Ronda:
 
 O botão **Receber avisos** cala tudo sem desconectar. Problemas de conexão avisam mesmo assim, para você não ficar sem saber que parou; para calar também esses, desligue o botão de **Problema de conexão**.
 
+Quando você responde ou aprova algo no painel, neste navegador, o número e o aviso saem na hora. Se foi resolvido em outro aparelho, saem na próxima consulta, em até 2 segundos.
+
 O Ronda não toca som da conversa que você está vendo agora no painel.
 
 ## Atualizar

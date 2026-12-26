@@ -62,10 +62,12 @@ function atualizarGeral() {
     if (config.tipos.mensagem.ligado) pendentes += c.conversas || 0
     if (config.tipos.saque.ligado) pendentes += c.saques || 0
   }
-  const chave = `${pendentes}|${problema}|${config.ligado}`
+  // Item por item, para tirar da tela só o aviso do que foi resolvido. Central sem conexão fica de fora: não se sabe.
+  const abertos = Object.fromEntries(Object.entries(resumo).filter(([, c]) => c.situacao === 'ok').map(([id, c]) => [id, c.abertos || []]))
+  const chave = JSON.stringify([pendentes, problema, config.ligado, abertos])
   if (chave === geralAnterior) return
   geralAnterior = chave
-  mandar({ cmd: 'geral', pendentes, problema, ligado: config.ligado })
+  mandar({ cmd: 'geral', pendentes, problema, ligado: config.ligado, abertos, em: Date.now() })
 }
 
 function abasDaCasa(origem) {
@@ -111,6 +113,7 @@ chrome.runtime.onMessage.addListener((m, remetente, responder) => {
     }
     return
   }
+  if (m.cmd === 'acao') { if (trabalho) trabalho.postMessage({ cmd: 'agora', origem: m.origem }); return } // respondeu ou aprovou: confere já
   if (m.cmd === 'config') {
     config = m.config
     if (trabalho) trabalho.postMessage({ cmd: 'config', config })

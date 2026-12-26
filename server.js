@@ -29,7 +29,7 @@ function versaoPublica() {
 const PREF_PADRAO = { ligado: true, tipos: { mensagem: true, saque: true, deposito: true } }
 const hora = ms => new Date(ms).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })
 
-function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [], enviarPush = webpush.sendNotification.bind(webpush), cookieSeguro = true, contato = 'mailto:ronda@example.com', rotinaMs = 60000, lembreteMs = 3600000, quedaMs = 180000, numeroMs = 1200, abertoMs = 6000, retentarMs }) {
+function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [], enviarPush = webpush.sendNotification.bind(webpush), cookieSeguro = true, contato = 'mailto:ronda@example.com', rotinaMs = 60000, lembreteMs = 3600000, quedaMs = 180000, numeroMs = 300, abertoMs = 6000, retentarMs }) {
   if (!senhaApp || senhaApp.length < 8) throw new Error('Defina Password (ou SENHA_APP) com pelo menos 8 caracteres.')
   if (!segredo || segredo.length < 24) throw new Error('Defina Secret-Key (ou SEGREDO) com pelo menos 24 caracteres aleatórios.')
   const cofre = new Cofre(pasta, segredo)
@@ -64,6 +64,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   }
 
   // ---- push ----
+  const recusas = new Map() // endpoint -> por que o último envio não chegou
   async function mandar(aviso, quem = () => true, ttl = 3600, topic) {
     const { oculto, sempreOculto, ...resto } = aviso // oculto: o que aparece para quem escondeu os detalhes
     const alvos = d.aparelhos.filter(quem)
@@ -76,7 +77,9 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
           const lista = abertos(p)
           const cabe = JSON.stringify(lista).length <= MAX_ABERTOS
           // urgency high: entrega na hora mesmo com o aparelho em repouso. topic: parado na fila, só o último vale.
-          await enviarPush(a, JSON.stringify({ ...resto, ...((p.discreto || sempreOculto) && oculto), em: Date.now(), numero: a.numero, ...(cabe && { abertos: lista }) }), { vapidDetails, TTL: ttl, urgency: 'high', timeout: 10000, ...(topic && { topic }) })
+          // A Apple recusa o push com topic (400 BadWebPushTopic). Sem ele, a ordem fica por conta do "em", conferido no sw.js.
+          await enviarPush(a, JSON.stringify({ ...resto, ...((p.discreto || sempreOculto) && oculto), em: Date.now(), numero: a.numero, ...(cabe && { abertos: lista }) }), { vapidDetails, TTL: ttl, urgency: 'high', timeout: 10000, ...(topic && !/\.apple\.com$/.test(new URL(a.endpoint).hostname) && { topic }) })
+          recusas.delete(a.endpoint)
           return true
         } catch (e) {
           a.numero = null // não chegou: tenta de novo depois
@@ -90,7 +93,9 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
             }
             return false
           }
-          console.error('push falhou', e.statusCode || e.code || e.message)
+          const motivo = `${e.statusCode || e.code || e.message} ${/"reason":\s*"(\w+)"/.exec(e.body || '')?.[1] || ''}`.trim()
+          recusas.set(a.endpoint, motivo)
+          console.error('push falhou', motivo, aviso.soNumero ? '(número)' : '')
           if (e.statusCode && e.statusCode < 500 && e.statusCode !== 429) return false
           await new Promise(ok => setTimeout(ok, 1000 * (tentativa + 1)))
         }
@@ -126,8 +131,8 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
         if (folgaDaTela(a)) { x.relogio = null; return conferirNumero() }
         const agora = pendentes(prefDoAparelho(a))
         if (d.aparelhos.includes(a) && agora !== a.numero) {
-          const ok = await mandar({ soNumero: true, titulo: 'Ronda', texto: agora ? `${agora} ${agora === 1 ? 'pendente' : 'pendentes'}` : 'Nada pendente' }, y => y === a, 86400, 'pendentes')
-          x.livreEm = Date.now() + (ok ? numeroMs * 4 : 60000)
+          const ok = await mandar({ soNumero: true, titulo: 'Ronda', texto: agora ? `${agora} ${agora === 1 ? 'pendente' : 'pendentes'}` : 'Nada pendente' }, y => y === a, 86400, 'pendente') // 8 letras: topic tem de ser base64url válido
+          x.livreEm = Date.now() + (ok ? numeroMs * 4 : 15000)
         }
         x.relogio = null
         if (x.livreEm <= Date.now() + numeroMs * 4) conferirNumero() // mudou durante o envio; se falhou, a rotina tenta depois
@@ -310,6 +315,10 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     }
     if (chave === 'POST /api/teste') {
       const n = await mandar({ id: crypto.randomUUID(), titulo: 'Ronda: teste', texto: 'Se você está vendo isto, os avisos chegam neste aparelho.' }, a => a.endpoint === String(b.endpoint || ''))
+      // O número vai por outro push. Testa os dois, porque um pode chegar e o outro não.
+      if (n && !await mandar({ soNumero: true, titulo: 'Ronda', texto: 'Número conferido' }, a => a.endpoint === String(b.endpoint || ''), 60, 'pendente')) {
+        return responder(500, { erro: `O aviso foi, mas a atualização do número foi recusada (${recusas.get(String(b.endpoint)) || 'sem resposta'}).` })
+      }
       return n ? responder(200, { ok: true }) : responder(502, { erro: 'A inscrição deste aparelho venceu. Toque em Ligar notificações de novo.' })
     }
     if (chave === 'POST /api/ajustes') {
