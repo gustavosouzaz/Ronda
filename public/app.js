@@ -783,15 +783,27 @@ $('#opcoesGrupo').onchange = async e => {
 }
 
 // ---- aprovar saque: o servidor decide e confere tudo; aqui só se mostra, pergunta e pede o Face ID ----
-const ROSTO = ehIOS ? 'Face ID' : 'biometria'
+// Quem confere é o aparelho, do jeito que a pessoa já desbloqueia. Aqui só se escolhe o nome que ela conhece e o que fazer se não houver bloqueio.
+const [ROSTO, SEM_BLOQUEIO] = (() => {
+  const ua = navigator.userAgent
+  if (/iPhone|iPod/.test(ua)) return [Math.max(screen.width, screen.height) / Math.min(screen.width, screen.height) < 2 ? 'Touch ID' : 'Face ID', 'Ative o código do iPhone primeiro.'] // tela 16:9 é iPhone com botão
+  if (ehIOS) return ['Face ID ou Touch ID', 'Ative o código do iPad primeiro.']
+  if (ehAndroid) return ['digital, rosto ou PIN', 'Ative o bloqueio de tela do celular primeiro.']
+  if (/Windows/.test(ua)) return ['PIN ou digital', 'Ative o PIN do Windows primeiro.']
+  if (/Mac/.test(ua)) return ['Touch ID ou senha', 'Ative a senha do Mac primeiro.']
+  return ['bloqueio do aparelho', 'Este computador não serve. Use o celular.']
+})()
 for (const x of document.querySelectorAll('[data-rosto]')) x.textContent = ROSTO
 $('#r-aprovar small').textContent = `Até R$ 700 cada, com ${ROSTO}`
-$('#aprovarSim').textContent = ehIOS ? 'Aprovar com Face ID' : 'Aprovar com biometria'
+$('#aprovarSim').textContent = `Aprovar com ${ROSTO}`
 $('#digitalCriar').textContent = `Usar ${ROSTO}`
 const paraTexto = x => btoa(String.fromCharCode(...new Uint8Array(x))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+// Cadastrou no celular e abriu no computador: a chave está no outro aparelho.
+const cadastrado = { ja: () => { try { return !!localStorage.aprova } catch (e) { return true } }, marcar: () => { try { localStorage.aprova = '1' } catch (e) { /* sem armazenamento */ } } }
 let cadastro = null // desafio do cadastro, e a casa a ligar em seguida
-function abrirDigital(casa = '') {
-  if (!window.PublicKeyCredential) return recado('Este aparelho não serve para aprovar.')
+async function abrirDigital(casa = '') {
+  if (!window.PublicKeyCredential) return recado('Este navegador não serve para aprovar.')
+  if (!await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(() => true)) return recado(SEM_BLOQUEIO)
   for (const j of document.querySelectorAll('dialog[open]')) j.close()
   cadastro = { casa }
   $('#formDigital').reset()
@@ -821,9 +833,11 @@ $('#digitalCriar').onclick = async () => {
     } })
     const r = c.response
     st = await pedir('/api/digital/salvar', { id: paraTexto(c.rawId), cliente: paraTexto(r.clientDataJSON), dados: paraTexto(r.getAuthenticatorData()), chave: paraTexto(r.getPublicKey()), alg: r.getPublicKeyAlgorithm() })
+    cadastrado.marcar()
   } catch (e) {
+    if (e.name === 'InvalidStateError') cadastrado.marcar()
     $('#janelaDigital').close()
-    return recado('status' in e ? e.message : e.name === 'InvalidStateError' ? 'Este aparelho já aprova.' : `O ${ROSTO} não confirmou.`.replace('O b', 'A b'))
+    return recado('status' in e ? e.message : e.name === 'InvalidStateError' ? 'Este aparelho já aprova.' : 'Não confirmou. Tente de novo.')
   }
   $('#janelaDigital').close()
   desenhar()
@@ -873,7 +887,8 @@ $('#aprovarSim').onclick = async () => {
     let c
     try {
       c = await navigator.credentials.get({ publicKey: { challenge: bytes(p.desafio), allowCredentials: p.chaves.map(x => ({ type: 'public-key', id: bytes(x) })), userVerification: 'required', timeout: 100000 } })
-    } catch (e) { throw Object.assign(new Error('Não confirmou. Nada foi enviado.'), { antes: true }) }
+    } catch (e) { throw Object.assign(new Error(cadastrado.ja() ? 'Não confirmou. Nada foi enviado.' : 'Cadastre este aparelho em Ajustes › Saques aprovados.'), { antes: true }) }
+    cadastrado.marcar()
     botao.textContent = 'Enviando…'
     const r = c.response
     fim = (await pedir(`/api/casas/${p.casa}/saque/${p.saque}/aprovar`, { pedido: p.pedido, visto: $('#aprovarVisto').getAttribute('aria-checked') === 'true', prova: { id: paraTexto(c.rawId), cliente: paraTexto(r.clientDataJSON), dados: paraTexto(r.authenticatorData), assinatura: paraTexto(r.signature) } })).fim
