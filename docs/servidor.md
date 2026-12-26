@@ -24,7 +24,7 @@ Não existe cadastro central, conta compartilhada nem chave embutida no código.
 | **Um disco persistente (volume)** | Guarda sessões, histórico e inscrições entre atualizações |
 | **HTTPS** | Notificação push só funciona em endereço `https://` |
 
-**Banco de dados:** não precisa. O Ronda guarda tudo num arquivo só, `estado.json`, dentro da pasta de dados, com uma cópia de segurança ao lado (`estado.json.copia`). As sessões das centrais vão cifradas com AES-256-GCM. Para quem quer trocar por um banco, todo o acesso ao disco está em `lib/cofre.js`.
+**Banco de dados:** não precisa. O Ronda guarda tudo num arquivo só, `estado.json`, dentro da pasta de dados, com uma cópia de segurança ao lado (`estado.json.copia`). As sessões das centrais, o histórico e as pendências vão cifrados com AES-256-GCM. Para quem quer trocar por um banco, todo o acesso ao disco está em `lib/cofre.js`.
 
 **Não serve:** hospedagem que dorme sem visitas ou que só roda por requisição (Vercel, Netlify Functions e planos gratuitos que suspendem o serviço). O Vercel serve para a **página de download da extensão**, não para este servidor.
 
@@ -54,9 +54,9 @@ Você precisa de duas:
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-`SENHA_APP` é a senha que você digita para abrir o app: escolha uma com 8 caracteres ou mais.
+`SENHA_APP` é a senha do **dono**: quem entra com ela vê e muda tudo. O endereço do app pode ser descoberto por qualquer um (num repositório público, o GitHub mostra o link do Railway), então use 16 caracteres ou mais. Para a equipe, não compartilhe essa senha: crie um login para cada pessoa no app.
 
-Guarde as duas num gerenciador de senhas. **Não coloque no código, num arquivo do repositório nem num print.** Se o `SEGREDO` mudar, as sessões guardadas deixam de abrir e você precisa entrar de novo nas centrais. Nada mais se perde.
+Guarde as duas num gerenciador de senhas. **Não coloque no código, num arquivo do repositório nem num print.** Se o `SEGREDO` mudar, todos entram de novo no app e nas centrais, e o histórico e as pendências guardadas se perdem.
 
 ## 3. Publicar
 
@@ -102,7 +102,7 @@ Use um gerenciador de processos (systemd, pm2) para religar o servidor se ele ca
 
 | Variável | Também aceita | Obrigatória | Para quê |
 |---|---|---|---|
-| `SENHA_APP` | `Password` | Sim | Senha para abrir o app, com 8 caracteres ou mais |
+| `SENHA_APP` | `Password` | Sim | Senha do dono. Mínimo 8 caracteres, recomendado 16 ou mais. Trocar desconecta quem entrou com ela |
 | `SEGREDO` | `Secret-Key` | Sim | 24 caracteres aleatórios ou mais. Cifra as sessões |
 | `CONTATO` | | Recomendada fora do Railway | Endereço `https://` do app ou `mailto:`, exigido pelos serviços de push |
 | `PASTA_DADOS` | | Não | Onde fica o `estado.json`. No Docker já é `/dados` |
@@ -116,13 +116,24 @@ Os nomes não diferenciam maiúscula, hífen ou sublinhado: `Secret-Key`, `SECRE
 - **iPhone (iOS 16.4 ou mais novo):** abra o seu endereço no Safari e siga o tutorial da tela para adicionar à Tela de Início. Abra pelo ícone, digite a sua `SENHA_APP`, entre nas centrais e toque em **Ligar notificações**.
 - **Android:** no Chrome, toque em **Instalar agora** ou em ⋮ › Adicionar à tela inicial.
 
+## Equipe
+
+1. Em **Ajustes › Criar negócio**, separe as centrais (loja, clínica...).
+2. Em **Ajustes › Pessoas › Adicionar pessoa**, crie o login e escolha o que ela pode ver. A senha aparece uma vez: mande para ela.
+3. A pessoa abre o mesmo endereço, instala no celular e entra com o usuário dela. Ela só vê e só recebe avisos do que você liberou.
+
+- **Celular perdido:** Ajustes › **Aparelhos conectados** › Desconectar. O acesso e os avisos param na hora.
+- **Saiu da equipe:** abra a pessoa e toque em **Remover pessoa**.
+- **Todos usavam a mesma senha?** Crie os logins, troque a `SENHA_APP` na hospedagem e avise a equipe. Quem tinha entrado com a senha antiga sai e entra com o próprio usuário.
+- Aparelho sem abrir o Ronda por 90 dias sai sozinho.
+
 ## Atualizar
 
 Puxe as mudanças deste repositório para o seu (no GitHub, **Sync fork**). O Railway publica sozinho. A atualização derruba o serviço por alguns segundos; o que chegar nesse intervalo é avisado na volta.
 
 ## Cópia de segurança e mudança de servidor
 
-Tudo o que o servidor sabe está em `estado.json`. Para mudar de hospedagem, copie esse arquivo para a pasta de dados nova e use o **mesmo** `SEGREDO`. Com outro segredo, o resto continua, mas é preciso entrar de novo nas centrais.
+Tudo o que o servidor sabe está em `estado.json`. Para mudar de hospedagem, copie esse arquivo para a pasta de dados nova e use o **mesmo** `SEGREDO`. Com outro segredo, as centrais e as pessoas continuam, mas é preciso entrar de novo em tudo, e o histórico se perde.
 
 ## Problemas comuns
 

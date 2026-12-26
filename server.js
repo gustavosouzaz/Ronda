@@ -9,6 +9,7 @@ const { Painel } = require('./lib/painel')
 const { Vigia } = require('./lib/vigia')
 const { Entrada, novaChave, hash } = require('./lib/entrada')
 const marca = require('./lib/marca')
+const { DONO, NINGUEM, SENHA_MIN, PARADO_MS, resumo, iguais, senhaNova, cifrarSenha, conferirSenha, nomeDoAparelho, lerPessoa } = require('./lib/pessoas')
 
 const TIPOS = ['mensagem', 'saque', 'deposito']
 const ESTATICOS = {
@@ -19,7 +20,6 @@ const ESTATICOS = {
 }
 const OCULTO = { mensagem: 'Mensagem nova', saque: 'Saque para aprovar', deposito: 'Depósito confirmado' }
 const MAX_ABERTOS = 2200 // o push inteiro tem de caber em 4 KB
-const SESSAO_MS = 180 * 86400000
 const lerPublico = arquivo => fs.readFileSync(path.join(__dirname, 'public', arquivo))
 function versaoPublica() {
   const h = crypto.createHash('sha256')
@@ -29,7 +29,7 @@ function versaoPublica() {
 const PREF_PADRAO = { ligado: true, tipos: { mensagem: true, saque: true, deposito: true } }
 const hora = ms => new Date(ms).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })
 
-function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [], enviarPush = webpush.sendNotification.bind(webpush), cookieSeguro = true, contato = 'mailto:ronda@example.com', rotinaMs = 60000, lembreteMs = 3600000, quedaMs = 180000, numeroMs = 300, abertoMs = 6000, retentarMs }) {
+function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [], enviarPush = webpush.sendNotification.bind(webpush), cookieSeguro = true, contato = 'mailto:ronda@example.com', rotinaMs = 60000, lembreteMs = 3600000, quedaMs = 180000, numeroMs = 300, abertoMs = 6000, historicoMs = 7 * 86400000, paradoMs = PARADO_MS, retentarMs }) {
   if (!senhaApp || senhaApp.length < 8) throw new Error('Defina Password (ou SENHA_APP) com pelo menos 8 caracteres.')
   if (!segredo || segredo.length < 24) throw new Error('Defina Secret-Key (ou SEGREDO) com pelo menos 24 caracteres aleatórios.')
   const cofre = new Cofre(pasta, segredo)
@@ -44,12 +44,20 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   d.sessoes = d.sessoes || {}
   d.estado = d.estado || {}
   d.historico = d.historico || []
+  d.pessoas = d.pessoas || []
+  d.acessos = d.acessos || {} // resumo do código do cookie -> { pessoa, criado, visto, nome }
+  d.revogados = d.revogados || {} // acessos do tempo da senha única que foram desligados
   d.grupos = d.grupos || [] // negócios: loja, clínica... cada central pode ficar em um
   cofre.gravar()
   const vapidDetails = { subject: contato, ...d.vapid }
   const chaveCookie = crypto.scryptSync(`${segredo}|${senhaApp}`, 'ronda-cookie', 32) // trocar a senha derruba os acessos
   const vigias = {}
   const prefDe = id => d.prefs[id] || PREF_PADRAO
+  // Quem é a pessoa e o que ela pode ver. Aparelho antigo, de antes dos logins, é do dono.
+  const pessoaDe = id => !id || id === 'dono' ? DONO : d.pessoas.find(p => p.id === id)
+  const donoDo = a => pessoaDe(a.pessoa) || NINGUEM
+  const ve = (pes, c) => !pes.grupos || (!!c.grupo && pes.grupos.includes(c.grupo))
+  const casasDe = pes => d.casas.filter(c => ve(pes, c))
   // Escolhas por negócio (g:), por central (c:) e por tipo numa central (t:), guardadas só quando a pessoa silencia.
   const mudo = (p, c) => !!(p.mudos && ((c.grupo && p.mudos[`g:${c.grupo}`]) || p.mudos[`c:${c.id}`]))
   const tiposDaCasa = c => c.entrada ? Object.keys(vigias[c.id]?.nomes || {}) : TIPOS
@@ -73,8 +81,8 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
         try {
           // Todo push leva o retrato do momento: o número e o que ainda está pendente, para o celular tirar o resolvido.
           const p = prefDoAparelho(a)
-          a.numero = pendentes(p)
-          const lista = abertos(p)
+          a.numero = pendentes(p, donoDo(a))
+          const lista = abertos(p, donoDo(a))
           const cabe = JSON.stringify(lista).length <= MAX_ABERTOS
           // urgency high: entrega na hora mesmo com o aparelho em repouso. topic: parado na fila, só o último vale.
           // A Apple recusa o push com topic (400 BadWebPushTopic). Sem ele, a ordem fica por conta do "em", conferido no sw.js.
@@ -106,15 +114,15 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   }
 
   // ---- número no ícone: o que está pendente no painel agora, não o que já foi avisado ----
-  function pendentes(p) {
+  function pendentes(p, pes) {
     if (!p.ligado) return 0
-    return d.casas.reduce((n, c) => {
+    return casasDe(pes).reduce((n, c) => {
       if (vigias[c.id]?.contar) return n + vigias[c.id].contar(tiposDe(p, c))
       const r = vigias[c.id]?.resumo()
       return !r || r.situacao === 'deslogado' ? n : n + (tiposDe(p, c).mensagem ? r.conversas : 0) + (tiposDe(p, c).saque ? r.saques : 0)
     }, 0)
   }
-  const abertos = p => p.ligado ? d.casas.flatMap(c => (vigias[c.id]?.abertos(tiposDe(p, c)) || []).map(i => `${c.id}.${i}`)) : []
+  const abertos = (p, pes) => p.ligado ? casasDe(pes).flatMap(c => (vigias[c.id]?.abertos(tiposDe(p, c)) || []).map(i => `${c.id}.${i}`)) : []
   // Com o app na tela, ele mesmo acerta o ícone e confirma em /api/icone. Se fechar antes de confirmar, o push acerta.
   const naTela = new Map() // id do aparelho -> última consulta
   const folgaDaTela = a => a.id && naTela.has(a.id) ? Math.max(0, naTela.get(a.id) + abertoMs - Date.now()) : 0
@@ -123,13 +131,13 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   function conferirNumero() {
     for (const a of d.aparelhos) {
       const x = acertos.get(a.endpoint) || { livreEm: 0 }
-      const n = pendentes(prefDoAparelho(a))
+      const n = pendentes(prefDoAparelho(a), donoDo(a))
       if (!a.mostraNumero || x.relogio || n === a.numero) continue
       acertos.set(a.endpoint, x)
       // Junta mudanças seguidas; zerar não espera a folga.
       x.relogio = setTimeout(async () => {
         if (folgaDaTela(a)) { x.relogio = null; return conferirNumero() }
-        const agora = pendentes(prefDoAparelho(a))
+        const agora = pendentes(prefDoAparelho(a), donoDo(a))
         if (d.aparelhos.includes(a) && agora !== a.numero) {
           const ok = await mandar({ soNumero: true, titulo: 'Ronda', texto: agora ? `${agora} ${agora === 1 ? 'pendente' : 'pendentes'}` : 'Tudo certo!' }, y => y === a, 86400, 'pendente') // 8 letras: topic tem de ser base64url válido
           x.livreEm = Date.now() + (ok ? numeroMs * 4 : 15000)
@@ -144,7 +152,10 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   function quer(a, ev) {
     const p = prefDoAparelho(a)
     const c = d.casas.find(x => x.id === ev.casa)
-    if (ev.tipo === 'falha') return !c || !mudo(p, c) || d.aparelhos.every(x => mudo(prefDoAparelho(x), c))
+    const pes = donoDo(a)
+    if (ev.tipo === 'acesso' || (ev.casa && !c)) return pes.admin // segurança, ou central que já saiu da lista
+    if (c && !ve(pes, c)) return false
+    if (ev.tipo === 'falha') return !c || !mudo(p, c) || d.aparelhos.filter(x => ve(donoDo(x), c)).every(x => mudo(prefDoAparelho(x), c))
     return p.ligado && (c ? tiposDe(p, c)[ev.tipo] !== false : p.tipos[ev.tipo] !== false)
   }
   function emitir(ev, menos = '') {
@@ -155,10 +166,11 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     const g = grupoDe(d.casas.find(c => c.id === ev.casa))
     const dono = g && !ev.casaNome.toLowerCase().includes(g.nome.toLowerCase()) ? `${g.nome} · ${ev.casaNome}` : ev.casaNome
     const aviso = { id: d.historico[0].id, tipo: ev.tipo, titulo: dono ? `${dono}: ${ev.titulo}` : ev.titulo, texto: ev.texto || '', casa: ev.casa, ...(ev.item && { chave: `${ev.casa}.${ev.item}` }) }
-    if (ev.tipo !== 'falha') aviso.sempreOculto = !!g?.discreto
-    if (ev.tipo !== 'falha') aviso.oculto = { titulo: `${dono}: ${OCULTO[ev.tipo] || ev.tipoNome}`, texto: 'Abra o Ronda para ver.' }
+    const comum = ev.tipo !== 'falha' && ev.tipo !== 'acesso'
+    if (comum) aviso.sempreOculto = !!g?.discreto
+    if (comum) aviso.oculto = { titulo: `${dono}: ${OCULTO[ev.tipo] || ev.tipoNome}`, texto: 'Abra o Ronda para ver.' }
     // Espera a consulta terminar de atualizar as listas, para o número sair certo.
-    setImmediate(() => mandar(aviso, a => quer(a, ev) && !(menos && a.id === menos), ev.tipo === 'falha' ? 86400 : 3600))
+    setImmediate(() => mandar(aviso, a => quer(a, ev) && !(menos && a.id === menos), comum ? 3600 : 86400))
   }
 
   // ---- casas ----
@@ -185,11 +197,24 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     emitir({ tipo: 'falha', titulo: 'Ronda de volta', texto: `Ficou fora do ar das ${hora(d.vivoEm)} às ${hora(Date.now())}. Confira as centrais desse período.`, em: Date.now() })
   }
   d.vivoEm = Date.now()
+  // Privacidade: aviso guardado tem prazo, e aparelho esquecido sai sozinho.
+  function limparAntigos() {
+    d.historico = d.historico.filter(h => Date.now() - h.em < historicoMs)
+    for (const [k, ate] of Object.entries(d.revogados)) if (ate < Date.now()) delete d.revogados[k]
+    for (const [h, s] of Object.entries(d.acessos)) {
+      if (Date.now() - s.visto < paradoMs) continue
+      const meus = d.aparelhos.filter(a => a.sessao === h)
+      desligarAcesso(h)
+      // Já saiu da lista: este é o último aviso que ele recebe.
+      for (const a of meus) enviarPush(a, JSON.stringify({ id: crypto.randomUUID(), em: Date.now(), titulo: 'Ronda parado neste aparelho', texto: 'Faz tempo que você não abre. Entre de novo para voltar a receber avisos.' }), { vapidDetails, TTL: 86400, urgency: 'high', timeout: 10000 }).catch(() => {})
+    }
+  }
   const lembrado = {}
   let voltas = 0
   let avisouDisco = false
   const rotina = setInterval(() => {
     d.vivoEm = Date.now()
+    limparAntigos()
     cofre.salvar()
     if (++voltas % 60 === 0) cofre.copiar()
     conferirNumero()
@@ -220,18 +245,56 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
 
   // ---- acesso ao app ----
   const assinar = t => crypto.createHmac('sha256', chaveCookie).update(t).digest('base64url')
-  const iguais = (a, b) => crypto.timingSafeEqual(crypto.createHash('sha256').update(a).digest(), crypto.createHash('sha256').update(b).digest())
-  function autorizado(req) {
-    const m = /(?:^|;\s*)ronda=(\d+)\.([\w-]+)/.exec(req.headers.cookie || '')
-    return !!m && Number(m[1]) > Date.now() && iguais(m[2], assinar(m[1]))
+  const cookieDe = (codigo, segundos = paradoMs / 1000) => `ronda=${codigo ? `s.${codigo}` : ''}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${Math.round(segundos)}${cookieSeguro ? '; Secure' : ''}`
+  // Devolve { h, sessao, pessoa } de quem está pedindo, ou null.
+  function quemPede(req, res) {
+    const valor = /(?:^|;\s*)ronda=([\w.-]+)/.exec(req.headers.cookie || '')?.[1] || ''
+    let codigo = /^s\.([\w-]{43})$/.exec(valor)?.[1]
+    const antigo = /^(\d{13})\.([\w-]+)$/.exec(valor)
+    if (antigo) { // cookie de quando a senha era uma só: vira um acesso do dono, que dá para ver e desligar
+      if (!(Number(antigo[1]) > Date.now()) || !iguais(antigo[2], assinar(antigo[1]))) return null
+      codigo = assinar(`acesso|${antigo[1]}`)
+      const h = resumo(codigo)
+      if (d.revogados[h]) return null
+      if (!d.acessos[h]) d.acessos[h] = { pessoa: 'dono', criado: Date.now(), visto: Date.now(), nome: nomeDoAparelho(req.headers['user-agent']), antigo: Number(antigo[1]) }
+      res.setHeader('set-cookie', cookieDe(codigo))
+      cofre.salvar()
+    }
+    const h = codigo && resumo(codigo)
+    const sessao = h && Object.hasOwn(d.acessos, h) ? d.acessos[h] : null
+    const pessoa = sessao && pessoaDe(sessao.pessoa)
+    if (!pessoa || Date.now() - sessao.visto > paradoMs) return null
+    if (Date.now() - sessao.visto > 600000) {
+      if (new Date(sessao.visto).toDateString() !== new Date().toDateString()) res.setHeader('set-cookie', cookieDe(codigo)) // usado: o prazo recomeça
+      sessao.visto = Date.now()
+      cofre.salvar()
+    }
+    return { h, sessao, pessoa }
   }
+  // Desligar um acesso também corta os avisos daquele aparelho.
+  function desligarAcesso(h) {
+    const s = d.acessos[h]
+    if (!s) return
+    if (s.antigo) d.revogados[h] = s.antigo
+    delete d.acessos[h]
+    d.aparelhos = d.aparelhos.filter(a => a.sessao !== h)
+  }
+  const desligarOnde = teste => { for (const [h, s] of Object.entries(d.acessos)) if (teste(s, h)) desligarAcesso(h) }
+  // Trocar a SENHA_APP desliga todo mundo que entrou com ela.
+  const marcaSenha = crypto.createHmac('sha256', chaveCookie).update('marca').digest('base64url')
+  if (d.marcaSenha && d.marcaSenha !== marcaSenha) desligarOnde(s => s.pessoa === 'dono')
+  d.marcaSenha = marcaSenha
+  limparAntigos()
+  cofre.gravar()
+  cofre.copiar() // a cópia de uma versão antiga tinha o histórico em texto aberto
   // Senha errada: cada aparelho que já entrou tem a sua conta; os desconhecidos dividem uma só.
   // Assim, quem fica chutando senha de fora não tranca quem já usa o Ronda.
   const erros = new Map()
   const conhecido = id => !!id && (!!d.prefs[id] || d.aparelhos.some(a => a.id === id))
-  function estado(id) {
+  let avisouChute = 0
+  function estadoDe(id, eu) {
     if (d.aparelhos.some(a => id && a.id === id)) naTela.set(id, Date.now())
-    return montarEstado(id, pendentes(prefDe(id)))
+    return montarEstado(id, eu)
   }
   // Cada central como este aparelho a vê: silenciada continua mostrando o que tem, só não avisa nem conta no ícone.
   function casaPara({ hashChave, ...c }, p) {
@@ -239,14 +302,18 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     const r = vigias[c.id].resumo(t)
     return { ...c, ...r, conversas: t.mensagem ? r.conversas : 0, saques: t.saque ? r.saques : 0, mudo: mudo(p, c), tipos: tiposDaCasa(c).map(codigo => ({ codigo, nome: vigias[c.id].nomes?.[codigo] || '', ligado: !p.mudos?.[`t:${c.id}:${codigo}`] })) }
   }
-  function noHistorico(h, p) {
+  function noHistorico(h, p, pes) {
     const c = d.casas.find(x => x.id === h.casa)
+    if (h.tipo === 'acesso' || (h.casa && !c)) return pes.admin
+    if (c && !ve(pes, c)) return false
     return h.tipo === 'falha' || (c ? tiposDe(p, c) : p.tipos)[h.tipo] !== false
   }
-  const montarEstado = (id, numero) => ({
-    ...prefDe(id), pendentes: numero, abertos: abertos(prefDe(id)), inscrito: d.aparelhos.some(a => a.id === id), aparelhos: d.aparelhos.length, chavePush: d.vapid.publicKey, agora: Date.now(),
-    historico: d.historico.filter(h => noHistorico(h, prefDe(id))).slice(0, d.grupos.length ? 100 : 30),
-    casas: d.casas.map(c => casaPara(c, prefDe(id))), grupos: d.grupos,
+  const montarEstado = (id, eu) => ({
+    eu: { nome: eu.nome, usuario: eu.usuario || '', admin: eu.admin, dono: eu === DONO },
+    ...(eu.admin && { pessoas: d.pessoas.map(({ id: pid, nome, usuario, admin, grupos }) => ({ id: pid, nome, usuario, admin, grupos })), senhaCurta: senhaApp.length < 16 }),
+    ...prefDe(id), pendentes: pendentes(prefDe(id), eu), abertos: abertos(prefDe(id), eu), inscrito: d.aparelhos.some(a => a.id === id), aparelhos: d.aparelhos.length, chavePush: d.vapid.publicKey, agora: Date.now(),
+    historico: d.historico.filter(h => noHistorico(h, prefDe(id), eu)).slice(0, d.grupos.length ? 100 : 30),
+    casas: casasDe(eu).map(c => casaPara(c, prefDe(id))), grupos: d.grupos.filter(g => !eu.grupos || eu.grupos.includes(g.id)),
   })
 
   function guardarPref(id, p) {
@@ -274,10 +341,27 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       const conta = conhecido(id) ? id : 'desconhecidos'
       const recentes = (erros.get(conta) || []).filter(t => Date.now() - t < 15 * 60000)
       erros.set(conta, recentes)
-      if (recentes.length >= 10) return responder(429, { erro: 'Muitas tentativas. Espere 15 minutos.' })
-      if (!iguais(String(b.senha || ''), senhaApp)) { recentes.push(Date.now()); return responder(401, { erro: 'Senha do app incorreta.' }) }
-      const ate = String(Date.now() + SESSAO_MS)
-      return responder(200, { ok: true }, { 'set-cookie': `ronda=${ate}.${assinar(ate)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSAO_MS / 1000}${cookieSeguro ? '; Secure' : ''}` })
+      if (recentes.length >= 10) {
+        if (Date.now() - avisouChute > 3600000) {
+          avisouChute = Date.now()
+          emitir({ tipo: 'acesso', titulo: 'Muitas senhas erradas', texto: 'Alguém tentou entrar no Ronda. Se não foi ninguém da equipe, confira os aparelhos conectados.', em: Date.now() })
+        }
+        return responder(429, { erro: 'Muitas tentativas. Espere 15 minutos.' })
+      }
+      const tentativa = Date.now()
+      recentes.push(tentativa) // conta antes de conferir: várias ao mesmo tempo não escapam do limite
+      const usuario = String(b.usuario || '').trim().toLowerCase()
+      const senha = String(b.senha || '').slice(0, 200)
+      const comDono = !usuario || usuario === 'dono'
+      const pessoa = comDono ? DONO : d.pessoas.find(p => p.usuario === usuario)
+      if (!(comDono ? iguais(senha, senhaApp) : await conferirSenha(pessoa, senha))) return responder(401, { erro: comDono ? 'Senha incorreta. Se você tem um usuário, preencha também.' : 'Usuário ou senha incorretos.' })
+      recentes.splice(recentes.indexOf(tentativa), 1)
+      const codigo = crypto.randomBytes(32).toString('base64url')
+      const nome = nomeDoAparelho(req.headers['user-agent'])
+      d.acessos[resumo(codigo)] = { pessoa: pessoa.id, criado: Date.now(), visto: Date.now(), nome }
+      cofre.salvar()
+      emitir({ tipo: 'acesso', titulo: 'Novo acesso ao Ronda', texto: `${pessoa.nome} entrou em ${nome}. Não reconhece? Desconecte em Ajustes.`, em: Date.now() }, id)
+      return responder(200, { ok: true }, { 'set-cookie': cookieDe(codigo) })
     }
     // Entrada universal: outro sistema fala com a chave dele, que só serve para isto. No cabeçalho, ou no endereço para quem só aceita URL.
     const me = /^POST \/api\/entrada(?:\/([\w-]{20,80}))?$/.exec(chave)
@@ -288,7 +372,92 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       if (!dona) return responder(401, { erro: 'Chave inválida.' })
       return responder(...vigias[dona.id].receber(b))
     }
-    if (!autorizado(req)) return responder(401, { erro: 'Entre no app.' })
+    const pedinte = quemPede(req, res)
+    if (!pedinte) return responder(401, { erro: 'Entre no app.' })
+    const eu = pedinte.pessoa
+    const estado = idAparelho => estadoDe(idAparelho, eu)
+    const meuAparelho = id && d.aparelhos.find(a => a.id === id)
+    if (meuAparelho && (meuAparelho.sessao !== pedinte.h || meuAparelho.pessoa !== eu.id)) { Object.assign(meuAparelho, { sessao: pedinte.h, pessoa: eu.id }); cofre.salvar() }
+    // Só quem administra mexe no que é de todos. Os outros usam o app e escolhem os próprios avisos.
+    if (!eu.admin && (/^POST \/api\/(grupos|pessoas|historico)\b/.test(chave) || chave === 'POST /api/casas' || /^POST \/api\/casas\/\w+\/(sair|remover|chave|editar)$/.test(chave))) return responder(403, { erro: 'Só quem administra o Ronda pode fazer isso.' })
+
+    if (chave === 'POST /api/sair') {
+      desligarAcesso(pedinte.h)
+      cofre.salvar()
+      return responder(200, { ok: true }, { 'set-cookie': cookieDe('', 0) })
+    }
+    if (chave === 'POST /api/senha') {
+      const p = d.pessoas.find(x => x === eu)
+      if (!p) return responder(400, { erro: 'A senha do dono é a variável SENHA_APP, na hospedagem.' })
+      const conta = `senha:${p.id}`
+      const recentes = (erros.get(conta) || []).filter(t => Date.now() - t < 15 * 60000)
+      erros.set(conta, recentes)
+      if (recentes.length >= 10) return responder(429, { erro: 'Muitas tentativas. Espere 15 minutos.' })
+      recentes.push(Date.now())
+      if (!await conferirSenha(p, String(b.atual || '').slice(0, 200))) return responder(400, { erro: 'A senha atual não confere.' })
+      const nova = String(b.nova || '')
+      if (nova.length < SENHA_MIN || nova.length > 200) return responder(400, { erro: `A senha nova precisa de ${SENHA_MIN} caracteres ou mais.` })
+      Object.assign(p, await cifrarSenha(nova))
+      erros.delete(conta)
+      desligarOnde((s, h) => s.pessoa === p.id && h !== pedinte.h) // os outros aparelhos dela entram de novo
+      cofre.salvar()
+      return responder(200, { ok: true })
+    }
+    // Aparelhos conectados: quem administra vê todos; os outros, só os seus.
+    const meus = ([, s]) => eu.admin || s.pessoa === eu.id
+    if (chave === 'GET /api/acessos') {
+      const lista = Object.entries(d.acessos).filter(meus).sort((a, x) => x[1].visto - a[1].visto)
+      return responder(200, { acessos: lista.map(([h, s]) => ({ ref: h.slice(0, 16), quem: pessoaDe(s.pessoa)?.nome || '', nome: s.nome, criado: s.criado, visto: s.visto, este: h === pedinte.h, avisos: d.aparelhos.some(a => a.sessao === h) })) })
+    }
+    if (chave === 'POST /api/acessos/outros') {
+      desligarOnde((s, h) => h !== pedinte.h && meus([h, s]))
+      cofre.salvar()
+      return responder(200, { ok: true })
+    }
+    const md = /^POST \/api\/acessos\/([\w-]{16})\/desligar$/.exec(chave)
+    if (md) {
+      const achado = Object.entries(d.acessos).filter(meus).find(([h]) => h.startsWith(md[1]))
+      if (!achado) return responder(404, { erro: 'Esse aparelho já saiu.' })
+      desligarAcesso(achado[0])
+      cofre.salvar()
+      return responder(200, { ok: true })
+    }
+    if (chave === 'POST /api/historico/limpar') {
+      d.historico = []
+      cofre.gravar()
+      cofre.copiar() // a cópia de segurança também esquece
+      return responder(200, estado(id))
+    }
+    const mp = /^POST \/api\/pessoas(?:\/(\w+)\/(editar|senha|remover))?$/.exec(chave)
+    if (mp) {
+      const p = mp[1] && d.pessoas.find(x => x.id === mp[1])
+      if (mp[1] && !p) return responder(404, { erro: 'Essa pessoa não está mais na lista.' })
+      if (p === eu && (mp[2] === 'remover' || b.admin === false)) return responder(400, { erro: 'Você não pode tirar o próprio acesso.' })
+      let senhaMostrada = ''
+      if (mp[2] === 'remover') {
+        d.pessoas = d.pessoas.filter(x => x !== p)
+        desligarOnde(s => s.pessoa === p.id)
+        d.aparelhos = d.aparelhos.filter(a => a.pessoa !== p.id)
+      } else if (mp[2] === 'senha') {
+        senhaMostrada = senhaNova()
+        Object.assign(p, await cifrarSenha(senhaMostrada))
+        desligarOnde(s => s.pessoa === p.id)
+      } else {
+        const lida = lerPessoa(b, d, p)
+        if (lida.erro) return responder(400, lida)
+        if (p) Object.assign(p, lida)
+        else {
+          if (d.pessoas.length >= 50) return responder(400, { erro: 'Limite de 50 pessoas.' })
+          senhaMostrada = senhaNova()
+          const nova = { id: `p${Date.now()}${crypto.randomInt(1000)}`, ...lida, ...await cifrarSenha(senhaMostrada) }
+          if (d.pessoas.some(x => x.usuario === nova.usuario)) return responder(400, { erro: 'Já existe alguém com esse usuário.' })
+          d.pessoas.push(nova)
+        }
+      }
+      cofre.salvar()
+      conferirNumero()
+      return responder(200, { ...estado(id), ...(senhaMostrada && { senhaNova: senhaMostrada, usuarioNovo: (p || d.pessoas.at(-1)).usuario }) })
+    }
     if (chave === 'GET /api/estado') return responder(200, estado(id))
     if (chave === 'POST /api/aparelho') {
       const i = b.inscricao
@@ -297,7 +466,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
         const semId = d.aparelhos.some(a => a.endpoint === i.endpoint && !a.id)
         guardarPref(id, structuredClone(semId && d.antigo || PREF_PADRAO))
       }
-      d.aparelhos = [...d.aparelhos.filter(a => a.endpoint !== i.endpoint && !(id && a.id === id)), { ...(id && { id }), mostraNumero: b.numero === true, numero: 0, endpoint: i.endpoint, keys: { p256dh: i.keys.p256dh, auth: i.keys.auth } }].slice(-20)
+      d.aparelhos = [...d.aparelhos.filter(a => a.endpoint !== i.endpoint && !(id && a.id === id)), { ...(id && { id }), pessoa: eu.id, sessao: pedinte.h, mostraNumero: b.numero === true, numero: 0, endpoint: i.endpoint, keys: { p256dh: i.keys.p256dh, auth: i.keys.auth } }].slice(-20)
       cofre.salvar()
       return responder(200, { ok: true })
     }
@@ -329,8 +498,8 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       if (typeof b.discreto === 'boolean') p.discreto = b.discreto
       for (const [k, v] of Object.entries(b.mudos && typeof b.mudos === 'object' ? b.mudos : {})) {
         const [, letra, alvo, tipo] = /^([gct]):(\w+)(?::([\w-]+))?$/.exec(k) || []
-        const c = d.casas.find(x => x.id === alvo)
-        const existe = letra === 'g' ? !tipo && d.grupos.some(g => g.id === alvo) : letra === 'c' ? !tipo && c : letra === 't' && c && tiposDaCasa(c).includes(tipo)
+        const c = casasDe(eu).find(x => x.id === alvo)
+        const existe = letra === 'g' ? !tipo && d.grupos.some(g => g.id === alvo && (!eu.grupos || eu.grupos.includes(g.id))) : letra === 'c' ? !tipo && c : letra === 't' && c && tiposDaCasa(c).includes(tipo)
         if (!existe) return responder(400, { erro: 'Essa opção não existe mais. Abra o Ronda de novo.' })
         p.mudos = p.mudos || {}
         if (v === true) p.mudos[k] = true
@@ -349,6 +518,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       if (mg[2] === 'remover') {
         d.grupos = d.grupos.filter(x => x !== g)
         for (const c of d.casas) if (c.grupo === g.id) delete c.grupo
+        for (const p of d.pessoas) if (p.grupos) p.grupos = p.grupos.filter(x => x !== g.id)
         esquecerMudos(k => k === `g:${g.id}`)
       } else {
         if (!g || b.nome !== undefined) {
@@ -400,7 +570,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     }
     const mi = /^GET \/api\/casas\/(\w+)\/icone$/.exec(chave)
     if (mi) {
-      const dona = d.casas.find(c => c.id === mi[1])
+      const dona = casasDe(eu).find(c => c.id === mi[1])
       const i = dona && await iconeDe(dona)
       if (!i) return responder(404, { erro: 'Sem ícone.' })
       // SVG vem de outro site: isolado, não roda nada mesmo aberto direto.
@@ -408,7 +578,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       return res.end(i.corpo)
     }
     const m = /^POST \/api\/casas\/(\w+)\/(entrar|sair|remover|chave|resolver|editar)$/.exec(chave)
-    const casa = m && d.casas.find(c => c.id === m[1])
+    const casa = m && casasDe(eu).find(c => c.id === m[1])
     if (!casa) return responder(404, { erro: 'Não encontrado.' })
     if (m[2] === 'editar') {
       if (b.nome !== undefined) {

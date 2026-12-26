@@ -92,6 +92,7 @@ Na página de extensões, clique em **Remover** no Ronda e apague a pasta.
 - **Cópia das centrais.** Para não perder a lista se a extensão for removida, os nomes, os endereços e os ajustes também ficam no armazenamento sincronizado. Se a sincronização do navegador estiver ligada, ele guarda isso na sua conta (Google, Microsoft...). Nunca vão mensagens, nomes de clientes, histórico nem senhas. Para desligar e apagar: ajustes › **Guardar na conta do navegador**.
 - **Nenhuma senha passa pelo Ronda.** Ele usa a sessão que já existe no navegador, do mesmo jeito que o painel aberto numa aba.
 - **Só os sites que você adicionar.** O acesso a cada site é pedido na hora e devolvido quando você remove a central.
+- **Histórico com prazo.** Os avisos somem depois de 7 dias, ou na hora em ajustes › **Apagar o histórico de avisos**.
 - **Só leitura.** O Ronda pede as listas de pendências. Nunca abre uma conversa (isso a marcaria como lida), aprova ou muda nada.
 - **A página de download não recebe nada.** Ela só entrega os arquivos; a extensão nunca fala com ela.
 

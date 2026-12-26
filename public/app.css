@@ -145,6 +145,13 @@ select{font:inherit;color:inherit;max-width:56%;min-height:44px;padding:0 12px;b
 #janelaOpcoes .lista:last-of-type{margin-top:0;border-top:1px solid var(--linha)}
 #grupoOpcoes{margin-top:20px}
 
+body:not([data-admin]) .so-admin{display:none}
+.suave{opacity:.8;font-weight:400}
+.desligar{flex:none;min-height:40px;padding:0 14px;border-radius:20px;background:var(--toque);color:var(--perigo);font-size:15px;font-weight:600}
+#pessoas,#aparelhos{margin:12px 0}
+#senhaCurta{color:var(--perigo)}
+#janelaPessoas .principal{margin-top:8px}
+
 /* escolha entre painel e outro sistema */
 .escolha{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:18px;padding:4px;border-radius:26px;background:var(--toque)}
 .escolha button{min-height:44px;border-radius:22px;font-size:16px;font-weight:600;color:var(--fraco)}

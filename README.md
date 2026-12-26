@@ -75,6 +75,7 @@ Um servidor Node.js consulta as centrais a cada 2 segundos e manda Web Push para
 
 - **Push no iPhone e no Android**, com o número de pendências no ícone do app. Resolveu no painel, o aviso e o número somem sozinhos em poucos segundos.
 - **Qualquer sistema**, não só painéis compatíveis: ele avisa o que ficou pendente e o que foi resolvido, com os tipos de aviso que você inventar.
+- **Equipe**: cada pessoa com o próprio login, vendo e recebendo só o que é dela.
 - **Vários negócios no mesmo app**: separe a loja da clínica, filtre a tela e silencie cada um, por aparelho.
 - **Privacidade na tela bloqueada**: cada aparelho pode esconder nome, texto e valor.
 - **Liga e desliga por aparelho**, sem desconectar as centrais.
@@ -122,6 +123,7 @@ lib/vigia.js         vigia de uma central: compara leituras e emite novidades (s
 lib/painel.js        conector do servidor: login com 2FA e consultas ao painel
 lib/cofre.js         estado do servidor em disco, com sessões cifradas e cópia de segurança
 lib/entrada.js       entrada universal: outro sistema manda o que ficou pendente e o que foi resolvido
+lib/pessoas.js       pessoas, senhas e aparelhos conectados
 lib/marca.js         nome e ícone oficiais da central, lidos do site
 server.js            servidor HTTP, API, push e regras dos avisos
 public/              app web do servidor (HTML, CSS e JS sem framework) e service worker
@@ -135,8 +137,9 @@ docs/                guias e prints
 ## Segurança
 
 - **Só leitura:** o Ronda só pede listas aos painéis. Nunca abre conversa (isso marcaria como lida), aprova ou altera nada.
+- **Histórico de avisos:** cifrado no servidor e apagado depois de 7 dias. Detalhes e modelo de política em [docs/privacidade.md](docs/privacidade.md).
 - **Senha do painel:** a extensão nunca vê; o servidor usa só durante o login e guarda a sessão cifrada com AES-256-GCM.
-- **App do servidor:** senha única com cookie `HttpOnly`, `Secure` e `SameSite=Strict`, e bloqueio depois de 10 tentativas erradas em 15 minutos. Tentativas de aparelhos desconhecidos não trancam quem já usa.
+- **App do servidor:** um login por pessoa, que só vê os negócios liberados para ela. Aparelhos podem ser desconectados na hora, e o dono é avisado de cada acesso novo. Cookie `HttpOnly`, `Secure` e `SameSite=Strict`, e bloqueio depois de 10 tentativas erradas em 15 minutos. Tentativas de aparelhos desconhecidos não trancam quem já usa.
 - **Página de download:** estática, com política de segurança de conteúdo rígida e sem nenhum script de fora.
 
 Encontrou um problema de segurança? Abra uma issue sem detalhes sensíveis e peça um contato privado.

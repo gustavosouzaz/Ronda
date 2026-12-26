@@ -81,7 +81,9 @@
   </div>
 
   <form id="acesso" class="so-acesso">
-    <label for="senhaApp">Senha do app</label>
+    <label for="usuarioApp">Usuário <span class="suave">(vazio se você usa a senha do dono)</span></label>
+    <input id="usuarioApp" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next">
+    <label for="senhaApp">Senha</label>
     <input id="senhaApp" type="password" autocomplete="current-password" enterkeyhint="go" required>
     <p class="erro" role="alert"></p>
     <button class="principal">Entrar</button>
@@ -174,7 +176,7 @@
 <dialog id="janelaOpcoes" aria-labelledby="opcoesNome">
   <div class="quem"><span id="opcoesIcone"></span><h2 id="opcoesNome" tabindex="-1" autofocus></h2></div>
   <div class="lista">
-    <div class="linha"><label for="opcoesGrupo">Negócio</label><select id="opcoesGrupo"></select></div>
+    <div class="linha so-admin"><label for="opcoesGrupo">Negócio</label><select id="opcoesGrupo"></select></div>
     <div class="linha"><span id="r-casa">Receber avisos daqui<small>Só neste aparelho</small></span><button id="opcoesAvisar" type="button" role="switch" class="chave" aria-labelledby="r-casa"></button></div>
   </div>
   <div id="opcoesTipos" class="lista"></div>
@@ -188,7 +190,7 @@
 <dialog id="janelaGrupo" class="alta" aria-labelledby="grupoTitulo">
   <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
   <h2 id="grupoTitulo" tabindex="-1" autofocus></h2>
-  <form id="formGrupo">
+  <form id="formGrupo" class="so-admin">
     <label for="nomeGrupo">Nome do negócio</label>
     <input id="nomeGrupo" maxlength="30" autocomplete="off" enterkeyhint="done" placeholder="Loja, clínica...">
     <p class="erro" role="alert"></p>
@@ -197,11 +199,70 @@
   <div id="grupoOpcoes">
     <div class="lista">
       <div class="linha"><span id="r-grupo">Receber avisos deste negócio<small>Só neste aparelho</small></span><button id="grupoAvisar" type="button" role="switch" class="chave" aria-labelledby="r-grupo"></button></div>
-      <div class="linha"><span id="r-grupoDiscreto">Esconder detalhes sempre<small>Para todos os aparelhos. Bom para dados de saúde</small></span><button id="grupoDiscreto" type="button" role="switch" class="chave" aria-labelledby="r-grupoDiscreto"></button></div>
-      <button id="grupoRemover" type="button" class="linha comIcone perigo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-remover"/></svg><span></span></button>
+      <div class="linha so-admin"><span id="r-grupoDiscreto">Esconder detalhes sempre<small>Para todos os aparelhos. Bom para dados de saúde</small></span><button id="grupoDiscreto" type="button" role="switch" class="chave" aria-labelledby="r-grupoDiscreto"></button></div>
+      <button id="grupoRemover" type="button" class="so-admin linha comIcone perigo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-remover"/></svg><span></span></button>
     </div>
-    <p class="nota aEsquerda">Remover o negócio não apaga as centrais. Elas só ficam sem grupo.</p>
+    <p class="nota aEsquerda so-admin">Remover o negócio não apaga as centrais. Elas só ficam sem grupo.</p>
   </div>
+</dialog>
+
+<dialog id="janelaPessoas" aria-labelledby="pessoasTitulo">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <h2 id="pessoasTitulo" tabindex="-1" autofocus>Pessoas</h2>
+  <p class="nota aEsquerda">Cada pessoa entra com o próprio usuário e só vê os negócios que você liberar.</p>
+  <div id="pessoas"></div>
+  <button id="novaPessoa" type="button" class="principal">Adicionar pessoa</button>
+</dialog>
+
+<dialog id="janelaPessoa" class="alta" aria-labelledby="pessoaTitulo">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <h2 id="pessoaTitulo" tabindex="-1" autofocus></h2>
+  <form id="formPessoa" autocomplete="off">
+    <label for="pessoaNome">Nome</label>
+    <input id="pessoaNome" maxlength="40" autocomplete="off" enterkeyhint="next">
+    <label for="pessoaUsuario">Usuário</label>
+    <input id="pessoaUsuario" maxlength="30" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ana.souza" enterkeyhint="done">
+    <div class="lista">
+      <div class="linha"><span id="r-admin">Pode administrar<small>Vê tudo e mexe em centrais e pessoas</small></span><button id="pessoaAdmin" type="button" role="switch" class="chave" aria-labelledby="r-admin"></button></div>
+    </div>
+    <div id="pessoaVe"><h3>O que pode ver</h3><div id="pessoaGrupos" class="lista"></div></div>
+    <p class="erro" role="alert"></p>
+    <button class="principal">Salvar</button>
+  </form>
+  <div id="pessoaOpcoes" class="lista">
+    <button id="pessoaSenha" type="button" class="linha"><span></span></button>
+    <button id="pessoaRemover" type="button" class="linha perigo"><span></span></button>
+  </div>
+</dialog>
+
+<dialog id="janelaAcesso" class="alta" aria-labelledby="acessoTitulo">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <h2 id="acessoTitulo" tabindex="-1" autofocus>Acesso criado</h2>
+  <p class="nota aEsquerda">Mande para a pessoa agora. A senha não aparece de novo.</p>
+  <pre id="acessoTexto" tabindex="0"></pre>
+  <button id="copiarAcesso" type="button" class="principal">Copiar</button>
+</dialog>
+
+<dialog id="janelaAparelhos" aria-labelledby="aparelhosTitulo">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <h2 id="aparelhosTitulo" tabindex="-1" autofocus>Aparelhos conectados</h2>
+  <p class="nota aEsquerda">Desconectar tira o acesso e os avisos daquele aparelho na hora.</p>
+  <div id="aparelhos"></div>
+  <button id="desligarOutros" type="button" class="secundario"></button>
+</dialog>
+
+<dialog id="janelaSenha" class="alta" aria-labelledby="senhaTitulo">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <h2 id="senhaTitulo" tabindex="-1" autofocus>Trocar a minha senha</h2>
+  <form id="formSenha">
+    <label for="senhaAtual">Senha atual</label>
+    <input id="senhaAtual" type="password" autocomplete="current-password" enterkeyhint="next">
+    <label for="senhaNova">Senha nova, com 12 caracteres ou mais</label>
+    <input id="senhaNova" type="password" autocomplete="new-password" enterkeyhint="done">
+    <p class="erro" role="alert"></p>
+    <button class="principal">Trocar</button>
+    <p class="nota">Os seus outros aparelhos vão pedir a senha nova.</p>
+  </form>
 </dialog>
 
 <dialog id="janelaNova" class="alta" aria-labelledby="novaTitulo">
@@ -256,14 +317,25 @@
     <div class="linha"><span id="r-discreto">Esconder detalhes nos avisos<small>Sem nome de cliente, texto nem valor na tela bloqueada</small></span><button id="discreto" type="button" role="switch" class="chave" aria-labelledby="r-discreto"></button></div>
   </div>
   <p class="nota aEsquerda">Conta desconectada e painel fora do ar avisam mesmo com os avisos desligados.</p>
-  <h3>Centrais</h3>
-  <div class="lista">
+  <h3 class="so-admin">Centrais</h3>
+  <div class="lista so-admin">
     <button id="novaCasa" type="button" class="linha"><span>Adicionar outra central de atendimento</span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mais"/></svg></button>
   </div>
-  <h3>Negócios</h3>
-  <div class="lista">
+  <h3 class="so-admin">Negócios</h3>
+  <div class="lista so-admin">
     <button id="novoGrupo" type="button" class="linha"><span>Criar negócio<small>Separe a loja da clínica, por exemplo</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mais"/></svg></button>
   </div>
+  <h3>Acesso</h3>
+  <p class="nota aEsquerda" id="senhaCurta" hidden>A senha do dono tem menos de 16 caracteres. O endereço do app é público, então troque a SENHA_APP na hospedagem por uma maior.</p>
+  <div class="lista">
+    <button id="abrirPessoas" type="button" class="linha so-admin"><span>Pessoas<small>Cada uma com a sua senha e os seus negócios</small></span></button>
+    <button id="abrirAparelhos" type="button" class="linha"><span>Aparelhos conectados<small>Desconecte um celular perdido</small></span></button>
+    <button id="abrirSenha" type="button" class="linha"><span>Trocar a minha senha</span></button>
+    <button id="limparHistorico" type="button" class="linha perigo so-admin"><span></span></button>
+    <button id="sairApp" type="button" class="linha perigo"><span></span></button>
+  </div>
+  <p class="nota aEsquerda" id="quemSou"></p>
+  <p class="nota aEsquerda">Os avisos ficam no servidor por 7 dias, cifrados, e depois são apagados.</p>
   <button id="testar" type="button" class="secundario">Enviar aviso de teste</button>
 </dialog>
 

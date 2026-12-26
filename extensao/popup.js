@@ -364,6 +364,7 @@ $('#salvarArquivo').onclick = () => {
   recado('Arquivo salvo em Downloads')
 }
 $('#abrirArquivo').onclick = () => { chrome.tabs.create({ url: 'boas-vindas.html#arquivo' }); window.close() } // escolher arquivo fecharia o popup
+$('#limparHistorico').onclick = async () => { await chrome.storage.local.set({ historico: [] }); recado('Histórico apagado') }
 $('#restaurar').onclick = () => pedirRestauracao(oferta).then(r => recado(r?.ok ? `${quantasCentrais(r.quantas)} de volta` : r?.erro || 'Não consegui restaurar agora. Tente de novo.'))
 $('#recusar').onclick = () => chrome.storage.local.remove('oferta')
 

@@ -7,6 +7,7 @@ importScripts('config.js')
 const MOTOR = 'motor.html'
 const MOTOR_PARADO_MS = 15000
 const MAX_HISTORICO = 150
+const HISTORICO_MS = 7 * 86400000 // tem nome e mensagem de cliente: não fica para sempre
 const DESTINOS = { mensagem: '/admin/mensagens', saque: '/admin/financeiro', deposito: '/admin/financeiro', falha: '/admin' }
 
 const lerConfig = async () => mesclar((await chrome.storage.local.get('config')).config)
@@ -69,8 +70,9 @@ let fila = Promise.resolve()
 function guardarNoHistorico(item) {
   fila = fila.then(async () => {
     const { historico = [] } = await chrome.storage.local.get('historico')
-    historico.unshift(item)
-    await chrome.storage.local.set({ historico: historico.slice(0, MAX_HISTORICO) })
+    if (item) historico.unshift(item)
+    const novo = historico.filter(h => Date.now() - h.em < HISTORICO_MS).slice(0, MAX_HISTORICO)
+    if (item || novo.length !== historico.length) await chrome.storage.local.set({ historico: novo })
   }).catch(e => console.error('histórico', e))
   return fila
 }
@@ -267,7 +269,7 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   await preparar()
 })
 chrome.runtime.onStartup.addListener(preparar)
-chrome.alarms.onAlarm.addListener(a => { if (a.name === 'motor') { vigiarMotor(); conferirVersaoNoDisco() } })
+chrome.alarms.onAlarm.addListener(a => { if (a.name === 'motor') { guardarNoHistorico(null); vigiarMotor(); conferirVersaoNoDisco() } })
 
 chrome.storage.onChanged.addListener(async (mud, area) => {
   if (area === 'sync' && mud.copia?.newValue) return oferecerCopia(mud.copia.newValue) // a sincronização pode chegar depois da instalação
