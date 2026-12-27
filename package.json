@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node server.js",
     "local": "node test/local.js",
-    "test": "node --test test/ronda.test.js test/decidir.test.js test/contas.test.js test/link.test.js",
+    "test": "node --test test/ronda.test.js test/decidir.test.js test/contas.test.js test/link.test.js test/amigos.test.js",
     "pacote": "node scripts/pacote.js"
   },
   "dependencies": { "web-push": "^3.6.7" }

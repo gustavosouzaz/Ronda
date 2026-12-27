@@ -174,6 +174,17 @@ Um pedido tem uma resposta só, mesmo com duas contas ao mesmo tempo ou depois d
 
 **Desligar:** três pontinhos da central, no tipo de aviso, em cada aparelho. **Celular perdido:** desconecte em Ajustes › Aparelhos conectados. Para todos os aparelhos pedirem a senha de novo: Ajustes › **Pedir a senha de novo**. O valor máximo para aprovar fica em `MAXIMO`, em `lib/decidir.js`.
 
+## Amigos
+
+Aparece no topo do app quando o servidor tem o dono e pelo menos uma conta. As bolinhas são quem está disponível.
+
+- **O seu cartão:** toque na foto para trocar, no lápis para mudar o nome, e escolha Disponível, Ocupado ou Ausente. O nome de usuário para entrar não muda.
+- **O status é só um recado.** Ocupado e Ausente continuam recebendo os avisos. Quem está sem nenhum aparelho com avisos ligados aparece como **Avisos desligados**, seja qual for o status.
+- **Centrais em comum:** as que você e a outra pessoa usam, comparadas pelo endereço. Só conta quem entrou nela. A central que só um usa não aparece para os outros.
+- **Falta entrar:** a pessoa ainda não criou a senha. O dono pode dar outra ali mesmo.
+
+Uma conta nunca vê da outra mensagens, valores, clientes, avisos ou decisões. Quem entra por **Pessoas** usa o acesso do dono e não participa.
+
 ## Equipe que divide o mesmo acesso
 
 1. Em **Ajustes › Criar negócio**, separe as centrais (loja, clínica...).

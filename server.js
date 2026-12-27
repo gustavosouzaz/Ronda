@@ -13,6 +13,7 @@ const { Decisor, conferir: conferirSaque } = require('./lib/decidir')
 const { limparMotivo, motivoVale, MOTIVO } = require('./lib/painel')
 const digital = require('./lib/digital')
 const marca = require('./lib/marca')
+const { FOTO_MAX, mudarPerfil, enderecoDe, verAmigos } = require('./lib/amigos')
 const { DONO, NINGUEM, SENHA_MIN, PARADO_MS, resumo, iguais, senhaNova, cifrarSenha, conferirSenha, nomeDoAparelho, lerPessoa } = require('./lib/pessoas')
 
 const TIPOS = ['mensagem', 'saque', 'deposito']
@@ -40,7 +41,7 @@ function versaoPublica() {
 const PREF_PADRAO = { ligado: true, tipos: { mensagem: true, saque: true, deposito: true } }
 const hora = ms => new Date(ms).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })
 
-function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [], enviarPush = webpush.sendNotification.bind(webpush), cookieSeguro = true, contato = 'mailto:ronda@example.com', rotinaMs = 60000, lembreteMs = 3600000, quedaMs = 180000, numeroMs = 300, abertoMs = 6000, historicoMs = 7 * 86400000, paradoMs = PARADO_MS, detalhesPadrao = false, retentarMs, esperaAprovarMs, conta = null, vapid = null, travas = new Set(), aoInscrever = null, site = '' }) {
+function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [], enviarPush = webpush.sendNotification.bind(webpush), cookieSeguro = true, contato = 'mailto:ronda@example.com', rotinaMs = 60000, lembreteMs = 3600000, quedaMs = 180000, numeroMs = 300, abertoMs = 6000, historicoMs = 7 * 86400000, paradoMs = PARADO_MS, detalhesPadrao = false, retentarMs, esperaAprovarMs, conta = null, vapid = null, travas = new Set(), aoInscrever = null, site = '', roda = null }) {
   if (!senhaApp || senhaApp.length < 8) throw new Error('Defina Password (ou SENHA_APP) com pelo menos 8 caracteres.')
   if (!segredo || segredo.length < 24) throw new Error('Defina Secret-Key (ou SEGREDO) com pelo menos 24 caracteres aleatórios.')
   const cofre = new Cofre(pasta, segredo)
@@ -62,6 +63,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   d.contas = d.contas || [] // atendentes com tudo separado: cada um na sua pasta, com a sua chave
   d.aprovacoes = d.aprovacoes || [] // saques decididos por aqui: quem, quanto, quando, por que e como terminou
   d.digitais = d.digitais || []
+  d.perfil = d.perfil || {} // como os amigos me veem: nome, foto e status
   cofre.gravar()
   // Quem manda aqui: o dono do servidor, ou a pessoa da conta. Os dados das contas ficam em outra pasta, nunca neste arquivo.
   const dono = conta ? { id: 'dono', admin: true, grupos: null, get nome() { return conta.nome }, get usuario() { return conta.usuario } } : DONO
@@ -414,12 +416,24 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   cofre.copiar() // a cópia de uma versão antiga tinha o histórico em texto aberto
   // ---- contas: outro Ronda completo por atendente, no mesmo servidor. Nada passa de uma para a outra ----
   const filhos = new Map()
+  // ---- amigos: a única coisa que uma conta vê da outra é o cartão (lib/amigos.js) ----
+  const cartao = () => ({
+    nome: d.perfil.nome || dono.nome, status: d.perfil.status || 'disponivel', foto: d.perfil.fotoId || '', avisos: d.aparelhos.some(a => prefDoAparelho(a).ligado),
+    centrais: new Map(d.casas.filter(c => !c.entrada && d.sessoes[c.id]).map(c => [enderecoDe(c.origem), c.id])),
+  })
+  const fotoDe = () => d.perfil.fotoId ? { id: d.perfil.fotoId, foto: d.perfil.foto } : null
+  // Quem está na roda: o dono e as contas dele. Cada conta recebe esta mesma roda.
+  const aRoda = roda || {
+    ver: meu => verAmigos([{ id: 'dono', falta: false, ...cartao() }, ...d.contas.filter(k => filhos.has(k.id)).map(k => ({ id: k.id, falta: !!k.trocar, ...filhos.get(k.id).interno.cartao() }))], meu),
+    foto: quem => quem === 'dono' ? fotoDe() : d.contas.some(k => k.id === quem && !k.trocar) ? filhos.get(quem)?.interno.fotoDe() : null,
+  }
+  const meuId = conta ? conta.id : 'dono'
   const ligarConta = k => Object.defineProperty(k, 'salvar', { value: () => cofre.gravar(), enumerable: false })
   function abrirConta(k, casas = []) {
     const f = criar({
       // A chave de cada conta sai do SEGREDO e de um sorteio só dela: apagou a conta, a cópia que sobrar não abre mais.
       segredo: crypto.createHmac('sha256', segredo).update(`conta|${k.id}|${k.sorteio}`).digest('hex'), senhaApp: crypto.createHmac('sha256', segredo).update(`cookie|${k.id}|${k.sorteio}`).digest('hex'),
-      pasta: path.join(pasta, 'contas', k.id), casasPadrao: casas, conta: k, vapid: d.vapid, travas, aoInscrever: endpoint => soUmaConta(endpoint, k.id),
+      pasta: path.join(pasta, 'contas', k.id), casasPadrao: casas, conta: k, vapid: d.vapid, travas, aoInscrever: endpoint => soUmaConta(endpoint, k.id), roda: aRoda,
       intervaloMs, enviarPush, cookieSeguro, contato, rotinaMs, lembreteMs, quedaMs, numeroMs, abertoMs, historicoMs, paradoMs, detalhesPadrao, retentarMs, esperaAprovarMs,
     })
     filhos.set(k.id, f)
@@ -500,7 +514,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   }
   const montarEstado = (id, eu) => ({
     eu: { nome: eu.nome, usuario: eu.usuario || '', admin: eu.admin, dono: eu === DONO, aprova: eu === dono, trocar: !!(conta && conta.trocar) },
-    ...(eu === DONO && { contas: d.contas.map(k => ({ id: k.id, nome: k.nome, usuario: k.usuario, visto: filhos.get(k.id)?.interno.visto() || 0 })) }), ...(eu === dono && { digitais: d.digitais.length }),
+    ...(eu === DONO && { contas: d.contas.map(k => ({ id: k.id, nome: k.nome, usuario: k.usuario, visto: filhos.get(k.id)?.interno.visto() || 0 })) }), ...(eu === dono && { digitais: d.digitais.length, amigos: aRoda.ver(meuId) }),
     ...(eu.admin && !conta && { pessoas: d.pessoas.map(({ id: pid, nome, usuario, admin, grupos }) => ({ id: pid, nome, usuario, admin, grupos })), senhaCurta: senhaApp.length < 16 }),
     ...prefDe(id), pendentes: pendentes(prefDe(id), eu), abertos: abertos(prefDe(id), eu), inscrito: d.aparelhos.some(a => a.id === id), aparelhos: d.aparelhos.length, chavePush: d.vapid.publicKey, agora: Date.now(),
     historico: d.historico.filter(h => noHistorico(h, prefDe(id), eu)).slice(0, d.grupos.length ? 100 : 30),
@@ -532,7 +546,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       // JSON obrigatório: formulário de outro site não consegue enviar isso.
       if (!/^application\/json/.test(req.headers['content-type'] || '')) return responder(415, { erro: 'Formato inválido.' })
       let texto = ''
-      for await (const parte of req) { texto += parte; if (texto.length > 20000) return responder(413, { erro: 'Grande demais.' }) }
+      for await (const parte of req) { texto += parte; if (texto.length > (rota === '/api/perfil' ? FOTO_MAX + 1000 : 20000)) return responder(413, { erro: 'Grande demais.' }, { connection: 'close' }) }
       try { b = JSON.parse(texto || '{}') } catch (e) { return responder(400, { erro: 'JSON inválido.' }) }
       if (!b || typeof b !== 'object') return responder(400, { erro: 'JSON inválido.' })
     }
@@ -716,6 +730,22 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       }
       cofre.gravar()
       return responder(200, { ...estado(id), ...(senhaMostrada && { senhaNova: senhaMostrada, link: await linkDeAcesso(req), usuarioNovo: (k || d.contas.at(-1)).usuario }) })
+    }
+    // Amigos: cada um muda só o próprio cartão. Quem entra por Pessoas usa o acesso do dono e não tem cartão.
+    if (/^\/api\/(perfil|amigos)\b/.test(rota) && (eu !== dono || conta?.trocar)) return responder(403, { erro: 'Indisponível nesta conta.' })
+    if (chave === 'POST /api/perfil') {
+      const erro = mudarPerfil(d.perfil, b, crypto.randomBytes(9).toString('base64url'))
+      if (erro) return responder(400, { erro })
+      cofre.salvar()
+      return responder(200, estado(id))
+    }
+    const mf = /^GET \/api\/amigos\/(dono|k\d{1,20})\/foto$/.exec(chave)
+    if (mf) {
+      const f = aRoda.foto(mf[1])
+      if (!f) return responder(404, { erro: 'Sem foto.' })
+      // O endereço leva o número da foto: mudou a foto, muda o endereço.
+      res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=604800', 'content-disposition': 'inline' })
+      return res.end(Buffer.from(f.foto, 'base64'))
     }
     // Face ID: cadastrar pede a senha de novo, para um celular esquecido aberto não virar aprovador.
     if (/^\/api\/(digital|aprovacoes)\b/.test(rota) && eu !== dono) return responder(403, { erro: 'Você não aprova saques aqui.' })
@@ -1006,7 +1036,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     }
   })
   servidor.interno = {
-    api, zerarAcessos, esquecerInscricao, abrirAcesso: (req, id) => abrirAcesso(dono, req, id), conhecido: id => !!d.prefs[id] || d.aparelhos.some(a => a.id === id),
+    api, zerarAcessos, esquecerInscricao, cartao, fotoDe, abrirAcesso: (req, id) => abrirAcesso(dono, req, id), conhecido: id => !!d.prefs[id] || d.aparelhos.some(a => a.id === id),
     temChave: h => d.casas.some(c => c.entrada && iguais(c.hashChave, h)), visto: () => Math.max(0, ...Object.values(d.acessos).map(s => s.visto)),
   }
   servidor.encerrar = () => { filhos.forEach(f => f.encerrar()); clearInterval(rotina); acertos.forEach(x => clearTimeout(x.relogio)); d.vivoEm = Date.now(); Object.values(vigias).forEach(v => v.desligar()); cofre.gravar(); servidor.close() }
