@@ -421,6 +421,8 @@ const espera = ms => {
   const min = Math.floor(ms / 60000)
   return min < 1 ? 'agora' : min < 60 ? `${min} min` : min < 1440 ? `${Math.floor(min / 60)} h` : plural(Math.floor(min / 1440), 'dia', 'dias')
 }
+// Responder por aqui é de quem entrou na casa com o próprio login; os outros vão para o painel.
+const podeResponder = c => !c.entrada && st.eu.aprova && c.situacao !== 'deslogado' && st.tipos.mensagem !== false
 const TIPO_FILA = { m: 'Mensagem', s: 'Saque' }
 const reais = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', ...(v >= 100000 && { notation: 'compact', maximumFractionDigits: 1 }) })
 let filtroFila = '' // '' = tudo; m, s ou e
@@ -440,6 +442,7 @@ function linhaFila(f, c) {
       ...(f.enviado ? [el('span', { className: 'enviado', textContent: 'Enviado' })] : [nao, sim]))
   }
   const conteudo = [marcaDe(c), el('span', { className: 'info' }, nome, el('small', { textContent: oque })), tempo]
+  if (f.tipo === 'm' && podeResponder(c)) return el('button', { type: 'button', className: 'espera-linha', onclick: () => abrirConversa(c, f.item.slice(1), f.quem) }, ...conteudo)
   if (f.tipo === 's') return el('button', { type: 'button', className: 'espera-linha', onclick: () => abrirSaque(f, c) }, ...conteudo)
   const destino = c.entrada ? f.link : `${c.origem}/admin/mensagens`
   return destino ? el('a', { className: 'espera-linha', href: destino, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo)
@@ -502,12 +505,13 @@ const NOME_FIM = { pago: 'Pago', processando: 'Aprovado', recusado: 'Recusado', 
 function linhaResolvida(f, c) {
   const fim = f.tipo === 's' ? NOME_FIM[f.fim] || 'Resolvido' : f.tipo === 'm' ? 'Respondida' : 'Resolvido'
   const conteudo = [marcaDe(c), el('span', { className: 'info' }, el('strong', { textContent: c.nome }), el('small', {}, el('span', { className: f.tipo === 's' && f.fim === 'falhou' ? 'falhou' : '', textContent: fim }), ...[f.titulo || (f.valor && reais(f.valor)), f.quem].filter(Boolean).map(x => ` · ${x}`))), el('time', { textContent: espera(st.agora - f.em) })]
+  if (f.tipo === 'm' && podeResponder(c)) return el('button', { type: 'button', className: 'espera-linha jaFoi', onclick: () => abrirConversa(c, f.item.slice(1), f.quem) }, ...conteudo)
   return c.entrada ? el('div', { className: 'espera-linha jaFoi' }, ...conteudo)
     : el('a', { className: 'espera-linha jaFoi', href: `${c.origem}/admin/${f.tipo === 's' ? 'financeiro' : 'mensagens'}`, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo)
 }
 function desenharTempo() {
   if (!st || decidindo) return // atrás da janela de decidir a fila espera: muda à vista, quando a janela desce
-  buscarPagos()
+  buscarFeitos()
   const casas = new Map(naVista().map(c => [c.id, c]))
   const todos = st.fila.filter(f => casas.has(f.casa))
   const jaForam = st.recentes.filter(r => casas.has(r.casa))
@@ -516,10 +520,10 @@ function desenharTempo() {
   const doTipo = f => !filtroFila || f.tipo === filtroFila
   const fila = todos.filter(doTipo)
   const antes = jaForam.filter(doTipo)
-  const assinatura = JSON.stringify([filtroFila, filtro, st.dia, dias, rel && [rel.chave, rel.em], pagos && [pagos.chave, pagos.em, !!pagos.casas], todos.map(f => [f, espera(st.agora - f.desde)]), jaForam.map(f => [f, espera(st.agora - f.em)]), st.hoje, [...casas.values()].map(c => c.nome)])
+  const assinatura = JSON.stringify([filtroFila, filtro, st.dia, dias, feitos.get(faixa().join('|'))?.versao, todos.map(f => [f, espera(st.agora - f.desde)]), jaForam.map(f => [f, espera(st.agora - f.em)]), st.eu.aprova, [...casas.values()].map(c => [c.nome, c.situacao])])
   if (assinatura === ultimoTempo) return
   ultimoTempo = assinatura
-  const trocarFila = fotografar($('#fila'), [$('#filaTipos'), $('#verFila'), $('#pontos'), $('#folha')])
+  const trocarFila = fotografar($('#fila'), [$('#filaTipos'), $('.verTudos'), $('#pontos'), $('#folha')])
   const trocarToda = fotografar($('#filaToda'))
 
   const emSaques = todos.reduce((n, f) => n + (f.valor || 0), 0)
@@ -547,6 +551,7 @@ function desenharTempo() {
   const cabem = fila.length > 4 ? 3 : Math.min(4, fila.length)
   const sobra = Math.max(0, 3 - cabem)
   $('#verFila').hidden = fila.length <= cabem && antes.length <= sobra
+  $('.verConversas').hidden = ![...casas.values()].some(podeResponder)
   $('#verFila').textContent = fila.length ? `Ver todos (${fila.length})` : 'Ver mais'
   trocarFila(montar(cabem, sobra))
   trocarToda(montar(100, 40))
@@ -614,55 +619,42 @@ function detalheSaque(s) {
 
 $('#verFila').onclick = () => $('#janelaFila').showModal()
 
-// ---- relatório: hoje, ontem, os dois dias antes e um período à escolha ----
+// ---- relatório: o que a própria conta fez, por dia ou num período à escolha ----
 let dias = { qual: 0 } // 0 = hoje, 1 = ontem... ou 'periodo', com de e ate
-let rel = null
 const diaMenos = n => { const x = new Date(`${st.dia}T12:00:00Z`); x.setUTCDate(x.getUTCDate() - n); return x.toISOString().slice(0, 10) }
 const nomeDia = (x, como) => new Date(`${x}T12:00:00Z`).toLocaleDateString('pt-BR', { timeZone: 'UTC', ...como })
 const semana = x => { const n = nomeDia(x, { weekday: 'short' }).replace('.', ''); return n[0].toUpperCase() + n.slice(1) }
 const faixa = () => dias.qual === 'periodo' ? [dias.de, dias.ate] : [diaMenos(dias.qual), diaMenos(dias.qual)]
-async function buscarRelatorio() {
-  const [de, ate] = faixa()
-  const chave = `${de}|${ate}`
-  if (rel?.chave === chave && Date.now() - rel.em < 60000) return
-  if (rel?.chave !== chave) rel = { chave, em: Date.now(), dias: null }
-  else rel.em = Date.now()
-  try {
-    const r = await pedir(`/api/relatorio?de=${de}&ate=${ate}`)
-    if (rel.chave !== chave) return // escolheu outro dia enquanto esperava
-    rel = { chave, em: Date.now(), dias: r.dias, primeiro: r.primeiro }
-    $('#janelaRelatorio .erro').textContent = ''
-  } catch (e) { if (rel.chave === chave) { rel.dias = rel.dias || []; $('#janelaRelatorio .erro').textContent = e.message } }
-  desenharTempo()
-}
-// Pagos, recusados e falhas vêm do painel, e só quando o relatório está na tela: não pesa para ninguém.
-let pagos = null
+// A conta é uma só, a do registro do painel. Central que não respondeu fica com a última leitura boa, e a tela avisa.
+const feitos = new Map() // de|ate -> { em, casas: { central: { dias, total, completo, soRonda } }, faltou, outros, erro }
 const relatorioNaTela = () => $('#janelaRelatorio').open || Math.round($('#paginas').scrollLeft / ($('#paginas').clientWidth || 1)) === 2
-async function buscarPagos() {
+async function buscarFeitos(ja) {
   if (!relatorioNaTela() || document.visibilityState !== 'visible') return
   const [de, ate] = faixa()
   const chave = `${de}|${ate}`
-  if (pagos?.chave === chave && Date.now() - pagos.em < 60000) return
-  const este = pagos = { chave, em: Date.now(), casas: pagos?.chave === chave ? pagos.casas : null }
+  const f = feitos.get(chave) || { em: 0, casas: {}, faltou: [], outros: {}, erro: '', versao: 0 }
+  feitos.set(chave, f)
+  if (f.buscando || (!ja && Date.now() - f.em < 20000)) return
+  f.buscando = true
   try {
-    const r = await pedir(`/api/relatorio/saques?de=${de}&ate=${ate}`)
-    if (pagos !== este) return
-    pagos = { chave, em: Date.now(), casas: r.casas }
-    desenharTempo()
-  } catch (e) { /* fica com a conta do próprio Ronda */ }
+    const [r, resto] = await Promise.all([pedir(`/api/relatorio/feitos?de=${de}&ate=${ate}`), st.casas.some(c => c.entrada) ? pedir(`/api/relatorio?de=${de}&ate=${ate}`) : null])
+    f.faltou = Object.keys(r.casas).filter(id => !r.casas[id])
+    for (const [id, x] of Object.entries(r.casas)) if (x) f.casas[id] = x
+    for (const id of Object.keys(f.casas)) if (!(id in r.casas)) delete f.casas[id] // saiu da casa
+    f.outros = {}
+    for (const x of resto?.dias || []) for (const [id, y] of Object.entries(x.casas)) f.outros[id] = (f.outros[id] || 0) + (y.e?.resolvidos || 0)
+    f.erro = ''
+  } catch (e) { f.erro = e.message }
+  Object.assign(f, { em: Date.now(), buscando: false, versao: f.versao + 1 })
+  desenharTempo()
 }
-// { pago: { n, v }, recusado, falhou } das centrais na tela, ou null se o painel de alguma não respondeu.
-function decididosEm(casas, umDia) {
-  const lidas = [...casas.values()].filter(c => !c.entrada && c.situacao === 'ok')
-  if (!pagos?.casas || pagos.chave !== faixa().join('|') || !lidas.length || lidas.some(c => !pagos.casas[c.id])) return null
-  const t = { pago: { n: 0, v: 0 }, recusado: { n: 0, v: 0 }, falhou: { n: 0, v: 0 }, completo: true }
-  for (const c of lidas) {
-    t.completo = t.completo && pagos.casas[c.id].completo
-    for (const [dia, x] of Object.entries(pagos.casas[c.id].dias)) if (!umDia || dia === umDia) for (const s of ['pago', 'recusado', 'falhou']) if (x[s]) { t[s].n += x[s].n; t[s].v += x[s].v }
-  }
+const CONTAS = ['aprovados', 'falhou', 'recusados']
+const semNada = () => ({ aprovados: { n: 0, v: 0 }, andando: 0, falhou: { n: 0, v: 0 }, recusados: { n: 0, v: 0 }, mensagens: 0, clientes: 0, resolvidas: 0 })
+const somarFeitos = lista => lista.filter(Boolean).reduce((t, x) => {
+  for (const k of CONTAS) { t[k].n += x[k].n; t[k].v += x[k].v }
+  for (const k of ['andando', 'mensagens', 'clientes', 'resolvidas']) t[k] += x[k]
   return t
-}
-const naoPagos = t => [t.recusado.n && plural(t.recusado.n, 'recusado', 'recusados'), t.falhou.n && plural(t.falhou.n, 'falhou', 'falharam')].filter(Boolean).join(' · ')
+}, semNada())
 
 function escolherDia(qual) {
   dias = qual === 'periodo' ? { qual, de: dias.de || diaMenos(6), ate: dias.ate || st.dia } : { ...dias, qual }
@@ -685,20 +677,16 @@ $('#datas').onchange = () => {
 $('#datas').onsubmit = e => e.preventDefault()
 $('#verRelatorio').onclick = () => { $('#janelaRelatorio').showModal(); desenharTempo() }
 
-const somar = (lista, tipo) => lista.reduce((a, c) => { for (const [k, n] of Object.entries(c[tipo] || {})) a[k] = (a[k] || 0) + n; return a }, { chegou: 0, resolvidos: 0, tempo: 0, medidos: 0, valor: 0 })
-function resumir(lista) {
-  const [m, s, e, d] = ['m', 's', 'e', 'd'].map(t => somar(lista, t))
-  const medidos = m.medidos + s.medidos + e.medidos
-  return { m, s, e, d, media: medidos ? espera((m.tempo + s.tempo + e.tempo) / medidos).replace('agora', '< 1 min') : '–' }
-}
-function contas(r, completo, dec) {
+// t: as somas, ou null enquanto a primeira leitura não chega.
+function contas(t, outros) {
   const uma = (valor, nome, extra) => el('div', { className: 'conta' }, el('b', { textContent: valor }), el('span', { textContent: nome }), ...[extra].flat().filter(Boolean).map(x => el('small', { textContent: x })))
+  if (!t) return ['saques aprovados', 'saques recusados', 'clientes respondidos', 'conversas resolvidas'].map(nome => uma('–', nome))
   return [
-    dec ? uma(dec.pago.n, dec.pago.n === 1 ? 'saque pago' : 'saques pagos', [dec.pago.v && reais(dec.pago.v), ...naoPagos(dec).split(' · ')]) : uma(r.s.resolvidos, r.s.resolvidos === 1 ? 'saque resolvido' : 'saques resolvidos', r.s.valor && reais(r.s.valor)),
-    uma(r.m.resolvidos, r.m.resolvidos === 1 ? 'mensagem respondida' : 'mensagens respondidas'),
-    uma(r.d.chegou, r.d.chegou === 1 ? 'depósito' : 'depósitos', r.d.valor && reais(r.d.valor)),
-    uma(r.media, 'tempo médio'),
-    ...(completo && r.e.resolvidos ? [uma(r.e.resolvidos, 'outros resolvidos')] : []),
+    uma(t.aprovados.n, t.aprovados.n === 1 ? 'saque aprovado' : 'saques aprovados', [t.aprovados.v && reais(t.aprovados.v), t.andando && `${t.andando} em andamento`, t.falhou.n && plural(t.falhou.n, 'falhou', 'falharam')]),
+    uma(t.recusados.n, t.recusados.n === 1 ? 'saque recusado' : 'saques recusados', t.recusados.v && reais(t.recusados.v)),
+    uma(t.clientes, t.clientes === 1 ? 'cliente respondido' : 'clientes respondidos', t.mensagens && plural(t.mensagens, 'mensagem', 'mensagens')),
+    uma(t.resolvidas, t.resolvidas === 1 ? 'conversa resolvida' : 'conversas resolvidas'),
+    ...(outros ? [uma(outros, outros === 1 ? 'outro resolvido' : 'outros resolvidos')] : []),
   ]
 }
 function desenharRelatorio(casas) {
@@ -708,21 +696,27 @@ function desenharRelatorio(casas) {
   $('#datas').hidden = dias.qual !== 'periodo'
   const curto = { day: 'numeric', month: 'short' }
   $('#relTitulo').textContent = dias.qual === 'periodo' ? `${nomeDia(de, curto)} a ${nomeDia(ate, curto)}` : dias.qual === 0 ? 'Hoje' : dias.qual === 1 ? 'Ontem' : nomeDia(de, { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, l => l.toUpperCase())
-  let porDia
-  if (dias.qual === 0) porDia = [{ dia: st.dia, casas: st.hoje }] // vem junto com o estado, sempre em dia
-  else {
-    buscarRelatorio()
-    if (!rel?.dias || rel.chave !== `${de}|${ate}`) return
-    porDia = rel.dias
-  }
-  const daVista = x => Object.entries(x.casas).filter(([id]) => casas.has(id))
-  const r = resumir(porDia.flatMap(x => daVista(x).map(y => y[1])))
-  const dec = decididosEm(casas)
-  $('#hoje').replaceChildren(...contas(r, false, dec))
+  const deQuem = st.eu.aprova ? 'Só o que você fez' : 'Só o que foi feito com esta conta'
+  for (const p of document.querySelectorAll('.relQuem')) p.textContent = deQuem
 
-  const partesRel = [el('div', { className: 'contas' }, ...contas(r, true, dec))]
-  const barras = (titulo, lista) => { // lista: [{ dia, n }]
-    const maior = Math.max(1, ...lista.map(x => x.n))
+  const f = feitos.get(`${de}|${ate}`)
+  const lidas = [...casas.values()].filter(c => !c.entrada)
+  const comConta = lidas.filter(c => f?.casas[c.id])
+  const pronto = !!f?.em && (comConta.length > 0 || !lidas.some(c => c.situacao !== 'deslogado'))
+  const t = pronto ? somarFeitos(comConta.map(c => f.casas[c.id].total)) : null
+  const outrosDe = c => f?.outros[c.id] || 0
+  const outros = [...casas.values()].reduce((n, c) => n + outrosDe(c), 0)
+  const faltou = lidas.filter(c => f?.faltou.includes(c.id))
+  const semLeitura = faltou.filter(c => !f.casas[c.id])
+  $('#hoje').replaceChildren(...contas(t, 0), ...(semLeitura.length ? [el('p', { className: 'relFalta', textContent: `Sem resposta agora: ${semLeitura.map(c => c.nome).join(', ')}.` })] : []))
+
+  const partesRel = [el('div', { className: 'contas' }, ...contas(t, outros))]
+  const todosDias = []
+  for (let x = new Date(`${de}T12:00:00Z`); x.toISOString().slice(0, 10) <= ate && todosDias.length < 32; x.setUTCDate(x.getUTCDate() + 1)) todosDias.push(x.toISOString().slice(0, 10))
+  const barras = (titulo, qual) => {
+    const lista = todosDias.map(x => ({ dia: x, n: qual(somarFeitos(comConta.map(c => f.casas[c.id].dias[x]))) }))
+    const maior = Math.max(...lista.map(x => x.n))
+    if (!maior) return
     const passo = Math.ceil(lista.length / 8)
     partesRel.push(el('h3', { textContent: titulo }), el('div', { className: 'barras' }, ...lista.map((x, i) => {
       const barra = el('i', { title: `${nomeDia(x.dia, curto)}: ${x.n}` })
@@ -730,18 +724,20 @@ function desenharRelatorio(casas) {
       return el('div', {}, String(lista.length <= 10 ? x.n : ''), barra, el('span', { textContent: i % passo ? '\u00a0' : nomeDia(x.dia, { day: 'numeric' }) }))
     })))
   }
-  const todosDias = []
-  for (let x = new Date(`${de}T12:00:00Z`); x.toISOString().slice(0, 10) <= ate && todosDias.length < 32; x.setUTCDate(x.getUTCDate() + 1)) todosDias.push(x.toISOString().slice(0, 10))
-  if (dec && todosDias.length > 1 && todosDias.length < 32) barras('Saques pagos por dia', todosDias.map(x => ({ dia: x, n: decididosEm(casas, x).pago.n })))
-  else if (porDia.length > 1 && porDia.length <= 31) {
-    barras('Resolvidos por dia', porDia.map(x => { const y = resumir(daVista(x).map(z => z[1])); return { dia: x.dia, n: y.m.resolvidos + y.s.resolvidos + y.e.resolvidos } }))
-  }
-  const linhas = [...casas.values()].map(c => [c, resumir(porDia.map(x => x.casas[c.id]).filter(Boolean)), dec && decididosEm(new Map([[c.id, c]]))]).filter(([, y, z]) => (z && z.pago.n + z.recusado.n + z.falhou.n) || y.m.chegou + y.s.chegou + y.e.chegou + y.d.chegou + y.m.resolvidos + y.s.resolvidos + y.e.resolvidos)
-  if (linhas.length) partesRel.push(el('h3', { textContent: 'Por central' }), ...linhas.map(([c, y, z]) => el('div', { className: 'porCasa' }, marcaDe(c), el('span', { className: 'info' }, el('strong', { textContent: c.nome }), el('small', { textContent: [
-    z ? z.pago.n && `${plural(z.pago.n, 'saque pago', 'saques pagos')} (${reais(z.pago.v)})` : y.s.resolvidos && `${plural(y.s.resolvidos, 'saque', 'saques')}${y.s.valor ? ` (${reais(y.s.valor)})` : ''}`, z && naoPagos(z), y.m.resolvidos && plural(y.m.resolvidos, 'mensagem', 'mensagens'), y.e.resolvidos && plural(y.e.resolvidos, 'outro', 'outros'), y.d.chegou && `${plural(y.d.chegou, 'depósito', 'depósitos')}${y.d.valor ? ` (${reais(y.d.valor)})` : ''}`, y.media !== '–' && `média ${y.media}`,
-  ].filter(Boolean).join(' · ') || 'Chegou, ainda sem resolver' })))))
-  partesRel.push(el('p', { className: 'nota aEsquerda', textContent: `${dec ? `Os saques vêm direto do painel, pelo dia da decisão.${dec.completo ? '' : ' Conta incompleta: escolha menos dias.'}` : 'Saque resolvido é o que saiu da fila, pago ou não.'}${rel?.primeiro && de < rel.primeiro ? ` Mensagens, depósitos e tempo médio o Ronda conta desde ${nomeDia(rel.primeiro, curto)}.` : ''}` }))
+  if (t && todosDias.length > 1 && todosDias.length < 32) { barras('Saques aprovados por dia', x => x.aprovados.n); barras('Clientes respondidos por dia', x => x.clientes) }
+  const frase = x => [x.aprovados.n && `${plural(x.aprovados.n, 'aprovado', 'aprovados')} (${reais(x.aprovados.v)})`, x.falhou.n && plural(x.falhou.n, 'falhou', 'falharam'), x.recusados.n && plural(x.recusados.n, 'recusado', 'recusados'), x.clientes && plural(x.clientes, 'cliente', 'clientes'), x.resolvidas && plural(x.resolvidas, 'resolvida', 'resolvidas')]
+  const linhas = [...casas.values()].map(c => [c, [...(f?.casas[c.id] ? frase(f.casas[c.id].total) : []), outrosDe(c) && plural(outrosDe(c), 'resolvido', 'resolvidos')].filter(Boolean).join(' · ')]).filter(x => x[1])
+  if (linhas.length) partesRel.push(el('h3', { textContent: 'Por central' }), ...linhas.map(([c, texto]) => el('div', { className: 'porCasa' }, marcaDe(c), el('span', { className: 'info' }, el('strong', { textContent: c.nome }), el('small', { textContent: texto })))))
+  const soRonda = comConta.filter(c => f.casas[c.id].soRonda)
+  const notas = [
+    t && 'Vem do registro de cada painel, pelo seu login. O que a equipe fez não entra.',
+    faltou.length && `Sem resposta agora: ${faltou.map(c => c.nome).join(', ')}.${faltou.length > semLeitura.length ? ' Vale a última leitura.' : ''}`,
+    soRonda.length && `Em ${soRonda.map(c => c.nome).join(', ')}, só o que foi feito pelo Ronda.`,
+    comConta.some(c => !f.casas[c.id].completo) && 'Conta incompleta: escolha menos dias.',
+  ].filter(Boolean)
+  partesRel.push(el('p', { className: 'nota aEsquerda', textContent: notas.join(' ') || 'Buscando nos painéis…' }))
   $('#relatorio').replaceChildren(...partesRel)
+  $('#janelaRelatorio .erro').textContent = f?.erro || ''
 }
 const paginas = $('#paginas')
 const pontos = [...document.querySelectorAll('#pontos button')]
@@ -798,7 +794,7 @@ for (const j of document.querySelectorAll('dialog')) {
   const fecharAqui = () => { y0 = null; j.classList.remove('arrastando'); j.style.transform = '' }
   j.addEventListener('click', e => { if (e.target === j && (e.clientY < j.getBoundingClientRect().top || e.clientY > j.getBoundingClientRect().bottom || e.clientX < j.getBoundingClientRect().left || e.clientX > j.getBoundingClientRect().right)) j.close() })
   if (j.classList.contains('lateral')) { lateralFecha(j); continue }
-  j.addEventListener('touchstart', e => { if (j.scrollTop <= 0 && !e.target.closest('input,.ordemItem')) { y0 = e.touches[0].clientY; y = 0; t0 = Date.now() } }, { passive: true })
+  j.addEventListener('touchstart', e => { if (j.scrollTop <= 0 && !e.target.closest('input,textarea,.ordemItem,.rolo')) { y0 = e.touches[0].clientY; y = 0; t0 = Date.now() } }, { passive: true })
   j.addEventListener('touchmove', e => {
     if (y0 === null) return
     y = e.touches[0].clientY - y0
@@ -1902,6 +1898,7 @@ async function iniciar(semInstalar = false) {
   await prepararPush().catch(() => { push = 'semsuporte' })
   if (push === 'ligado') await atualizar() // já com as escolhas deste aparelho
   desenhar()
+  abrirPeloAviso(new URLSearchParams(location.search).get('abrir'))
 }
 document.addEventListener('visibilitychange', () => {
   if (!st) return

@@ -60,6 +60,9 @@
   <symbol id="i-voltar" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></symbol>
   <symbol id="i-recarregar" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-3-5.7M12.5 3l4 3.2-3.6 3.6"/></symbol>
   <symbol id="i-abas" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="3"/><path d="M15.500 5.500V5a1.500 1.500 0 0 0-1.500-1.500H5A1.500 1.500 0 0 0 3.500 5v9A1.500 1.500 0 0 0 5 15.500h.5"/></symbol>
+  <symbol id="i-enviar" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-foi" viewBox="0 0 24 24"><path d="m6 12.500 4 4L18.500 8"/></symbol>
+  <symbol id="i-viu" viewBox="0 0 24 24"><path d="m2.500 12.500 4 4L15 8M12 16.500 21 8"/></symbol>
   <symbol id="i-celular" viewBox="0 0 24 24"><path d="M17 11V4.500A1.500 1.500 0 0 0 15.500 3h-8A1.500 1.500 0 0 0 6 4.500v15A1.500 1.500 0 0 0 7.500 21H11M17 14v7M13.500 17.500h7"/></symbol>
 </svg>
 
@@ -91,8 +94,8 @@
   </div>
 
   </div>
-  <div class="pagina so-painel" id="pgFila"><h2 id="pgFilaTitulo">Esperando há mais tempo</h2><p class="resumoFila"></p><div class="fichas" id="filaTipos" role="group" aria-label="O que mostrar"></div><div id="fila"></div><button id="verFila" type="button" class="verTudo" hidden></button></div>
-  <div class="pagina so-painel" id="pgHoje"><h2 id="relTitulo">Hoje</h2><div class="fichas" data-dias role="group" aria-label="Dia"></div><div id="hoje"></div><button id="verRelatorio" type="button" class="verTudo">Ver relatório</button></div>
+  <div class="pagina so-painel" id="pgFila"><h2 id="pgFilaTitulo">Esperando há mais tempo</h2><p class="resumoFila"></p><div class="fichas" id="filaTipos" role="group" aria-label="O que mostrar"></div><div id="fila"></div><div class="verTudos"><button id="verFila" type="button" class="verTudo" hidden></button><button type="button" class="verTudo verConversas" hidden>Conversas</button></div></div>
+  <div class="pagina so-painel" id="pgHoje"><h2 id="relTitulo">Hoje</h2><p class="relQuem"></p><div class="fichas" data-dias role="group" aria-label="Dia"></div><div id="hoje"></div><button id="verRelatorio" type="button" class="verTudo">Ver relatório</button></div>
   </div>
   <div id="pontos" class="so-painel" role="group" aria-label="Telas"><button type="button" aria-label="Agora"></button><button type="button" aria-label="Fila de espera"></button><button type="button" aria-label="Relatório"></button></div>
 
@@ -406,6 +409,66 @@
   <div id="filaToda"></div>
 </dialog>
 
+<dialog id="janelaConversas" class="alta" aria-labelledby="conversasTitulo">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <h2 id="conversasTitulo" tabindex="-1" autofocus>Conversas</h2>
+  <input id="conversasBusca" type="search" aria-label="Procurar cliente" placeholder="Procurar cliente" maxlength="60" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="search">
+  <div id="conversasFiltro" class="fichas" role="group" aria-label="O que mostrar"></div>
+  <p id="conversasAviso" class="nota aEsquerda" role="status"></p>
+  <div id="conversasLista"></div>
+  <button id="conversasMais" type="button" class="secundario" hidden>Ver mais</button>
+</dialog>
+
+<dialog id="janelaConversa" class="alta" aria-labelledby="conversaQuem">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <div class="quem"><span id="conversaIcone"></span><div><h2 id="conversaQuem" tabindex="-1" autofocus></h2><div class="linhaCasa"><p id="conversaCasa"></p><button id="situar" type="button" hidden></button></div></div></div>
+  <div id="falas" class="rolo" role="log" aria-label="Mensagens" tabindex="0"></div>
+  <div id="conversaPe">
+    <button id="falaNova" type="button" hidden>Mensagem nova</button>
+    <p id="conversaErro" class="erro" role="alert"></p>
+    <div id="prontas" class="rolo" role="group" aria-label="Mensagens prontas"></div>
+    <form id="formResposta">
+      <textarea id="resposta" rows="1" maxlength="2000" enterkeyhint="enter"></textarea>
+      <button aria-label="Enviar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-enviar"/></svg></button>
+    </form>
+    <p id="respostaConta" class="nota" hidden></p>
+  </div>
+</dialog>
+
+<dialog id="janelaImagem" aria-label="Imagem do cliente">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <p role="status"></p>
+  <div><img alt=""></div>
+</dialog>
+
+<dialog id="janelaProntas" aria-labelledby="prontasTitulo">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <h2 id="prontasTitulo" tabindex="-1" autofocus>Mensagens prontas</h2>
+  <p class="nota aEsquerda">Tocar nelas só escreve. Quem envia é você.</p>
+  <div id="prontasLista" class="lista"></div>
+  <button id="prontaNova" type="button" class="principal">Criar mensagem</button>
+  <button id="prontasPadrao" type="button" class="texto"></button>
+</dialog>
+
+<dialog id="janelaPronta" class="alta" aria-labelledby="prontaTitulo">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <h2 id="prontaTitulo" tabindex="-1" autofocus>Mensagem pronta</h2>
+  <form id="formPronta">
+    <label for="prontaNome">Nome</label>
+    <input id="prontaNome" maxlength="24" autocomplete="off" enterkeyhint="next" placeholder="Pedir print">
+    <label for="prontaTexto0">Mensagem</label>
+    <textarea id="prontaTexto0" rows="3" maxlength="600"></textarea>
+    <label for="prontaTexto1">Outro jeito de falar <span class="fraco">(se quiser)</span></label>
+    <textarea id="prontaTexto1" rows="3" maxlength="600"></textarea>
+    <label for="prontaTexto2">Mais um jeito <span class="fraco">(se quiser)</span></label>
+    <textarea id="prontaTexto2" rows="3" maxlength="600"></textarea>
+    <p class="nota aEsquerda">Escreva {nome} para o nome do cliente e {saudacao} para bom dia, boa tarde ou boa noite.</p>
+    <p class="erro" role="alert"></p>
+    <button class="principal">Salvar</button>
+    <button id="prontaRemover" type="button" class="texto perigo">Remover</button>
+  </form>
+</dialog>
+
 <dialog id="janelaSaque" aria-labelledby="saqueValor">
   <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
   <div class="quem"><span id="saqueIcone"></span><div><p id="saqueCasa"></p><h2 id="saqueValor" tabindex="-1" autofocus></h2></div></div>
@@ -481,6 +544,7 @@
 <dialog id="janelaRelatorio" class="alta" aria-labelledby="relatorioTitulo">
   <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
   <h2 id="relatorioTitulo" tabindex="-1" autofocus>Relatório</h2>
+  <p class="nota aEsquerda relQuem"></p>
   <div class="fichas" data-dias role="group" aria-label="Dia"></div>
   <form class="datas" id="datas" hidden>
     <div><label for="relDe">De</label><input id="relDe" type="date" required></div>
@@ -533,5 +597,6 @@
 
 <div id="recado" role="status" popover="manual"></div>
 <script src="/app.js"></script>
+<script src="/conversa.js"></script>
 </body>
 </html>

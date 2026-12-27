@@ -174,6 +174,42 @@ Um pedido tem uma resposta só, mesmo com duas contas ao mesmo tempo ou depois d
 
 **Desligar:** três pontinhos da central, no tipo de aviso, em cada aparelho. **Celular perdido:** desconecte em Ajustes › Aparelhos conectados. Para todos os aparelhos pedirem a senha de novo: Ajustes › **Pedir a senha de novo**. O valor máximo para aprovar fica em `MAXIMO`, em `lib/decidir.js`.
 
+## Responder clientes
+
+Toque numa mensagem da fila de espera, ou no aviso que chegou, e a conversa abre no Ronda. O botão **Conversas**, embaixo da fila, mostra as mais recentes e procura por cliente.
+
+- **Abrir mostra "visto" para o cliente**, igual ao painel. A fila e a lista de conversas não mostram.
+- **Mensagem nova aparece em uns 2 segundos** com a conversa aberta. Fora da tela, o Ronda para de ler.
+- **Um risco:** enviada. **Dois riscos:** o cliente viu, com o horário.
+- **Imagens** abrem ali mesmo. Toque para aproximar. Nenhuma fica guardada.
+- **Mensagens prontas** só escrevem no campo: quem envia é você. Toque de novo na mesma para trocar o jeito de falar, ou em outra para continuar a frase. O lápis, no fim da fileira, muda as suas.
+
+O que o Ronda confere antes de enviar:
+
+1. Relê a conversa no painel e confere se é a mesma pessoa que está na sua tela.
+2. Se alguém da equipe respondeu enquanto você escrevia, para e mostra a resposta. O seu texto continua no campo.
+3. Registra que vai enviar e envia uma vez só, mesmo com toque duplo ou internet ruim.
+4. Procura a mensagem na conversa. Se não achar, avisa que ficou sem confirmação e não tenta de novo sozinho.
+
+**Histórico:** a conversa vem inteira do painel. É só rolar para cima, até o começo. Vale também para as já respondidas.
+
+**Mensagem nova para um cliente antigo:** procure por ele em **Conversas** e escreva, mesmo que a conversa esteja resolvida.
+
+**Resolver** pede um segundo toque, e **Reabrir** desfaz. Se o cliente mandou algo que ainda não está na sua tela, o Ronda para e mostra antes de resolver.
+
+Envio em massa não existe no Ronda: fica bloqueado no código (`lib/painel.js`), junto com qualquer outra ação do painel. Começar conversa com quem nunca escreveu e enviar imagem são só pelo painel.
+
+Quem responde é a conta com login próprio na central, porque o painel mostra o nome dela para a equipe.
+
+## Relatório
+
+Mostra **só o que a própria conta fez**, em cada central e somado: pedidos aprovados e recusados com o valor, clientes respondidos e conversas resolvidas. Hoje, ontem, os dois dias anteriores ou um período de até 3 meses.
+
+A conta vem do registro de auditoria de cada painel, filtrado pelo login da pessoa. Entra o que ela fez pelo Ronda e pelo painel. O que o resto da equipe fez não entra.
+
+- Central que não responde fica com a última leitura, e o relatório avisa.
+- Login sem acesso à auditoria: vale só o que foi feito pelo Ronda, e o relatório avisa.
+
 ## Amigos
 
 Aparece na borda da lista de centrais quando o servidor tem o dono e pelo menos uma conta. O selo em cada foto mostra a situação da pessoa.

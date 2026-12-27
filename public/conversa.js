@@ -1,0 +1,453 @@
+// Conversa com um cliente. Usa as peças de app.js (el, simbolo, pedir, st...). O texto só existe na tela: nada fica guardado no aparelho.
+const RELER_MS = 2000
+const TENTAR_MS = [1500, 3000] // sem resposta do Ronda: pergunta de novo, com a mesma chave, que nunca envia duas vezes
+let falando = null // a conversa aberta
+let listaProntas = null
+const rascunhos = new Map() // o que ficou escrito em cada conversa, enquanto o app está aberto
+const dormirMs = ms => new Promise(ok => setTimeout(ok, ms))
+const horaDe = ms => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+const campoResposta = $('#resposta')
+const falas = $('#falas')
+
+async function abrirConversa(c, id, quem) {
+  const esta = falando = { casa: c, id: String(id), quem: quem || 'Cliente', dados: null, mensagens: new Map(), saindo: [], nos: new Map(), indo: false }
+  $('#conversaIcone').replaceChildren(marcaDe(c))
+  campoResposta.value = rascunhos.get(`${c.id}|${id}`) || ''
+  semCerteza()
+  falas.replaceChildren(el('p', { className: 'buscando', textContent: 'Abrindo…' }))
+  $('#conversaErro').textContent = ''
+  desenharTopo()
+  desenharProntas()
+  if (!$('#janelaConversa').open || saindo.has($('#janelaConversa'))) $('#janelaConversa').showModal()
+  crescer()
+  buscarProntas()
+  await reler(esta)
+  while (falando === esta) {
+    await dormirMs(RELER_MS)
+    // Fora da tela não relê: o cliente não vê "visto" enquanto ninguém está olhando.
+    if (falando === esta && !esta.indo && document.visibilityState === 'visible') await reler(esta)
+  }
+}
+const rotaDe = x => `/api/casas/${x.casa.id}/conversa/${x.id}`
+async function reler(x) {
+  try {
+    const d = await pedir(rotaDe(x))
+    if (falando === x && !x.indo) receberConversa(x, d)
+  } catch (e) {
+    if (falando !== x) return
+    if (x.dados) return desenharTopo(e.status === 409 ? e.message : 'Sem conexão. Tentando de novo.')
+    falas.replaceChildren(el('p', { className: 'buscando', textContent: e.message }), el('a', { className: 'secundario', href: `${x.casa.origem}/admin/mensagens`, target: '_blank', rel: 'noopener noreferrer', textContent: 'Abrir no painel' }))
+  }
+}
+function receberConversa(x, d) {
+  const primeira = !x.dados
+  const { mensagens, maisAntigas, ...dados } = d
+  if (primeira) x.maisAntigas = maisAntigas
+  x.dados = dados
+  x.quem = dados.quem
+  for (const m of mensagens) x.mensagens.set(m.id, m)
+  // Ficou sem confirmação e apareceu depois: não precisa mais da dúvida.
+  x.saindo = x.saindo.filter(s => s.estado !== 'duvida' || !mensagens.some(m => m.de === 'equipe' && m.id > s.depoisDe && m.texto.replace(/\s+/g, ' ') === s.texto.replace(/\s+/g, ' ')))
+  desenharTopo()
+  desenharFalas(primeira)
+}
+function desenharTopo(aviso) {
+  const x = falando
+  $('#conversaQuem').textContent = x.quem
+  $('#conversaCasa').textContent = aviso || [x.casa.nome, x.dados?.nome, x.dados?.resolvida && 'Resolvida'].filter(Boolean).join(' · ')
+  $('#conversaCasa').classList.toggle('avisando', !!aviso)
+  campoResposta.placeholder = `Responder ${x.quem.length > 20 ? `${x.quem.slice(0, 19)}…` : x.quem}`
+  campoResposta.setAttribute('aria-label', `Responder ${x.quem} na ${x.casa.nome}`)
+  acertarSituar()
+  acertarEnviar()
+}
+const acertarEnviar = () => { $('#formResposta button').disabled = !falando?.dados || !campoResposta.value.trim() }
+
+// ---- resolver e reabrir ----
+let certeza = 0 // resolver pede um segundo toque
+function acertarSituar() {
+  const x = falando
+  const b = $('#situar')
+  b.hidden = !x?.dados
+  if (b.hidden) return
+  const { resolvida } = x.dados
+  b.textContent = resolvida ? 'Reabrir' : certeza ? 'Confirmar' : 'Resolver'
+  b.classList.toggle('certeza', !!certeza && !resolvida)
+  b.setAttribute('aria-label', `${b.textContent}: conversa de ${x.quem}`)
+  b.disabled = !!x.situando
+}
+function semCerteza() { clearTimeout(certeza); certeza = 0; acertarSituar() }
+$('#situar').onclick = async () => {
+  const x = falando
+  if (!x?.dados || x.situando || x.indo) return
+  const fechar = !x.dados.resolvida
+  if (fechar && !certeza) { certeza = setTimeout(semCerteza, 4000); return acertarSituar() }
+  x.situando = true
+  semCerteza()
+  $('#conversaErro').textContent = ''
+  let erro = null
+  let r = null
+  try { r = await pedir(`${rotaDe(x)}/${fechar ? 'resolver' : 'reabrir'}`, { marca: x.dados.marca, visto: Math.max(0, ...x.mensagens.keys()) }) } catch (e) { erro = e }
+  x.situando = false
+  const conversa = r?.conversa || erro?.corpo?.conversa
+  if (falando !== x) { if (erro) recado(`${x.quem}: ${erro.message}`); return }
+  if (conversa) receberConversa(x, conversa)
+  if (erro) $('#conversaErro').textContent = erro.message
+  else recado(fechar ? 'Conversa resolvida.' : 'Conversa reaberta.')
+  acertarSituar()
+  atualizar()
+}
+
+// ---- as falas ----
+const noFim = () => falas.scrollHeight - falas.scrollTop - falas.clientHeight < 80
+function descer(suave) { falas.scrollTo({ top: falas.scrollHeight, behavior: suave && !semMovimento() ? 'smooth' : 'instant' }); $('#falaNova').hidden = true }
+function balao(m) {
+  const b = el('div', { className: `fala ${m.de}` })
+  if (m.assina) b.append(el('small', { className: 'assina', textContent: m.nome }))
+  if (m.titulo) b.append(el('strong', { textContent: m.titulo }))
+  if (m.imagens?.length) b.append(el('div', { className: 'fotos' }, ...m.imagens.map((tem, n) => foto(m, n, tem))))
+  if (m.texto) b.append(el('p', { textContent: m.texto }))
+  if (m.id) b.append(el('small', { className: 'quando' }, horaDe(m.em)))
+  return b
+}
+function foto(m, n, tem) {
+  if (!tem) return el('span', { className: 'foto vencida', textContent: 'Imagem expirada' })
+  const rota = `${rotaDe(falando)}/imagem/${m.id}/${n}`
+  const i = el('img', { src: rota, alt: '', loading: 'lazy', decoding: 'async' })
+  const b = el('button', { type: 'button', className: 'foto', onclick: () => abrirImagem(rota) }, i)
+  b.setAttribute('aria-label', `Abrir imagem ${n + 1}`)
+  i.onerror = () => { i.remove(); b.classList.add('vencida'); b.textContent = 'Não abriu. Tocar para tentar.'; b.onclick = () => { b.replaceWith(foto(m, n, tem)) } }
+  return b
+}
+// Só o que mudou é trocado: refazer tudo a cada leitura pisca e perde o lugar.
+function desenharFalas(inicio) {
+  const x = falando
+  const lista = [...x.mensagens.values()].sort((a, b) => a.em - b.em || a.id - b.id)
+  const fica = inicio || noFim()
+  const usados = new Set()
+  const nos = []
+  const por = (chave, assinatura, criar) => {
+    const assina = JSON.stringify(assinatura)
+    let v = x.nos.get(chave)
+    if (v?.assina !== assina) x.nos.set(chave, v = { assina, no: criar() })
+    usados.add(chave)
+    nos.push(v.no)
+    return v.no
+  }
+  if (x.maisAntigas) por('antes', '', () => el('button', { type: 'button', className: 'texto', textContent: 'Ver anteriores', onclick: () => buscarAntigas() }))
+  else if (lista.length) por('comeco', '', () => el('p', { className: 'diaFala', textContent: 'Começo da conversa' }))
+  let ultimoDia = ''
+  let anterior = null
+  const minhaUltima = lista.findLast(m => m.de === 'equipe')
+  for (const m of lista) {
+    const d = dia(m.em)
+    if (d !== ultimoDia) { ultimoDia = d; por(`d${d}`, '', () => el('p', { className: 'diaFala', textContent: d })) }
+    const assina = m.de === 'equipe' && !!m.nome && !(anterior?.de === 'equipe' && anterior.nome === m.nome)
+    const { visto, ...fixo } = m
+    const no = por(m.id, [fixo, assina], () => balao({ ...m, assina }))
+    if (m.de === 'equipe') marcarVisto(no, m, m === minhaUltima)
+    anterior = m
+  }
+  if (!lista.length) por('vazia', '', () => el('p', { className: 'buscando', textContent: 'Nenhuma mensagem ainda.' }))
+  for (const s of x.saindo) por(s.chave, [s.estado], () => {
+    const b = balao({ de: 'equipe', texto: s.texto })
+    b.classList.add(s.estado)
+    if (s.estado === 'indo') b.append(el('small', { className: 'quando', textContent: 'Enviando…' }))
+    else b.append(el('small', { className: 'quando', textContent: 'Sem confirmação. Veja no painel se chegou.' }), el('button', { type: 'button', className: 'deVolta', textContent: 'Escrever de novo', onclick: () => devolver(x, s) }))
+    return b
+  })
+  for (const k of x.nos.keys()) if (!usados.has(k)) x.nos.delete(k)
+  const manter = new Set(nos)
+  for (const n of [...falas.childNodes]) if (!manter.has(n)) n.remove()
+  let aqui = falas.firstChild
+  let chegou = false
+  for (const n of nos) {
+    if (n === aqui) { aqui = aqui.nextSibling; continue }
+    falas.insertBefore(n, aqui)
+    if (!inicio && n.classList.contains('cliente') && !aqui) { chegou = true; if (!semMovimento()) n.classList.add('chegou') }
+  }
+  if (fica) descer(!inicio)
+  else if (chegou) $('#falaNova').hidden = false
+}
+function marcarVisto(no, m, ultima) {
+  const q = no.querySelector('.quando')
+  const estado = `${m.visto ? 'viu' : 'foi'}${ultima}`
+  if (q.dataset.estado === estado) return
+  q.dataset.estado = estado
+  const s = simbolo(m.visto ? 'i-viu' : 'i-foi')
+  // Na última, por extenso: é a que interessa saber.
+  q.replaceChildren(horaDe(m.em), ultima ? ` · ${m.visto ? `Visto ${dia(m.visto) === dia(m.em) ? 'às' : dia(m.visto).toLowerCase() + ', às'} ${horaDe(m.visto)}` : 'Enviada'}` : '', s)
+  if (!ultima) q.append(el('span', { className: 'soLeitor', textContent: m.visto ? 'Vista' : 'Enviada' }))
+}
+// Subiu até o alto: o histórico continua sozinho, até a primeira mensagem.
+async function buscarAntigas() {
+  const x = falando
+  if (!x?.maisAntigas || x.subindo) return
+  x.subindo = true
+  const botao = x.nos.get('antes')?.no
+  if (botao) botao.textContent = 'Buscando…'
+  const antes = Math.min(...x.mensagens.keys())
+  try {
+    const d = await pedir(`${rotaDe(x)}?antes=${antes}`)
+    if (falando !== x) return
+    const doFim = falas.scrollHeight - falas.scrollTop
+    for (const m of d.mensagens) x.mensagens.set(m.id, m)
+    x.maisAntigas = d.maisAntigas && d.mensagens.length > 0
+    desenharFalas()
+    falas.scrollTop = falas.scrollHeight - doFim // o que estava na tela continua no lugar
+  } catch (err) { if (falando === x) recado(err.message) }
+  x.subindo = false
+  if (botao) botao.textContent = 'Ver anteriores'
+}
+falas.addEventListener('scroll', () => {
+  if (noFim()) $('#falaNova').hidden = true
+  else if (falas.scrollTop < 160) buscarAntigas()
+}, { passive: true })
+$('#falaNova').onclick = () => descer(true)
+// O teclado subiu ou o campo cresceu: quem estava lendo o fim continua no fim.
+let eraFim = true
+falas.addEventListener('scroll', () => { eraFim = noFim() }, { passive: true })
+new ResizeObserver(() => { if (eraFim) descer() }).observe(falas)
+
+// ---- escrever e enviar ----
+function crescer() {
+  campoResposta.style.height = 'auto'
+  campoResposta.style.height = `${Math.min(campoResposta.scrollHeight, 138)}px`
+  const n = campoResposta.value.length
+  $('#respostaConta').hidden = n < 1600
+  $('#respostaConta').textContent = `${n} de 2000`
+  acertarEnviar()
+}
+campoResposta.oninput = () => { $('#conversaErro').textContent = ''; crescer(); desenharProntas() }
+campoResposta.onkeydown = e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); $('#formResposta').requestSubmit() } }
+// O toque no botão não tira o foco do campo: o teclado continua aberto para a próxima.
+$('#formResposta button').onpointerdown = e => e.preventDefault()
+$('#formResposta').onsubmit = e => {
+  e.preventDefault()
+  const x = falando
+  const texto = campoResposta.value.trim()
+  if (!x?.dados || !texto) return
+  x.saindo.push({ chave: crypto.randomUUID(), texto, estado: 'indo' })
+  campoResposta.value = ''
+  x.pronta = null
+  $('#conversaErro').textContent = ''
+  crescer()
+  desenharProntas()
+  desenharFalas()
+  descer(true)
+  if (!x.indo) esvaziar(x)
+}
+// Uma por vez, na ordem em que foram escritas. Se uma parar, as seguintes voltam para o campo junto com ela.
+async function esvaziar(x) {
+  x.indo = true
+  for (let s; (s = x.saindo.find(y => y.estado === 'indo'));) {
+    s.depoisDe = Math.max(0, ...x.mensagens.keys())
+    let r = null
+    let erro = null
+    for (let i = 0; !r && !erro; i++) {
+      try { r = await pedir(`${rotaDe(x)}/enviar`, { chave: s.chave, texto: s.texto, marca: x.dados.marca, visto: s.depoisDe }) } catch (e) {
+        const semResposta = !e.status || e.status >= 500 || e.corpo?.indo
+        if (!semResposta) erro = e
+        else if (i < TENTAR_MS.length) await dormirMs(TENTAR_MS[i])
+        else r = { fim: 'incerta' }
+      }
+    }
+    const conversa = r?.conversa || erro?.corpo?.conversa
+    if (r?.fim === 'enviada') x.saindo = x.saindo.filter(y => y !== s)
+    else if (r?.fim === 'incerta') s.estado = 'duvida'
+    else {
+      const voltam = x.saindo.filter(y => y.estado === 'indo')
+      x.saindo = x.saindo.filter(y => y.estado !== 'indo')
+      devolverTexto(x, voltam.map(y => y.texto).join('\n'), erro ? erro.message : 'O painel não aceitou a mensagem.')
+    }
+    if (falando === x) { if (conversa) receberConversa(x, conversa); else desenharFalas() }
+  }
+  x.indo = false
+  if (falando === x) await reler(x)
+  atualizar()
+}
+function devolverTexto(x, texto, porque) {
+  const qual = `${x.casa.id}|${x.id}`
+  if (falando !== x) { rascunhos.set(qual, [texto, rascunhos.get(qual)].filter(Boolean).join('\n')); return recado(`${x.quem}: ${porque} O texto ficou na conversa.`) }
+  campoResposta.value = [texto, campoResposta.value].filter(Boolean).join('\n')
+  $('#conversaErro').textContent = porque
+  crescer()
+}
+function devolver(x, s) {
+  x.saindo = x.saindo.filter(y => y !== s)
+  devolverTexto(x, s.texto, '')
+  desenharFalas()
+}
+$('#janelaConversa').addEventListener('saindo', () => {
+  if (!falando) return
+  const qual = `${falando.casa.id}|${falando.id}`
+  campoResposta.value.trim() ? rascunhos.set(qual, campoResposta.value) : rascunhos.delete(qual)
+  falando = null
+  semCerteza()
+  campoResposta.blur()
+  atualizar()
+  if ($('#janelaConversas').open) buscarConversas()
+})
+$('#janelaConversa').addEventListener('close', () => { if (!falando) falas.replaceChildren() })
+
+// ---- mensagens prontas ----
+const FALA_AGORA = () => { const h = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hourCycle: 'h23' })); return h >= 5 && h < 12 ? 'bom dia' : h >= 12 && h < 18 ? 'boa tarde' : 'boa noite' }
+// Primeiro nome, só quando parece mesmo um nome.
+function primeiroNome(nome) {
+  const p = (nome || '').trim().split(/\s+/)[0]
+  return /^\p{L}[\p{L}'’-]{1,19}$/u.test(p) ? p[0].toUpperCase() + p.slice(1).toLowerCase() : ''
+}
+function montarPronta(texto, nome, saudacao = FALA_AGORA()) {
+  const t = (nome ? texto.replaceAll('{nome}', nome) : texto.replace(/,?[ \t]*\{nome\}/g, '')).replaceAll('{saudacao}', saudacao).trim()
+  return t.replace(/^[^\p{L}]*\p{L}|[.!?]\s+\p{L}/gu, x => x.toUpperCase())
+}
+const jeitos = new Map() // qual jeito vem a seguir: começa sorteado e vai rodando
+function usarPronta(p) {
+  const x = falando
+  const de = x.pronta
+  // Tocar de novo na mesma troca o jeito de falar. Tocar em outra continua a mensagem.
+  const troca = de && de.nome === p.nome && campoResposta.value === de.antes + de.texto
+  const n = ((jeitos.get(p.nome) ?? Math.floor(Math.random() * p.textos.length)) + (troca ? 1 : 0)) % p.textos.length
+  jeitos.set(p.nome, n)
+  const antes = troca ? de.antes : campoResposta.value.trim() ? `${campoResposta.value.trimEnd()} ` : ''
+  const texto = montarPronta(p.textos[n], primeiroNome(x.dados?.nome))
+  if ((antes + texto).length > 2000) return recado('Não cabe: até 2000 letras.')
+  campoResposta.value = antes + texto
+  x.pronta = { nome: p.nome, antes, texto }
+  $('#conversaErro').textContent = ''
+  crescer()
+  desenharProntas()
+  campoResposta.scrollTop = campoResposta.scrollHeight
+  if (matchMedia('(pointer: fine)').matches) campoResposta.focus()
+}
+function desenharProntas() {
+  if (!falando || !listaProntas) return
+  const usada = falando.pronta && campoResposta.value === falando.pronta.antes + falando.pronta.texto ? falando.pronta.nome : ''
+  const rolagem = $('#prontas').scrollLeft
+  const editar = el('button', { type: 'button', className: 'editarProntas', onclick: abrirProntas }, simbolo('i-lapis'))
+  editar.setAttribute('aria-label', 'Mudar mensagens prontas')
+  $('#prontas').replaceChildren(...listaProntas.map(p => {
+    const b = ficha(p.nome, p.nome === usada, () => usarPronta(p))
+    b.onpointerdown = e => { if (document.activeElement === campoResposta) e.preventDefault() }
+    if (p.nome === usada && p.textos.length > 1) { b.append(simbolo('i-recarregar')); b.setAttribute('aria-label', `${p.nome}. Tocar de novo muda o jeito de falar`) }
+    return b
+  }), editar)
+  $('#prontas').scrollLeft = rolagem
+}
+async function buscarProntas() {
+  if (listaProntas) return
+  try { guardarProntas(await pedir('/api/prontas')) } catch (e) { /* sem elas, dá para escrever */ }
+}
+function guardarProntas(r) { listaProntas = r.prontas; $('#prontasPadrao').hidden = r.padrao; desenharProntas(); if ($('#janelaProntas').open) desenharListaProntas() }
+function abrirProntas() { if (!listaProntas) return; desenharListaProntas(); voltarPadrao(false); $('#janelaProntas').showModal() }
+function desenharListaProntas() {
+  $('#prontasLista').replaceChildren(...listaProntas.map((p, n) => el('button', { type: 'button', className: 'linha', onclick: () => abrirPronta(n) }, el('span', {}, p.nome, el('small', { textContent: p.textos[0] })))))
+  $('#prontaNova').hidden = listaProntas.length >= 20
+}
+let editando = -1
+function abrirPronta(n) {
+  editando = n
+  const p = listaProntas[n] || { nome: '', textos: [] }
+  $('#prontaNome').value = p.nome
+  for (const i of [0, 1, 2]) $(`#prontaTexto${i}`).value = p.textos[i] || ''
+  $('#formPronta .erro').textContent = ''
+  $('#prontaRemover').hidden = n < 0
+  $('#prontaRemover').textContent = 'Remover'
+  $('#janelaPronta').showModal()
+}
+$('#prontaNova').onclick = () => abrirPronta(-1)
+async function salvarProntas(corpo) {
+  try { guardarProntas(await pedir('/api/prontas', corpo)); return true } catch (e) { $('#formPronta .erro').textContent = e.message; if (!$('#janelaPronta').open) recado(e.message); return false }
+}
+$('#formPronta').onsubmit = async e => {
+  e.preventDefault()
+  const nova = { nome: $('#prontaNome').value, textos: [0, 1, 2].map(i => $(`#prontaTexto${i}`).value) }
+  const prontas = editando < 0 ? [...listaProntas, nova] : listaProntas.map((p, n) => n === editando ? nova : p)
+  if (await salvarProntas({ prontas })) $('#janelaPronta').close()
+}
+$('#prontaRemover').onclick = async () => {
+  if ($('#prontaRemover').textContent === 'Remover') { $('#prontaRemover').textContent = 'Tocar de novo para remover'; return }
+  if (await salvarProntas({ prontas: listaProntas.filter((p, n) => n !== editando) })) $('#janelaPronta').close()
+}
+function voltarPadrao(pergunta) { $('#prontasPadrao').textContent = pergunta ? 'Tocar de novo apaga as suas' : 'Voltar para as do Ronda'; $('#prontasPadrao').dataset.pergunta = pergunta ? 'sim' : '' }
+$('#prontasPadrao').onclick = async () => { if (!$('#prontasPadrao').dataset.pergunta) return voltarPadrao(true); if (await salvarProntas({ padrao: true })) voltarPadrao(false) }
+
+// ---- imagem na tela cheia, sem sair do Ronda ----
+const janelaImagem = $('#janelaImagem')
+const imagemGrande = $('#janelaImagem img')
+const molduraImagem = $('#janelaImagem div')
+function aproximar(sim, x = 0.5, y = 0.5) {
+  janelaImagem.classList.toggle('perto', sim)
+  molduraImagem.classList.toggle('rolo', sim)
+  if (!sim) return
+  molduraImagem.scrollLeft = x * molduraImagem.scrollWidth - molduraImagem.clientWidth / 2
+  molduraImagem.scrollTop = y * molduraImagem.scrollHeight - molduraImagem.clientHeight / 2
+}
+function abrirImagem(rota) {
+  aproximar(false)
+  $('#janelaImagem p').textContent = 'Abrindo…'
+  imagemGrande.hidden = true
+  imagemGrande.onload = () => { $('#janelaImagem p').textContent = ''; imagemGrande.hidden = false }
+  imagemGrande.onerror = () => { if (janelaImagem.open) $('#janelaImagem p').textContent = 'A imagem não abriu. Feche e tente de novo.' }
+  imagemGrande.src = rota
+  janelaImagem.showModal()
+}
+imagemGrande.onclick = e => { const r = imagemGrande.getBoundingClientRect(); aproximar(!janelaImagem.classList.contains('perto'), (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height) }
+janelaImagem.addEventListener('close', () => { imagemGrande.onerror = null; imagemGrande.removeAttribute('src') })
+
+// ---- lista de conversas: procurar um cliente ou ver se já leram. Não abre nenhuma ----
+let filtroConversas = 'todas'
+let buscaAtual = 0
+let esperaBusca
+let conversasNaTela = new Map()
+let paginaConversas = 1
+async function buscarConversas(continuar) {
+  const esta = ++buscaAtual
+  const pagina = continuar === true ? paginaConversas + 1 : 1
+  $('#conversasFiltro').replaceChildren(...[['todas', 'Todas'], ['esperando', 'Esperando resposta']].map(([f, nome]) => ficha(nome, f === filtroConversas, () => { filtroConversas = f; buscarConversas() })))
+  $('#conversasMais').disabled = true
+  try {
+    const r = await pedir(`/api/conversas?filtro=${filtroConversas}&pagina=${pagina}&q=${encodeURIComponent($('#conversasBusca').value.trim())}`)
+    if (esta !== buscaAtual) return
+    const visiveis = new Map(naVista().map(c => [c.id, c]))
+    paginaConversas = pagina
+    if (pagina === 1) conversasNaTela = new Map()
+    for (const x of r.conversas) conversasNaTela.set(`${x.casa}|${x.id}`, x)
+    const linhas = [...conversasNaTela.values()].filter(x => visiveis.has(x.casa)).sort((a, b) => b.em - a.em)
+    $('#conversasMais').hidden = !r.mais
+    $('#conversasLista').replaceChildren(...linhas.map(x => linhaConversa(x, visiveis.get(x.casa))))
+    $('#conversasAviso').textContent = [!linhas.length && 'Nenhuma conversa aqui.', r.faltou.length && `Sem resposta: ${r.faltou.join(', ')}.`].filter(Boolean).join(' ')
+  } catch (e) { if (esta === buscaAtual) $('#conversasAviso').textContent = e.message }
+  if (esta === buscaAtual) $('#conversasMais').disabled = false
+}
+$('#conversasMais').onclick = () => buscarConversas(true)
+function linhaConversa(x, c) {
+  const previa = `${x.resolvida ? 'Resolvida · ' : ''}${x.de === 'cliente' ? '' : x.de === 'equipe' ? 'Equipe: ' : 'Aviso: '}${x.previa || 'Imagem'}`
+  const l = el('button', { type: 'button', className: `item${x.esperando ? ' espera' : ''}`, onclick: () => abrirConversa(c, x.id, x.quem) }, marcaDe(c),
+    el('span', { className: 'info' }, el('strong', { textContent: x.quem }), el('small', { className: 'umaLinha', textContent: previa })),
+    el('time', { textContent: x.em ? espera(Date.now() - x.em) : '' }, ...(x.novas ? [el('b', { className: 'novas', textContent: x.novas })] : [])))
+  return l
+}
+$('#conversasBusca').oninput = () => { clearTimeout(esperaBusca); esperaBusca = setTimeout(buscarConversas, 350) }
+$('.verConversas').onclick = () => {
+  $('#conversasBusca').value = ''
+  $('#conversasAviso').textContent = 'Buscando…'
+  $('#conversasLista').replaceChildren()
+  $('#conversasMais').hidden = true
+  $('#janelaConversas').showModal()
+  buscarConversas()
+}
+
+// ---- tocar no aviso abre direto na conversa ----
+function abrirPeloAviso(chave) {
+  if (!chave || !st) return
+  if (location.search) history.replaceState(null, '', '/')
+  const [, casa, item] = /^(\w+)\.m(\d{1,15}|\*)$/.exec(chave) || []
+  const c = st.casas.find(x => x.id === casa)
+  if (!c || !podeResponder(c)) return
+  if (item === '*') return $('#janelaFila').open || $('#janelaFila').showModal()
+  if (falando?.casa.id === casa && falando.id === item) return
+  if ($('#janelaConversa').open) $('#janelaConversa').dispatchEvent(new Event('saindo')) // guarda o que estava escrito na outra
+  abrirConversa(c, item, st.fila.find(f => f.casa === casa && f.item === `m${item}`)?.quem)
+}
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.cmd === 'abrir') abrirPeloAviso(e.data.chave) })
