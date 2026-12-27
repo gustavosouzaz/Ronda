@@ -13,8 +13,8 @@ Este documento tem duas partes: o que o Ronda guarda e um modelo de política pa
 | Avisos (nome do cliente, trecho da mensagem, valor) | No navegador, por 7 dias | Cifrados, por 7 dias |
 | Pendências mandadas por outros sistemas | Não se aplica | Cifradas, até serem resolvidas |
 | Fila de espera e últimos resolvidos | Não se aplica | Usuário, valor e horário, cifrados. Os resolvidos somem em 7 dias, ou com o botão de apagar o histórico |
-| Detalhe do saque (sinais de risco, saldo, saques anteriores) | Não se aplica | Lido do painel na hora e não guardado. CPF, telefone, nome completo e chave PIX nem chegam ao celular |
-| Saques decididos pelo Ronda | Não se aplica | Casa, usuário, valor, motivo da recusa, aparelho, horário e resultado, cifrados, por 92 dias. Não saem com o histórico: são o registro de quem decidiu |
+| Detalhe do pedido (alertas, saldo, pedidos anteriores) | Não se aplica | Lido do painel na hora e não guardado. CPF, telefone, nome completo e dados de pagamento nem chegam ao celular |
+| Pedidos decididos pelo Ronda | Não se aplica | Casa, usuário, valor, motivo da recusa, aparelho, horário e resultado, cifrados, por 92 dias. Não saem com o histórico: são o registro de quem decidiu |
 | Face ID ou digital | Não se aplica | O rosto e a digital nunca saem do aparelho. Fica só uma chave pública, cifrada |
 | Contas dos atendentes | Não se aplica | Cada uma numa pasta, cifrada com chave própria. Remover a conta apaga a pasta |
 | Relatório por dia | Não se aplica | Só quantidades, valores somados e tempos, sem nome, por 92 dias |
@@ -26,7 +26,7 @@ Este documento tem duas partes: o que o Ronda guarda e um modelo de política pa
 
 **Como apagar:** Ajustes › **Apagar o histórico de avisos**. Remover uma central, uma pessoa ou um aparelho apaga os dados dele. Para apagar tudo, exclua o volume do servidor.
 
-**Tela bloqueada:** o aviso mostra só a casa e o tipo, como "Loja" e "💰 Saque para aprovar". Nome, valor e mensagem só aparecem para quem ligar **Mostrar detalhes nos avisos** nos ajustes. Num negócio com dados sensíveis, ligue **Nunca mostrar detalhes**: vale para todos.
+**Tela bloqueada:** o aviso mostra só a casa e o tipo, como "Loja" e "💬 Mensagem nova". Nome, valor e mensagem só aparecem para quem ligar **Mostrar detalhes nos avisos** nos ajustes. Num negócio com dados sensíveis, ligue **Nunca mostrar detalhes**: vale para todos.
 
 ## Antes de oferecer para outras empresas
 

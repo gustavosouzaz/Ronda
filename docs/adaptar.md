@@ -60,11 +60,9 @@ As listas são paginadas com `pagina` (começa em 1) e trazem `total`.
 
 Pagamento confirmado há mais de 30 minutos nunca vira aviso, para não avisar de coisa antiga.
 
-**Saques decididos** (opcional, para o relatório): a mesma lista com `status=pago`, `recusado` ou `falhou`, do pedido mais novo para o mais antigo. Usa `valor`, `status`, `created_at` e `decidido_em`. Sem isso, o relatório mostra os saques que saíram da fila.
+**Pedidos decididos** (opcional, para o relatório): a mesma lista com `status=pago`, `recusado` ou `falhou`, do pedido mais novo para o mais antigo. Usa `valor`, `status`, `created_at` e `decidido_em`. Sem isso, o relatório mostra os saques que saíram da fila.
 
-**Detalhe de um saque** (opcional): `GET /api/admin/saques/<id>`, com `saque`, `jogador`, `sinais` (`texto` e `tom`) e `outrosSaques`. Sem isso, a tela do saque mostra só o valor e o botão para abrir o painel.
-
-**Decidir um saque** (opcional): `POST /api/admin/saques/<uuid>` com `{"acao":"aprovar"}` ou `{"acao":"recusar","motivo":"..."}`, nesta ordem e sem mais nenhum campo. O que é conferido antes está em `lib/decidir.js`; se faltar algum campo, o Ronda não envia. A conta das últimas 24 horas usa `user_id`, `valor`, `status` e `created_at` da lista de saques.
+**Detalhe e resposta de um pedido** (opcionais): o formato e o que é conferido antes de enviar estão em `lib/saques.js`, `lib/painel.js` e `lib/decidir.js`. Se faltar algum campo, o Ronda não envia.
 
 ### Nome e ícone
 

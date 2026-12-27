@@ -38,7 +38,7 @@ npm install
 npm run local
 ```
 
-Abra `http://localhost:3000` e use a senha `ronda-local`. A demonstração sobe quatro centrais fictícias que geram mensagens, saques e depósitos de mentira. Na quarta central, teste o login com usuário `ana`, senha `senha-certa` e código `123456`.
+Abra `http://localhost:3000` e use a senha `ronda-local`. A demonstração sobe quatro centrais fictícias que geram mensagens, pedidos e pagamentos de mentira. Na quarta central, teste o login com usuário `ana`, senha `senha-certa` e código `123456`.
 
 ```bash
 npm test
@@ -138,39 +138,39 @@ Use quando cada pessoa tem o próprio usuário no painel. Cada conta é um Ronda
 - Limite de 10 contas. Cada uma consulta as casas por conta própria, então o movimento nos painéis cresce junto.
 - Quem hospeda guarda as sessões, cifradas, de todas as contas, e tem a chave do servidor. Combine isso com a equipe.
 
-## Aprovar e recusar saque
+## Responder pedidos
 
-Na fila de espera, cada saque tem os botões **✕** (recusar) e **Aprovar**. Vale nas casas com **Saques para aprovar** ligado. Na primeira decisão de cada aparelho, o Ronda pede a senha e cadastra o desbloqueio dele. Depois, só o desbloqueio, toda vez.
+Na fila de espera, cada pedido de pagamento tem os botões **✕** (recusar) e **Aprovar**. Vale nas centrais com esse tipo de aviso ligado. Na primeira decisão de cada aparelho, o Ronda pede a senha e cadastra o desbloqueio dele. Depois, só o desbloqueio, toda vez.
 
 **Funciona com** o que a pessoa já usa para desbloquear: Face ID, Touch ID ou código no iPhone; digital, rosto, PIN, desenho ou senha no Android; Windows Hello (PIN, digital ou rosto); Touch ID ou senha no Mac. Aparelho sem bloqueio de tela não decide. O Ronda recebe só a confirmação, nunca o PIN ou a senha do aparelho.
 
 **O que aparece na hora de decidir**
 
 - Os alertas do painel.
-- **Últimas 24 horas, com este:** quantos saques e quanto em dinheiro. Conta os pagos, em processamento e aguardando; recusado e com falha não contam, como no painel. Se não der para ler tudo, o Ronda diz que não contou, em vez de mostrar um número errado.
-- Os últimos saques do cliente.
+- **Últimas 24 horas, com este:** quantos pedidos e quanto somam. Conta os pagos, em processamento e aguardando; recusado e com falha não contam, como no painel. Se não der para ler tudo, o Ronda diz que não contou, em vez de mostrar um número errado.
+- Os últimos pedidos do cliente.
 
-O limite de cada casa fica nos três pontinhos › **Limite de saque em 24 horas**. O padrão é 5 saques ou R$ 5.000. É só um aviso: quem decide é a pessoa.
+O limite de cada central fica nos três pontinhos, em **Limite em 24 horas**. É só um aviso: quem decide é a pessoa.
 
-**Recusar** exige motivo, de 3 a 300 letras, a mesma regra do painel. Há textos prontos, que dá para editar, e os que combinam com o saque vêm primeiro. **O cliente vê o motivo no site**, e o valor volta para a carteira dele. O Ronda confere se o motivo chegou ao painel.
+**Recusar** exige motivo, de 3 a 300 letras, a mesma regra do painel. Há textos prontos, que dá para editar, e os que combinam com o pedido vêm primeiro. **O cliente vê o motivo no site**, e o valor volta para a carteira dele. O Ronda confere se o motivo chegou ao painel.
 
 **O que o Ronda faz a cada decisão**
 
-1. Lê o saque no painel e mostra tudo acima.
-2. Pede o desbloqueio. A assinatura vale para aquele saque e aquela decisão, uma vez, por 2 minutos, e é conferida no servidor. A de recusar não aprova, nem o contrário.
-3. Lê o saque de novo. Se o valor, a chave PIX ou os alertas mudaram, para.
+1. Lê o pedido no painel e mostra tudo acima.
+2. Pede o desbloqueio. A assinatura vale para aquele pedido e aquela decisão, uma vez, por 2 minutos, e é conferida no servidor. A de recusar não aprova, nem o contrário.
+3. Lê o pedido de novo. Se o valor, o destino ou os alertas mudaram, para.
 4. Grava em disco que vai enviar. Só então envia, **uma vez**.
 5. Pergunta ao painel como ficou. Sem resposta clara, mostra **Sem confirmação** e nunca envia de novo.
 
-Um saque tem uma decisão só, mesmo com duas contas ao mesmo tempo ou depois de o servidor reiniciar.
+Um pedido tem uma resposta só, mesmo com duas contas ao mesmo tempo ou depois de o servidor reiniciar.
 
-**Só se aprova pelo painel** (mas dá para recusar por aqui): acima de R$ 700, PIX de outra pessoa, depósito feito por outra pessoa e conta do cliente inativa.
+**Só se aprova pelo painel** (mas dá para recusar por aqui): valor acima do máximo, destino em nome de outra pessoa, pagamento feito por outra pessoa e conta do cliente inativa.
 
-**Só pelo painel, para tudo:** envio incerto, saque já decidido ou painel com formato diferente do esperado.
+**Só pelo painel, para tudo:** envio incerto, pedido já decidido ou painel com formato diferente do esperado.
 
 **Quem decide:** só o dono da conta, com o próprio login no painel. Quem entra por **Pessoas** divide o acesso de outro e não decide.
 
-**Desligar:** três pontinhos da casa › **Saques para aprovar**, em cada aparelho. **Celular perdido:** desconecte em Ajustes › Aparelhos conectados. Para todos os aparelhos pedirem a senha de novo: Ajustes › Saques decididos › **Pedir a senha de novo**. O valor máximo para aprovar fica em `MAXIMO`, em `lib/decidir.js`.
+**Desligar:** três pontinhos da central, no tipo de aviso, em cada aparelho. **Celular perdido:** desconecte em Ajustes › Aparelhos conectados. Para todos os aparelhos pedirem a senha de novo: Ajustes › **Pedir a senha de novo**. O valor máximo para aprovar fica em `MAXIMO`, em `lib/decidir.js`.
 
 ## Equipe que divide o mesmo acesso
 

@@ -1,42 +1,36 @@
-<p align="center"><a href="https://ronda-extensao.vercel.app"><img src="docs/telas/ronda.gif" alt="O ponto do Ronda dá a volta no anel e avisa: chegou mensagem, chegou saque, chegou depósito" width="100%"></a></p>
+<p align="center"><a href="https://ronda-extensao.vercel.app"><img src="docs/telas/ronda.gif" alt="O ponto do Ronda dá a volta no anel e avisa: chegou mensagem, chegou pedido, chegou pagamento" width="100%"></a></p>
 
 # Ronda
 
-**Chegou, tocou.** O Ronda acompanha os seus painéis de atendimento e avisa na hora quando entra mensagem de cliente, saque para aprovar ou depósito. Feito para quem cuida de vários painéis ao mesmo tempo e não pode deixar ninguém esperando.
+**Chegou, tocou.** O Ronda acompanha os seus painéis de atendimento e avisa na hora quando entra mensagem de cliente, pedido novo ou pagamento. Feito para quem cuida de vários painéis ao mesmo tempo e não pode deixar ninguém esperando.
 
 São duas formas de usar, com o mesmo coração (`lib/vigia.js`):
 
 | | **Extensão** | **App com servidor próprio** |
 |---|---|---|
 | Onde avisa | No computador, com som | No celular, com notificação |
-| Aprova e recusa saque | Não, só avisa | Sim, com Face ID, digital ou PIN |
+| Responde pedidos | Não, só avisa | Sim, com Face ID, digital ou PIN |
 | Precisa de servidor | Não | Sim, o seu |
 | Funciona com o computador desligado | Não | Sim |
-| Para começar | **[Baixar a extensão](https://ronda-extensao.vercel.app)** | **[Guia do servidor](docs/servidor.md)** |
+| Para começar | **[Baixar a extensão](https://ronda-extensao.vercel.app/#instalar)** | **[Guia do servidor](docs/servidor.md)** |
 
 ## O app
 
 <table>
   <tr>
-    <td align="center" width="33%"><img src="docs/telas/principal.png" alt="Tela principal com 5 pendências em 4 centrais"><br><sub><b>Tudo numa olhada</b><br>O anel mostra o que espera agora</sub></td>
-    <td align="center" width="33%"><img src="docs/telas/fila.png" alt="Fila de espera com o botão Aprovar em cada saque"><br><sub><b>Fila de espera</b><br>Quem espera há mais tempo vem primeiro</sub></td>
-    <td align="center" width="33%"><img src="docs/telas/aprovar.png" alt="Decisão de um saque: alerta do painel, conta das últimas 24 horas, saques anteriores e os botões Recusar e Aprovar"><br><sub><b>Decidir o saque</b><br>Alertas, últimas 24 horas e saques anteriores</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/telas/recusar.png" alt="Recusa de um saque com textos prontos e o motivo"><br><sub><b>Recusar com motivo</b><br>Textos prontos para tocar e editar</sub></td>
-    <td align="center"><img src="docs/telas/relatorio.png" alt="Relatório do dia com saques pagos, mensagens e tempo médio"><br><sub><b>Relatório</b><br>Hoje, ontem ou um período</sub></td>
-    <td align="center"><img src="docs/telas/contas.png" alt="Lista de contas dos atendentes"><br><sub><b>Contas separadas</b><br>Cada atendente com o próprio login</sub></td>
+    <td align="center" width="33%"><img src="docs/telas/principal.png" alt="Tela principal com 5 conversas esperando em 4 centrais"><br><sub><b>Tudo numa olhada</b><br>O anel mostra o que espera agora</sub></td>
+    <td align="center" width="33%"><img src="docs/telas/fila.png" alt="Fila de espera com as conversas mais antigas primeiro"><br><sub><b>Fila de espera</b><br>Quem espera há mais tempo vem primeiro</sub></td>
+    <td align="center" width="33%"><img src="docs/telas/contas.png" alt="Lista de contas dos atendentes"><br><sub><b>Contas separadas</b><br>Cada atendente com o próprio login</sub></td>
   </tr>
 </table>
 
 Um app web instalado na Tela de Início do iPhone ou do Android. Avisa com o celular bloqueado e o app fechado.
 
-- **Aviso que se resolve sozinho.** Respondeu ou aprovou no painel? A notificação e o número no ícone somem em segundos.
-- **Aprovar ou recusar sem sair da fila.** Aprova até R$ 700 por saque. Recusa qualquer valor, com motivo obrigatório. Um de cada vez, sempre com o desbloqueio do aparelho. [Como funciona](docs/servidor.md#aprovar-e-recusar-saque).
-- **Quanto o cliente já sacou.** Na hora de decidir, a conta das últimas 24 horas e os últimos saques, com o limite que você define para cada casa.
-- **Uma conta por atendente.** Casas, logins, avisos e aprovações de cada um, sem nada passar de uma conta para a outra. [Como criar](docs/servidor.md#contas-cada-atendente-com-o-próprio-login-nas-casas).
+- **Aviso que se resolve sozinho.** Resolveu no painel? A notificação e o número no ícone somem em segundos.
+- **Pedidos sem sair da fila.** Aceite ou recuse um de cada vez, sempre com o desbloqueio do aparelho. [Como funciona](docs/servidor.md#responder-pedidos).
+- **Uma conta por atendente.** Centrais, logins e avisos de cada um, sem nada passar de uma conta para a outra. [Como criar](docs/servidor.md#contas-cada-atendente-com-o-próprio-login-nas-casas).
 - **Do seu jeito, em cada aparelho.** Ordem das centrais, tipos de aviso, silêncio por central, modo claro ou escuro e seis cores.
-- **Tela bloqueada discreta.** O aviso mostra só a casa e o tipo. Nome, valor e mensagem, só para quem ligar.
+- **Tela bloqueada discreta.** O aviso mostra só a central e o tipo. Nome e mensagem, só para quem ligar.
 - **Vários negócios.** Separe a loja da clínica e filtre a tela.
 - **Qualquer sistema.** Loja, site ou n8n avisam com um pedido HTTP, pela [entrada universal](docs/entrada.md).
 
@@ -49,8 +43,7 @@ Um app web instalado na Tela de Início do iPhone ou do Android. Avisa com o cel
 ## A extensão
 
 <p align="center">
-  <img src="docs/telas/extensao-principal.png" alt="Extensão com 3 pendências em 3 centrais" width="30%">
-  <img src="docs/telas/extensao-ajustes.png" alt="Som e volume por tipo de aviso" width="30%">
+  <img src="docs/telas/extensao-principal.png" alt="Extensão com 3 conversas em 3 centrais" width="30%">
   <img src="docs/telas/extensao-parado.png" alt="Aviso de sessão expirada" width="30%">
 </p>
 
@@ -60,7 +53,7 @@ Para Chrome, Edge, Brave, Opera e Vivaldi. Baixe em **[ronda-extensao.vercel.app
 - **Número no ícone** com o que está pendente. Cai sozinho quando você resolve.
 - **Silêncio na conversa aberta**: não toca para o cliente que você já está atendendo.
 - **Aviso de problema**: sessão expirada deixa o ícone vermelho e avisa, mesmo com os avisos desligados.
-- **Só lê.** Usa a sessão do seu navegador, nunca vê a sua senha e não responde nem aprova nada.
+- **Só lê.** Usa a sessão do seu navegador, nunca vê a sua senha e não responde nada.
 
 Navegadores, atualização e solução de problemas: **[docs/extensao.md](docs/extensao.md)**.
 
@@ -74,7 +67,7 @@ flowchart LR
   subgraph S[O seu servidor]
     V[Vigia de cada central] --> E[Compara com o que já viu]
     E --> H[(Volume: sessões e<br>histórico cifrados)]
-    A[Decidir saque:<br>confere, registra<br>e envia uma vez]
+    A[Responder pedido:<br>confere, registra<br>e envia uma vez]
   end
   E -- "Web Push" --> N[Apple / Google]
   N --> C[O seu celular]
@@ -125,14 +118,14 @@ lib/painel.js        conector do servidor: login com 2FA e consultas ao painel
 lib/cofre.js         estado do servidor em disco, com sessões cifradas e cópia de segurança
 lib/entrada.js       entrada universal: outro sistema manda o que ficou pendente e o que foi resolvido
 lib/pessoas.js       pessoas, senhas e aparelhos conectados
-lib/decidir.js       aprovar ou recusar um saque: conferências, trava de envio único e registro
+lib/decidir.js       responder um pedido: conferências, trava de envio único e registro
 lib/digital.js       desbloqueio do aparelho (WebAuthn), conferido no servidor
-lib/saques.js        detalhe de um saque e contas de pagos, recusados e falhas (só leitura)
+lib/saques.js        detalhe de um pedido e contas do relatório (só leitura)
 lib/marca.js         nome e ícone oficiais da central, lidos do site
 server.js            servidor HTTP, API, push e regras dos avisos
 public/              app web do servidor (HTML, CSS e JS sem framework) e service worker
 extensao/            extensão para Chrome, Edge, Brave, Opera e Vivaldi (Manifest V3)
-site/                página de download da extensão
+site/                página de instalação: celular e extensão
 scripts/pacote.js    gera os pacotes da extensão
 test/                testes, painel falso e demonstração local
 docs/                guias e prints
@@ -140,13 +133,13 @@ docs/                guias e prints
 
 ## Segurança
 
-- **Só leitura:** o Ronda só pede listas aos painéis. Nunca abre conversa (isso marcaria como lida) nem altera nada. A única exceção é aprovar ou recusar um saque, no app com servidor, quando a pessoa toca e confirma.
-- **Aprovar e recusar:** a conexão com o painel barra qualquer pedido que não seja leitura, login ou a decisão de um saque específico. Cada envio exige o desbloqueio do aparelho, conferido no servidor, é registrado antes de sair e nunca se repete. Como funciona: [docs/servidor.md](docs/servidor.md#aprovar-e-recusar-saque).
+- **Só leitura:** o Ronda só pede listas aos painéis. Nunca abre conversa (isso marcaria como lida) nem altera nada. A única exceção é responder um pedido, no app com servidor, quando a pessoa toca e confirma.
+- **Responder pedidos:** a conexão com o painel barra tudo o que não seja leitura, login ou a resposta a um pedido específico. Cada envio exige o desbloqueio do aparelho, conferido no servidor, é registrado antes de sair e nunca se repete. Como funciona: [docs/servidor.md](docs/servidor.md#responder-pedidos).
 - **Histórico de avisos:** cifrado no servidor e apagado depois de 7 dias. Detalhes e modelo de política em [docs/privacidade.md](docs/privacidade.md).
 - **Senha do painel:** a extensão nunca vê; o servidor usa só durante o login e guarda a sessão cifrada com AES-256-GCM.
 - **Contas:** cada uma numa pasta, cifrada com chave própria. Remover a conta apaga a pasta.
 - **App do servidor:** um login por pessoa. Aparelhos podem ser desconectados na hora, e o dono é avisado de cada acesso novo. Cookie `HttpOnly`, `Secure` e `SameSite=Strict`, e bloqueio depois de 10 tentativas erradas em 15 minutos. Tentativas de aparelhos desconhecidos não trancam quem já usa.
-- **Página de download:** estática, com política de segurança de conteúdo rígida e sem nenhum script de fora.
+- **Página de instalação:** estática, com política de segurança de conteúdo rígida e sem nenhum script de fora.
 
 Encontrou um problema de segurança? Abra uma issue sem detalhes sensíveis e peça um contato privado.
 
