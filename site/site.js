@@ -81,19 +81,22 @@ function trocar(chave) {
   else document.startViewTransition(() => montar(chave))
 }
 function moverPilula() {
-  const b = $(`[data-nav="${escolhido}"]`)
-  const s = $('[data-seletor]')
+  pilula($('[data-seletor]'), $(`[data-nav="${escolhido}"]`))
+  pilula($('[data-seletor-fone]'), $('[data-fone][aria-selected=true]'))
+}
+function pilula(s, b) {
   if (!b) return
   s.style.setProperty('--x', `${b.offsetLeft - 5}px`)
   s.style.setProperty('--w', `${b.offsetWidth}px`)
 }
 for (const b of $$('[data-nav]')) b.addEventListener('click', () => trocar(b.dataset.nav))
-$('[data-seletor]').addEventListener('keydown', e => {
+// Setas andam entre as opções dos dois seletores.
+for (const s of $$('.seletor')) s.addEventListener('keydown', e => {
   if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return
-  const lista = $$('[data-nav]')
-  const i = lista.findIndex(b => b.dataset.nav === escolhido)
+  const lista = $$('[role=tab]', s)
+  const i = lista.findIndex(b => b.getAttribute('aria-selected') === 'true')
   const prox = lista[(i + (e.key === 'ArrowRight' ? 1 : -1) + lista.length) % lista.length]
-  trocar(prox.dataset.nav)
+  prox.click()
   prox.focus()
 })
 addEventListener('resize', moverPilula)
@@ -103,7 +106,7 @@ document.fonts?.ready.then(moverPilula)
 function acertarChamada() {
   const a = $('[data-baixar-principal]')
   const rotulo = $('[data-rotulo-baixar]')
-  if (sistema === 'celular') { rotulo.textContent = 'Ver como instalar'; return }
+  if (sistema === 'celular') { a.href = '#celular'; a.querySelector('svg').remove(); rotulo.textContent = 'Instalar no celular'; $('.chamada p').textContent = 'O Ronda avisa na hora, até com a tela bloqueada.'; return }
   if (navegadorAtual === 'firefox') return
   a.href = ZIP
   a.setAttribute('download', '')
@@ -119,14 +122,119 @@ acertarChamada()
 fetch('/downloads/versao.json', { cache: 'no-cache' }).then(r => r.json()).then(v => {
   versao = v
   $('[data-versao-rodape]').textContent = `Versão ${v.versao}`
-  $('[data-versao]').textContent = `Grátis e sem cadastro. Versão ${v.versao}.`
+  $('[data-versao]').textContent = `Uma extensão, grátis e sem cadastro. Versão ${v.versao}.`
   montar(escolhido)
 }).catch(() => {})
+
+// ---- celular: um aparelho que mostra cada passo. O estado é a lista de classes; o CSS faz o movimento ----
+const ENTRAR = { titulo: 'Entre e ligue os avisos', texto: 'Use o usuário e a senha que te passaram. Na primeira vez, você cria a sua.', dura: 11000, estado: 'casa posto', async faz(a) {
+  await a.toque('.vaga .ico'); a.estado('casa posto app')
+  await a.dormir(900); a.mais('c1'); await a.dormir(700); a.mais('c2')
+  await a.dormir(800); await a.toque('.login .bot'); a.estado('casa posto app nova')
+  await a.dormir(600); a.mais('c3'); await a.dormir(900); await a.toque('.nova .bot'); a.estado('casa posto app foi')
+  await a.dormir(900); a.mais('avisou')
+} }
+const NA_TELA = { titulo: 'O ícone azul aparece', texto: 'Abra sempre por ele, não pelo navegador.', dura: 3600, estado: 'casa', async faz(a) { await a.dormir(700); a.mais('posto') } }
+const digita = async a => {
+  const t = 'endereço-que-recebi'
+  for (let i = 1; i <= t.length; i++) { a.escreve(t.slice(0, i)); await a.dormir(55) }
+  await a.dormir(350); a.estado('nave pagina')
+}
+const ROTEIROS = {
+  iphone: [
+    { titulo: 'Abra o endereço no Safari', texto: 'O link que você recebeu de quem cuida do Ronda.', dura: 4200, estado: 'nave', faz: digita },
+    { titulo: 'Toque nos três traços e em Compartilhar', texto: 'Ficam ao lado do endereço. Em iPhone mais antigo, o botão Compartilhar já está na barra.', dura: 5200, estado: 'nave pagina', async faz(a) { await a.toque('.tracos'); a.mais('menu'); await a.dormir(700); await a.toque('.op-ios'); a.estado('nave pagina partilha') } },
+    { titulo: 'Escolha Adicionar à Tela de Início', texto: 'Toque na seta para baixo se a opção não aparecer.', dura: 5400, estado: 'nave pagina partilha', async faz(a) { await a.toque('.ver'); a.mais('tudo'); await a.dormir(700); await a.toque('.op-add'); a.estado('nave pagina confirma'); await a.dormir(600); await a.toque('.add') } },
+    NA_TELA, ENTRAR,
+  ],
+  android: [
+    { titulo: 'Abra o endereço no Chrome', texto: 'O link que você recebeu de quem cuida do Ronda.', dura: 4200, estado: 'nave', faz: digita },
+    { titulo: 'Toque nos três pontinhos', texto: 'Depois, em Adicionar à tela inicial.', dura: 4800, estado: 'nave pagina', async faz(a) { await a.toque('.tres'); a.mais('menu'); await a.dormir(700); await a.toque('.op-and'); a.estado('nave pagina confirma') } },
+    { titulo: 'Toque em Instalar', texto: 'E confirme, se o celular perguntar.', dura: 3200, estado: 'nave pagina confirma', async faz(a) { await a.dormir(300); await a.toque('.add') } },
+    NA_TELA, ENTRAR,
+  ],
+}
+const fone = $('.fone')
+const dedo = $('.dedo')
+const orbita = $('.orbita g')
+let qualFone = ''
+let passoFone = 0
+let vez = 0 // cada cena nova cancela a anterior
+let foneNaTela = false
+let pausado = semMovimento
+let presoNoPasso = false // a pessoa escolheu um passo: repete só ele
+
+function escrever(t) { $('.onde').textContent = t }
+function estadoFone(quais) { fone.className = `fone ${qualFone} ${quais.split(' ').map(x => `e-${x}`).join(' ')}` }
+function marcarRoteiro() {
+  const itens = $$('[data-roteiro] li')
+  $('.legenda').textContent = `${passoFone + 1}. ${ROTEIROS[qualFone][passoFone].titulo}`
+  itens.forEach((li, i) => { li.classList.toggle('feito', i < passoFone); li.classList.toggle('atual', i === passoFone); $('button', li).setAttribute('aria-current', i === passoFone ? 'step' : 'false') })
+}
+async function tocarCena() {
+  const minha = ++vez
+  const cenas = ROTEIROS[qualFone]
+  const cena = cenas[passoFone]
+  marcarRoteiro()
+  dedo.classList.remove('vai')
+  escrever(passoFone ? 'endereço-que-recebi' : '')
+  estadoFone(cena.estado)
+  const fatia = 360 / cenas.length
+  for (const x of orbita.getAnimations()) x.cancel()
+  orbita.style.transform = `rotate(${passoFone * fatia}deg)`
+  if (pausado || !foneNaTela) return
+  orbita.animate([{ transform: `rotate(${passoFone * fatia}deg)` }, { transform: `rotate(${(passoFone + 1) * fatia}deg)` }], { duration: cena.dura, fill: 'forwards' })
+  const dormir = ms => new Promise((certo, parou) => setTimeout(() => minha === vez ? certo() : parou(vez), ms))
+  const inicioDaCena = performance.now()
+  try {
+    await dormir(650)
+    await cena.faz({
+      dormir, estado: estadoFone, mais: x => fone.classList.add(`e-${x}`), escreve: escrever,
+      async toque(alvo) {
+        const [t, e] = [$(alvo, fone).getBoundingClientRect(), $('.ecra').getBoundingClientRect()]
+        dedo.style.setProperty('--dx', `${t.left + t.width / 2 - e.left}px`)
+        dedo.style.setProperty('--dy', `${t.top + t.height / 2 - e.top}px`)
+        dedo.classList.add('vai')
+        await dormir(620)
+        dedo.animate([{ scale: 1 }, { scale: 0.7, offset: 0.35 }, { scale: 1 }], { duration: 320, easing: 'ease-out' })
+        $(alvo, fone).animate([{ scale: 1 }, { scale: 0.94, offset: 0.35 }, { scale: 1 }], { duration: 320, easing: 'ease-out' })
+        await dormir(330)
+        dedo.classList.remove('vai')
+      },
+    })
+    await dormir(Math.max(500, cena.dura - (performance.now() - inicioDaCena)))
+  } catch { return } // outra cena começou
+  if (!presoNoPasso) passoFone = (passoFone + 1) % cenas.length
+  tocarCena()
+}
+function trocarFone(qual) {
+  if (qual === qualFone) return
+  qualFone = qual
+  passoFone = 0
+  presoNoPasso = false
+  for (const b of $$('[data-fone]')) { const sim = b.dataset.fone === qual; b.setAttribute('aria-selected', String(sim)); b.tabIndex = sim ? 0 : -1 }
+  $('[data-roteiro]').replaceChildren(...ROTEIROS[qual].map((c, i) => el('li', {}, el('button', { type: 'button', onclick: () => { passoFone = i; presoNoPasso = true; tocarCena() } }, el('h3', { textContent: c.titulo }), el('p', { textContent: c.texto })))))
+  $('.fone .add').textContent = qual === 'iphone' ? 'Adicionar' : 'Instalar'
+  moverPilula()
+  tocarCena()
+}
+function pausar(sim) {
+  pausado = sim
+  $('[data-pausar] span').textContent = sim ? 'Tocar' : 'Pausar'
+  $('[data-pausar] use').setAttribute('href', sim ? '#i-tocar' : '#i-pausa')
+  if (!sim) presoNoPasso = false
+  tocarCena()
+}
+for (const b of $$('[data-fone]')) b.addEventListener('click', () => trocarFone(b.dataset.fone))
+$('[data-pausar]').addEventListener('click', () => pausar(!pausado))
+trocarFone(/Android/.test(ua) ? 'android' : 'iphone')
+if (pausado) pausar(true)
+new IntersectionObserver(([e]) => { if (e.isIntersecting !== foneNaTela) { foneNaTela = e.isIntersecting; tocarCena() } }, { threshold: 0.25 }).observe(fone)
 
 // ---- a ronda: o ponto dá a volta e, a cada posto, o posto acende, solta uma onda e muda a frase ----
 const VOLTA_MS = 9000
 const ABERTURA_MS = 1500
-const POSTOS = { mensagem: { graus: 55, palavra: 'mensagem.', som: 'chat' }, saque: { graus: 180, palavra: 'saque.', som: 'alarme' }, deposito: { graus: 305, palavra: 'depósito.', som: 'moeda' } }
+const POSTOS = { mensagem: { graus: 55, palavra: 'mensagem.', som: 'chat' }, pedido: { graus: 180, palavra: 'pedido.', som: 'alarme' }, pagamento: { graus: 305, palavra: 'pagamento.', som: 'moeda' } }
 const inicio = $('#inicio')
 const ronda = $('.ronda')
 const postoDe = tipo => $(`.posto[data-tipo=${tipo}]`)

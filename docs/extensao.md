@@ -1,12 +1,11 @@
 # Extensão do Ronda
 
-A extensão toca um som e mostra um aviso no computador quando chega mensagem, saque ou depósito nas suas centrais de atendimento. Ela roda **inteira no seu navegador**: não tem servidor, não tem cadastro e usa o login que você já fez no painel.
+A extensão toca um som e mostra um aviso no computador quando chega mensagem, pedido ou pagamento nas suas centrais de atendimento. Ela roda **inteira no seu navegador**: não tem servidor, não tem cadastro e usa o login que você já fez no painel.
 
 **Baixar:** [ronda-extensao.vercel.app](https://ronda-extensao.vercel.app)
 
 <p align="center">
-  <img src="telas/extensao-principal.png" alt="Ronda com 3 pendências" width="30%">
-  <img src="telas/extensao-ajustes.png" alt="Ajustes de som por tipo de aviso" width="30%">
+  <img src="telas/extensao-principal.png" alt="Ronda com 3 conversas" width="30%">
   <img src="telas/extensao-parado.png" alt="Aviso de sessão expirada" width="30%">
 </p>
 
@@ -59,7 +58,7 @@ O número no ícone é o total pendente. Um **!** vermelho quer dizer que alguma
 
 No botão de ajustes, no alto do Ronda:
 
-- **Por tipo de aviso** (mensagem de cliente, saque para aprovar, depósito confirmado e problema de conexão): cada um tem o seu botão de ligar e desligar, o seu som e o seu volume. O botão ▶ toca o som.
+- **Por tipo de aviso** (mensagem de cliente, pedido, pagamento e problema de conexão): cada um tem o seu botão de ligar e desligar, o seu som e o seu volume. O botão ▶ toca o som.
 - **Aviso no canto da tela:** mostra a notificação do sistema. O som toca de qualquer jeito.
 - **Mostrar detalhes no aviso:** nome, valor e mensagem na notificação. Vem desligado: aparece só a casa e o tipo.
 - **Cópia das centrais:** guardar na conta do navegador, salvar em arquivo ou restaurar.
