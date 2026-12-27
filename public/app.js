@@ -1242,21 +1242,23 @@ $('#formPessoa').onsubmit = async e => {
   } catch (err) { $('#formPessoa .erro').textContent = err.message }
 }
 // Mensagem pronta para mandar. Sem asterisco: o WhatsApp entende, o Telegram mostra o sinal.
-// No celular basta o endereço deste servidor: ele mesmo ensina a instalar. O site é para a extensão do computador.
-const SITE_EXTENSAO = 'https://ronda-extensao.vercel.app/#instalar'
+// Um link só: o do site abre o Ronda no celular e a extensão no computador. Sem ele, vai o endereço deste servidor.
 function textoAcesso({ provisoria, volta }) {
   const nome = [...st.contas || [], ...st.pessoas || []].find(x => x.usuario === st.usuarioNovo)?.nome.split(' ')[0]
   const oi = `👋 Oi${nome ? `, ${nome}` : ''}!`
   const dados = `👤 Usuário: ${st.usuarioNovo}\n🔑 Senha${provisoria ? ' provisória' : ''}: ${st.senhaNova}`
   const criar = provisoria ? '✨ Ao entrar, você cria a sua senha.' : ''
+  const link = st.link || location.origin
+  const doSite = link !== location.origin
   const partes = volta
-    ? [`${oi} Aqui está a sua senha nova do Ronda.`, dados, `🔗 Entre por aqui ou pelo ícone azul:\n${location.origin}`, [criar, provisoria && '🔄 Depois, entre de novo em cada central.'].filter(Boolean).join('\n')]
-    : [`${oi} Este é o seu acesso ao Ronda.`, `📲 Abra no celular e siga os passos da tela (iPhone no Safari, Android no Chrome):\n${location.origin}`, dados, criar, `💻 Quer no computador também? Baixe a extensão:\n${SITE_EXTENSAO}`]
+    ? [`${oi} Aqui está a sua senha nova do Ronda.`, dados, `📲 Entre pelo ícone azul. Se não tiver mais, abra no celular:\n${link}`, [criar, provisoria && '🔄 Depois, entre de novo em cada central.'].filter(Boolean).join('\n')]
+    : [`${oi} Este é o seu acesso ao Ronda.`, `🔗 ${doSite ? 'Abra no celular ou no computador' : 'Abra no celular'}:\n${link}`, dados, [criar, '📲 No celular, siga os passos da tela (iPhone no Safari, Android no Chrome).', doSite && '💻 No computador, é só baixar a extensão.'].filter(Boolean).join('\n')]
   return [...partes, '🔒 É só seu, não repasse.'].filter(Boolean).join('\n\n')
 }
 function mostrarAcesso(titulo, tipo) {
   $('#acessoTitulo').textContent = titulo
   $('#acessoTexto').textContent = textoAcesso(tipo)
+  delete st.link
   delete st.senhaNova // não fica na memória do app depois de mostrada
   $('#janelaAcesso').showModal()
 }

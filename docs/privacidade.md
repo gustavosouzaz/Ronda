@@ -22,6 +22,8 @@ Este documento tem duas partes: o que o Ronda guarda e um modelo de política pa
 | Pessoas e senhas do app | Não se aplica | Senha só como resumo (scrypt) |
 | Aparelhos conectados | Não se aplica | Tipo do aparelho e último uso, sem endereço IP |
 
+**Link de acesso:** ao criar uma conta, o servidor pergunta ao site do Ronda se existe um link para ele. Vai só um código, que não mostra o endereço. Para desligar, deixe `SITE` vazia.
+
 **Quem recebe:** as notificações passam pela Apple ou pelo Google, cifradas de ponta a ponta. A hospedagem escolhida (Railway, por exemplo) guarda o arquivo de dados. O Ronda não tem estatística de uso nem manda nada para quem o desenvolveu.
 
 **Como apagar:** Ajustes › **Apagar o histórico de avisos**. Remover uma central, uma pessoa ou um aparelho apaga os dados dele. Para apagar tudo, exclua o volume do servidor.

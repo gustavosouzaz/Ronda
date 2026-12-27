@@ -40,7 +40,7 @@ function versaoPublica() {
 const PREF_PADRAO = { ligado: true, tipos: { mensagem: true, saque: true, deposito: true } }
 const hora = ms => new Date(ms).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })
 
-function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [], enviarPush = webpush.sendNotification.bind(webpush), cookieSeguro = true, contato = 'mailto:ronda@example.com', rotinaMs = 60000, lembreteMs = 3600000, quedaMs = 180000, numeroMs = 300, abertoMs = 6000, historicoMs = 7 * 86400000, paradoMs = PARADO_MS, detalhesPadrao = false, retentarMs, esperaAprovarMs, conta = null, vapid = null, travas = new Set(), aoInscrever = null }) {
+function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [], enviarPush = webpush.sendNotification.bind(webpush), cookieSeguro = true, contato = 'mailto:ronda@example.com', rotinaMs = 60000, lembreteMs = 3600000, quedaMs = 180000, numeroMs = 300, abertoMs = 6000, historicoMs = 7 * 86400000, paradoMs = PARADO_MS, detalhesPadrao = false, retentarMs, esperaAprovarMs, conta = null, vapid = null, travas = new Set(), aoInscrever = null, site = '' }) {
   if (!senhaApp || senhaApp.length < 8) throw new Error('Defina Password (ou SENHA_APP) com pelo menos 8 caracteres.')
   if (!segredo || segredo.length < 24) throw new Error('Defina Secret-Key (ou SEGREDO) com pelo menos 24 caracteres aleatórios.')
   const cofre = new Cofre(pasta, segredo)
@@ -456,6 +456,15 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     cofre.gravar()
   }
 
+  // Link do site que leva a este servidor sem mostrar o endereço. Só vale se o site confirmar; senão, vai o endereço mesmo.
+  async function linkDeAcesso(req) {
+    const origem = origemDe(req)
+    if (!site || !origem) return origem
+    const link = `${site}/entrar/${crypto.createHash('sha256').update(`ronda|${new URL(origem).host}`).digest('hex').slice(0, 10)}`
+    const r = await fetch(`${link}?conferir=1`, { redirect: 'manual', signal: AbortSignal.timeout(3000) }).catch(() => null)
+    return r?.status === 204 ? link : origem
+  }
+
   // ---- aprovar e recusar: tudo que decide está em lib/decidir.js; aqui ficam as portas de entrada ----
   const decisor = new Decisor({ registros: d.aprovacoes, gravar: () => cofre.gravar(), travas, esperaMs: esperaAprovarMs })
   const pedidos = new Map() // acesso -> confirmação aberta. Um por aparelho, vale uma vez só
@@ -706,7 +715,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
         }
       }
       cofre.gravar()
-      return responder(200, { ...estado(id), ...(senhaMostrada && { senhaNova: senhaMostrada, usuarioNovo: (k || d.contas.at(-1)).usuario }) })
+      return responder(200, { ...estado(id), ...(senhaMostrada && { senhaNova: senhaMostrada, link: await linkDeAcesso(req), usuarioNovo: (k || d.contas.at(-1)).usuario }) })
     }
     // Face ID: cadastrar pede a senha de novo, para um celular esquecido aberto não virar aprovador.
     if (/^\/api\/(digital|aprovacoes)\b/.test(rota) && eu !== dono) return responder(403, { erro: 'Você não aprova saques aqui.' })
@@ -1017,9 +1026,10 @@ module.exports = { criar, variavel }
 
 if (require.main === module) {
   const env = process.env
+  const site = String(env.SITE ?? 'https://ronda-extensao.vercel.app').trim().replace(/\/+$/, '')
   const s = criar({
     senhaApp: variavel(env, 'SENHA_APP', 'Password'), segredo: variavel(env, 'SEGREDO', 'Secret-Key'), pasta: env.PASTA_DADOS || path.join(__dirname, 'dados'),
-    intervaloMs: Math.max(1000, Number(env.INTERVALO_MS) || 2000), contato: env.CONTATO || (env.RAILWAY_PUBLIC_DOMAIN ? `https://${env.RAILWAY_PUBLIC_DOMAIN}` : undefined),
+    intervaloMs: Math.max(1000, Number(env.INTERVALO_MS) || 2000), contato: env.CONTATO || (env.RAILWAY_PUBLIC_DOMAIN ? `https://${env.RAILWAY_PUBLIC_DOMAIN}` : undefined), site,
   })
   const porta = env.PORT || 3000
   s.listen(porta, () => console.log(`Ronda no ar na porta ${porta}`))
