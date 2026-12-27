@@ -95,7 +95,7 @@
 
   </div>
   <div class="pagina so-painel" id="pgFila"><h2 id="pgFilaTitulo">Esperando há mais tempo</h2><p class="resumoFila"></p><div class="fichas" id="filaTipos" role="group" aria-label="O que mostrar"></div><div id="fila"></div><div class="verTudos"><button id="verFila" type="button" class="verTudo" hidden></button><button type="button" class="verTudo verConversas" hidden>Conversas</button></div></div>
-  <div class="pagina so-painel" id="pgHoje"><h2 id="relTitulo">Hoje</h2><div class="fichas" data-dias role="group" aria-label="Dia"></div><div id="hoje"></div><button id="verRelatorio" type="button" class="verTudo">Ver relatório</button></div>
+  <div class="pagina so-painel" id="pgHoje"><h2 id="relTitulo">Hoje</h2><p class="relQuem"></p><div class="fichas" data-dias role="group" aria-label="Dia"></div><div id="hoje"></div><button id="verRelatorio" type="button" class="verTudo">Ver relatório</button></div>
   </div>
   <div id="pontos" class="so-painel" role="group" aria-label="Telas"><button type="button" aria-label="Agora"></button><button type="button" aria-label="Fila de espera"></button><button type="button" aria-label="Relatório"></button></div>
 
@@ -416,11 +416,12 @@
   <div id="conversasFiltro" class="fichas" role="group" aria-label="O que mostrar"></div>
   <p id="conversasAviso" class="nota aEsquerda" role="status"></p>
   <div id="conversasLista"></div>
+  <button id="conversasMais" type="button" class="secundario" hidden>Ver mais</button>
 </dialog>
 
 <dialog id="janelaConversa" class="alta" aria-labelledby="conversaQuem">
   <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
-  <div class="quem"><span id="conversaIcone"></span><div><h2 id="conversaQuem" tabindex="-1" autofocus></h2><p id="conversaCasa"></p></div></div>
+  <div class="quem"><span id="conversaIcone"></span><div><h2 id="conversaQuem" tabindex="-1" autofocus></h2><div class="linhaCasa"><p id="conversaCasa"></p><button id="situar" type="button" hidden></button></div></div></div>
   <div id="falas" class="rolo" role="log" aria-label="Mensagens" tabindex="0"></div>
   <div id="conversaPe">
     <button id="falaNova" type="button" hidden>Mensagem nova</button>
@@ -543,6 +544,7 @@
 <dialog id="janelaRelatorio" class="alta" aria-labelledby="relatorioTitulo">
   <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
   <h2 id="relatorioTitulo" tabindex="-1" autofocus>Relatório</h2>
+  <p class="nota aEsquerda relQuem"></p>
   <div class="fichas" data-dias role="group" aria-label="Dia"></div>
   <form class="datas" id="datas" hidden>
     <div><label for="relDe">De</label><input id="relDe" type="date" required></div>

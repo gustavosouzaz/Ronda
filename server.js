@@ -8,7 +8,8 @@ const { Cofre } = require('./lib/cofre')
 const { Painel } = require('./lib/painel')
 const { Vigia } = require('./lib/vigia')
 const { Entrada, novaChave, hash } = require('./lib/entrada')
-const { resumirSaque, contarDecididos, ultimosDe } = require('./lib/saques')
+const { resumirSaque, ultimosDe } = require('./lib/saques')
+const { contarFeitos } = require('./lib/feitos')
 const { Decisor, conferir: conferirSaque } = require('./lib/decidir')
 const { limparMotivo, motivoVale, MOTIVO } = require('./lib/painel')
 const { Conversador, listarConversas } = require('./lib/conversas')
@@ -286,19 +287,28 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     }).sort((a, b) => a.desde - b.desde).slice(0, 100)
   }
 
-  // ---- saques decididos: contas lidas do painel quando alguém abre o relatório, guardadas por pouco tempo na memória ----
-  const decididos = {} // central -> { desde, em, busca }
-  function decididosDe(casa, desde, temHoje) {
-    const g = decididos[casa.id]
-    if (g && g.desde <= desde && Date.now() - g.em < (temHoje ? 60000 : 600000)) return g.busca
-    const novo = decididos[casa.id] = { desde: g && g.desde < desde && Date.now() - g.em < 3600000 ? g.desde : desde, em: Date.now() }
-    novo.busca = contarDecididos(vigias[casa.id].painel, novo.desde, diaDe).catch(() => null).then(r => { if (!r && decididos[casa.id] === novo) delete decididos[casa.id]; return r })
+  // ---- relatório: só o que a própria conta fez em cada casa, lido do painel quando alguém abre e guardado por pouco tempo na memória ----
+  const feitos = {} // central -> { guardados: saques que já terminaram, periodos: Map(de|ate -> { em, busca }) }
+  function feitosDe(casa, de, ate) {
+    const f = feitos[casa.id] = feitos[casa.id] || { guardados: new Map(), periodos: new Map() }
+    const qual = `${de}|${ate}`
+    const p = f.periodos.get(qual)
+    if (p && Date.now() - p.em < (ate >= diaDe(Date.now()) ? 15000 : 300000)) return p.busca
+    const novo = { em: Date.now() }
+    f.periodos.delete(qual)
+    f.periodos.set(qual, novo)
+    if (f.periodos.size > 20) f.periodos.delete(f.periodos.keys().next().value)
+    const dela = lista => lista.filter(x => x.casa === casa.id)
+    novo.busca = contarFeitos(vigias[casa.id].painel, { de, ate, diaDe, guardados: f.guardados, proprios: { aprovacoes: dela(d.aprovacoes), respostas: dela(d.respostas) } })
+      .catch(e => { console.error('relatório', casa.id, e.message); return null }).then(r => { if (!r && f.periodos.get(qual) === novo) f.periodos.delete(qual); return r })
     return novo.busca
   }
+  const mudouFeitos = casa => feitos[casa.id]?.periodos.clear()
 
   // ---- casas ----
   function montar(casa) {
     if (vigias[casa.id]) vigias[casa.id].desligar()
+    delete feitos[casa.id] // pode ter entrado com outro login
     if (casa.entrada) {
       const v = vigias[casa.id] = new Entrada({ casa, salvo: d.estado[casa.id], emitir, aoMudar: () => { d.estado[casa.id] = v.estadoParaSalvar(); acompanhar(casa, v); cofre.salvar(); conferirNumero() } })
       acompanhar(casa, v)
@@ -330,7 +340,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     d.historico = d.historico.filter(h => Date.now() - h.em < historicoMs)
     d.recentes = d.recentes.filter(h => Date.now() - h.em < historicoMs)
     for (let i = d.aprovacoes.length - 1; i >= 0; i--) if (i >= 2000 || Date.now() - d.aprovacoes[i].em > MAX_DIAS * 86400000) d.aprovacoes.splice(i, 1)
-    for (let i = d.respostas.length - 1; i >= 0; i--) if (Date.now() - d.respostas[i].em > historicoMs) d.respostas.splice(i, 1)
+    for (let i = d.respostas.length - 1; i >= 0; i--) if (Date.now() - d.respostas[i].em > MAX_DIAS * 86400000) d.respostas.splice(i, 1)
     for (const [k, x] of naConversa) if (Date.now() - x.em > LENDO_MS) naConversa.delete(k)
     for (const dia of Object.keys(d.dias).sort().slice(0, -MAX_DIAS)) delete d.dias[dia]
     for (const [k, ate] of Object.entries(d.revogados)) if (ate < Date.now()) delete d.revogados[k]
@@ -648,17 +658,16 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       cofre.salvar()
       return responder(200, { ok: true })
     }
-    if (chave === 'GET /api/relatorio' || chave === 'GET /api/relatorio/saques') {
+    if (chave === 'GET /api/relatorio' || chave === 'GET /api/relatorio/feitos') {
       const q = new URL(req.url, 'http://x').searchParams
       const [de, ate] = [q.get('de') || '', q.get('ate') || '']
       const vale = x => /^\d{4}-\d\d-\d\d$/.test(x) && !Number.isNaN(Date.parse(x))
       if (!vale(de) || !vale(ate) || de > ate) return responder(400, { erro: 'Datas inválidas.' })
       if (Date.parse(ate) - Date.parse(de) > 92 * 86400000) return responder(400, { erro: 'Máximo de 3 meses.' })
-      if (rota === '/api/relatorio/saques') {
-        const lidas = casasDe(eu).filter(c => !c.entrada && vigias[c.id].situacao === 'ok')
-        const r = await Promise.all(lidas.map(c => decididosDe(c, de, ate >= diaDe(Date.now()))))
-        const doPeriodo = x => x && { completo: x.completo, dias: Object.fromEntries(Object.entries(x.dias).filter(([dia]) => dia >= de && dia <= ate)) }
-        return responder(200, { casas: Object.fromEntries(lidas.map((c, i) => [c.id, doPeriodo(r[i])]).filter(x => x[1])) })
+      if (rota === '/api/relatorio/feitos') {
+        const lidas = casasDe(eu).filter(c => !c.entrada && vigias[c.id].situacao !== 'deslogado')
+        const r = await Promise.all(lidas.map(c => vigias[c.id].situacao === 'ok' ? feitosDe(c, de, ate) : null))
+        return responder(200, { casas: Object.fromEntries(lidas.map((c, i) => [c.id, r[i]])) }) // null: não respondeu agora
       }
       const minhas = casasDe(eu).map(c => c.id)
       const dias = Object.keys(d.dias).filter(x => x >= de && x <= ate).sort()
@@ -951,6 +960,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       const prova = b.prova && typeof b.prova === 'object' ? b.prova : {}
       if (!digital.conferir(d.digitais.find(y => y.id === prova.id), prova, p.desafios[acao])) return responder(403, { erro: 'Não conferiu. Nada foi enviado.' })
       const feito = await decisor.decidir({ acao, porque, casa: dona, painel: v.painel, id: saque, marca: p.marca, aparelho: pedinte.sessao.nome })
+      mudouFeitos(dona)
       if (feito.motivo) return responder(409, { erro: feito.motivo })
       emitir({ tipo: 'acesso', casa: dona.id, casaNome: dona.nome, titulo: feito.fim === 'feito' ? `saque ${acao === 'aprovar' ? 'aprovado' : 'recusado'} pelo Ronda` : 'confira um saque no painel', texto: `${pedinte.sessao.nome}. Não foi você? Desconecte em Ajustes.`, em: Date.now() }, id)
       return responder(200, { fim: feito.fim, valor: feito.valor / 100, quem: feito.quem, ...(acao === 'recusar' && { motivoChegou: feito.motivoChegou }) })
@@ -970,8 +980,9 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       const q = new URL(req.url, 'http://x').searchParams
       const lidas = d.casas.filter(c => !c.entrada && vigias[c.id].situacao !== 'deslogado' && tiposDe(prefDe(id), c, false).mensagem)
       const busca = String(q.get('q') || '').trim().slice(0, 60)
-      const r = await Promise.all(lidas.map(c => vigias[c.id].situacao === 'ok' ? listarConversas(vigias[c.id].painel, { filtro: q.get('filtro'), busca }) : null))
-      return responder(200, { conversas: r.flatMap((l, i) => (l || []).map(x => ({ casa: lidas[i].id, ...x }))).sort((x, y) => y.em - x.em).slice(0, 100), faltou: lidas.filter((c, i) => !r[i]).map(c => c.nome) })
+      const pagina = Math.min(100, Math.max(1, Math.floor(Number(q.get('pagina'))) || 1))
+      const r = await Promise.all(lidas.map(c => vigias[c.id].situacao === 'ok' ? listarConversas(vigias[c.id].painel, { filtro: q.get('filtro'), busca, pagina }) : null))
+      return responder(200, { mais: r.some(l => l?.mais), conversas: r.flatMap((l, i) => (l?.lista || []).map(x => ({ casa: lidas[i].id, ...x }))).sort((x, y) => y.em - x.em), faltou: lidas.filter((c, i) => !r[i]).map(c => c.nome) })
     }
     const mm = /^GET \/api\/casas\/(\w+)\/conversa\/(\d{1,15})\/imagem\/(\d{1,16}\/\d)$/.exec(chave)
     if (mm) {
@@ -983,7 +994,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       res.writeHead(200, { 'content-type': i.tipo, 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; sandbox", 'cross-origin-resource-policy': 'same-origin', 'content-disposition': 'inline' })
       return res.end(i.corpo)
     }
-    const mc = /^(GET|POST) \/api\/casas\/(\w+)\/conversa\/(\d{1,15})(\/enviar)?$/.exec(chave)
+    const mc = /^(GET|POST) \/api\/casas\/(\w+)\/conversa\/(\d{1,15})(\/enviar|\/resolver|\/reabrir)?$/.exec(chave)
     if (mc && (mc[1] === 'POST') === !!mc[4]) {
       if (!id) return responder(400, { erro: 'Feche e abra o Ronda.' }) // outro site não consegue abrir conversa por aqui: não manda este cabeçalho
       const dona = d.casas.find(c => c.id === mc[2] && !c.entrada)
@@ -998,7 +1009,9 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
         naConversa.set(id, { qual: `${dona.id}.m${mc[3]}`, em: Date.now() })
         return responder(200, mostrarConversa(dona, x))
       }
-      const x = await conversador.enviar({ casa: dona, painel: v.painel, id: mc[3], marca: b.marca, visto: b.visto, texto: b.texto, chave: b.chave, aparelho: pedinte.sessao.nome })
+      const comum = { casa: dona, painel: v.painel, id: mc[3], marca: b.marca, visto: b.visto, aparelho: pedinte.sessao.nome }
+      const x = await (mc[4] === '/enviar' ? conversador.enviar({ ...comum, texto: b.texto, chave: b.chave }) : conversador.situar({ ...comum, fechar: mc[4] === '/resolver' }))
+      mudouFeitos(dona)
       const conversa = x.conversa && mostrarConversa(dona, x)
       return x.motivo ? responder(409, { erro: x.motivo, conversa, indo: x.indo }) : responder(200, { fim: x.fim, conversa })
     }
@@ -1067,7 +1080,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       delete vigias[casa.id]; delete d.sessoes[casa.id]; delete d.estado[casa.id]; delete icones[casa.id]
       d.casas = d.casas.filter(c => c !== casa)
       delete d.esperas[casa.id]
-      delete decididos[casa.id]
+      delete feitos[casa.id]
       d.recentes = d.recentes.filter(x => x.casa !== casa.id)
       for (const dia of Object.values(d.dias)) delete dia[casa.id]
       d.historico = d.historico.filter(h => h.casa !== casa.id) // os avisos dela saem junto

@@ -835,26 +835,6 @@ test('saque em detalhe: mostra o risco, nunca CPF, telefone, nome ou PIX, e só 
   assert.equal(c.p.escritas, 0)
 })
 
-test('saques pagos, recusados e com falha: contados pelo dia da decisão, em várias páginas, sem repetir a consulta', async t => {
-  const { c, dono, ana } = await equipe(t)
-  await c.pedir('/api/casas/casa/entrar', { usuario: 'ana', senha: 'senha-certa', codigo: '123456' }, dono)
-  await ate(async () => (await c.pedir('/api/estado', undefined, dono)).casas.find(x => x.id === 'casa').situacao === 'ok')
-  const s = (id, status, pedido, decidido, valor = '10.10') => ({ id, status, valor, created_at: pedido, decidido_em: decidido })
-  c.p.decididos = [
-    ...Array.from({ length: 130 }, (_, i) => s(`a${i}`, 'pago', '2026-12-20T15:00:00Z', '2026-12-20T16:00:00Z')),
-    s('b', 'pago', '2026-12-18T15:00:00Z', '2026-12-20T02:00:00Z'), // 23h do dia 19 em São Paulo
-    s('c', 'recusado', '2026-12-20T15:00:00Z', '2026-12-20T16:00:00Z', '500'), s('d', 'falhou', '2026-12-19T15:00:00Z', '2026-12-19T16:00:00Z'),
-    s('velho', 'pago', '2026-11-01T15:00:00Z', '2026-11-01T16:00:00Z'),
-  ]
-  const ver = (q, h = dono) => c.pedir(`/api/relatorio/saques?${q}`, undefined, h)
-  const r = await ver('de=2026-12-19&ate=2026-12-20')
-  assert.deepEqual(r.casas.casa, { completo: true, dias: { '2026-12-19': { pago: { n: 1, v: 10.1 }, falhou: { n: 1, v: 10.1 } }, '2026-12-20': { pago: { n: 130, v: 1313 }, recusado: { n: 1, v: 500 } } } })
-  c.p.decididos = []
-  assert.equal((await ver('de=2026-12-20&ate=2026-12-20')).casas.casa.dias['2026-12-20'].pago.n, 130) // ainda vale a leitura de agora há pouco
-  assert.deepEqual((await ver('de=2026-12-19&ate=2026-12-20', ana)).casas, {})
-  assert.equal((await ver('de=2026-01-01&ate=2026-12-20')).status, 400)
-})
-
 test('ordem das centrais: cada aparelho tem a sua, central nova vai para o fim', async t => {
   const { c, dono, ana, g } = await equipe(t)
   const ids = e => e.casas.map(x => x.id)

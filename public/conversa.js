@@ -13,7 +13,7 @@ async function abrirConversa(c, id, quem) {
   const esta = falando = { casa: c, id: String(id), quem: quem || 'Cliente', dados: null, mensagens: new Map(), saindo: [], nos: new Map(), indo: false }
   $('#conversaIcone').replaceChildren(marcaDe(c))
   campoResposta.value = rascunhos.get(`${c.id}|${id}`) || ''
-  esta.pronta = null
+  semCerteza()
   falas.replaceChildren(el('p', { className: 'buscando', textContent: 'Abrindo…' }))
   $('#conversaErro').textContent = ''
   desenharTopo()
@@ -58,9 +58,45 @@ function desenharTopo(aviso) {
   $('#conversaCasa').classList.toggle('avisando', !!aviso)
   campoResposta.placeholder = `Responder ${x.quem.length > 20 ? `${x.quem.slice(0, 19)}…` : x.quem}`
   campoResposta.setAttribute('aria-label', `Responder ${x.quem} na ${x.casa.nome}`)
+  acertarSituar()
   acertarEnviar()
 }
 const acertarEnviar = () => { $('#formResposta button').disabled = !falando?.dados || !campoResposta.value.trim() }
+
+// ---- resolver e reabrir ----
+let certeza = 0 // resolver pede um segundo toque
+function acertarSituar() {
+  const x = falando
+  const b = $('#situar')
+  b.hidden = !x?.dados
+  if (b.hidden) return
+  const { resolvida } = x.dados
+  b.textContent = resolvida ? 'Reabrir' : certeza ? 'Confirmar' : 'Resolver'
+  b.classList.toggle('certeza', !!certeza && !resolvida)
+  b.setAttribute('aria-label', `${b.textContent}: conversa de ${x.quem}`)
+  b.disabled = !!x.situando
+}
+function semCerteza() { clearTimeout(certeza); certeza = 0; acertarSituar() }
+$('#situar').onclick = async () => {
+  const x = falando
+  if (!x?.dados || x.situando || x.indo) return
+  const fechar = !x.dados.resolvida
+  if (fechar && !certeza) { certeza = setTimeout(semCerteza, 4000); return acertarSituar() }
+  x.situando = true
+  semCerteza()
+  $('#conversaErro').textContent = ''
+  let erro = null
+  let r = null
+  try { r = await pedir(`${rotaDe(x)}/${fechar ? 'resolver' : 'reabrir'}`, { marca: x.dados.marca, visto: Math.max(0, ...x.mensagens.keys()) }) } catch (e) { erro = e }
+  x.situando = false
+  const conversa = r?.conversa || erro?.corpo?.conversa
+  if (falando !== x) { if (erro) recado(`${x.quem}: ${erro.message}`); return }
+  if (conversa) receberConversa(x, conversa)
+  if (erro) $('#conversaErro').textContent = erro.message
+  else recado(fechar ? 'Conversa resolvida.' : 'Conversa reaberta.')
+  acertarSituar()
+  atualizar()
+}
 
 // ---- as falas ----
 const noFim = () => falas.scrollHeight - falas.scrollTop - falas.clientHeight < 80
@@ -98,7 +134,8 @@ function desenharFalas(inicio) {
     nos.push(v.no)
     return v.no
   }
-  if (x.maisAntigas) por('antes', '', () => el('button', { type: 'button', className: 'texto', textContent: 'Ver anteriores', onclick: buscarAntigas }))
+  if (x.maisAntigas) por('antes', '', () => el('button', { type: 'button', className: 'texto', textContent: 'Ver anteriores', onclick: () => buscarAntigas() }))
+  else if (lista.length) por('comeco', '', () => el('p', { className: 'diaFala', textContent: 'Começo da conversa' }))
   let ultimoDia = ''
   let anterior = null
   const minhaUltima = lista.findLast(m => m.de === 'equipe')
@@ -142,10 +179,13 @@ function marcarVisto(no, m, ultima) {
   q.replaceChildren(horaDe(m.em), ultima ? ` · ${m.visto ? `Visto ${dia(m.visto) === dia(m.em) ? 'às' : dia(m.visto).toLowerCase() + ', às'} ${horaDe(m.visto)}` : 'Enviada'}` : '', s)
   if (!ultima) q.append(el('span', { className: 'soLeitor', textContent: m.visto ? 'Vista' : 'Enviada' }))
 }
-async function buscarAntigas(e) {
+// Subiu até o alto: o histórico continua sozinho, até a primeira mensagem.
+async function buscarAntigas() {
   const x = falando
-  const botao = e.currentTarget
-  botao.disabled = true
+  if (!x?.maisAntigas || x.subindo) return
+  x.subindo = true
+  const botao = x.nos.get('antes')?.no
+  if (botao) botao.textContent = 'Buscando…'
   const antes = Math.min(...x.mensagens.keys())
   try {
     const d = await pedir(`${rotaDe(x)}?antes=${antes}`)
@@ -155,10 +195,14 @@ async function buscarAntigas(e) {
     x.maisAntigas = d.maisAntigas && d.mensagens.length > 0
     desenharFalas()
     falas.scrollTop = falas.scrollHeight - doFim // o que estava na tela continua no lugar
-  } catch (err) { recado(err.message) }
-  botao.disabled = false
+  } catch (err) { if (falando === x) recado(err.message) }
+  x.subindo = false
+  if (botao) botao.textContent = 'Ver anteriores'
 }
-falas.addEventListener('scroll', () => { if (noFim()) $('#falaNova').hidden = true }, { passive: true })
+falas.addEventListener('scroll', () => {
+  if (noFim()) $('#falaNova').hidden = true
+  else if (falas.scrollTop < 160) buscarAntigas()
+}, { passive: true })
 $('#falaNova').onclick = () => descer(true)
 // O teclado subiu ou o campo cresceu: quem estava lendo o fim continua no fim.
 let eraFim = true
@@ -239,6 +283,7 @@ $('#janelaConversa').addEventListener('saindo', () => {
   const qual = `${falando.casa.id}|${falando.id}`
   campoResposta.value.trim() ? rascunhos.set(qual, campoResposta.value) : rascunhos.delete(qual)
   falando = null
+  semCerteza()
   campoResposta.blur()
   atualizar()
   if ($('#janelaConversas').open) buscarConversas()
@@ -354,20 +399,30 @@ janelaImagem.addEventListener('close', () => { imagemGrande.onerror = null; imag
 let filtroConversas = 'todas'
 let buscaAtual = 0
 let esperaBusca
-async function buscarConversas() {
+let conversasNaTela = new Map()
+let paginaConversas = 1
+async function buscarConversas(continuar) {
   const esta = ++buscaAtual
+  const pagina = continuar === true ? paginaConversas + 1 : 1
   $('#conversasFiltro').replaceChildren(...[['todas', 'Todas'], ['esperando', 'Esperando resposta']].map(([f, nome]) => ficha(nome, f === filtroConversas, () => { filtroConversas = f; buscarConversas() })))
+  $('#conversasMais').disabled = true
   try {
-    const r = await pedir(`/api/conversas?filtro=${filtroConversas}&q=${encodeURIComponent($('#conversasBusca').value.trim())}`)
+    const r = await pedir(`/api/conversas?filtro=${filtroConversas}&pagina=${pagina}&q=${encodeURIComponent($('#conversasBusca').value.trim())}`)
     if (esta !== buscaAtual) return
     const visiveis = new Map(naVista().map(c => [c.id, c]))
-    const linhas = r.conversas.filter(x => visiveis.has(x.casa))
+    paginaConversas = pagina
+    if (pagina === 1) conversasNaTela = new Map()
+    for (const x of r.conversas) conversasNaTela.set(`${x.casa}|${x.id}`, x)
+    const linhas = [...conversasNaTela.values()].filter(x => visiveis.has(x.casa)).sort((a, b) => b.em - a.em)
+    $('#conversasMais').hidden = !r.mais
     $('#conversasLista').replaceChildren(...linhas.map(x => linhaConversa(x, visiveis.get(x.casa))))
     $('#conversasAviso').textContent = [!linhas.length && 'Nenhuma conversa aqui.', r.faltou.length && `Sem resposta: ${r.faltou.join(', ')}.`].filter(Boolean).join(' ')
   } catch (e) { if (esta === buscaAtual) $('#conversasAviso').textContent = e.message }
+  if (esta === buscaAtual) $('#conversasMais').disabled = false
 }
+$('#conversasMais').onclick = () => buscarConversas(true)
 function linhaConversa(x, c) {
-  const previa = `${x.de === 'cliente' ? '' : x.de === 'equipe' ? 'Equipe: ' : 'Aviso: '}${x.previa || 'Imagem'}`
+  const previa = `${x.resolvida ? 'Resolvida · ' : ''}${x.de === 'cliente' ? '' : x.de === 'equipe' ? 'Equipe: ' : 'Aviso: '}${x.previa || 'Imagem'}`
   const l = el('button', { type: 'button', className: `item${x.esperando ? ' espera' : ''}`, onclick: () => abrirConversa(c, x.id, x.quem) }, marcaDe(c),
     el('span', { className: 'info' }, el('strong', { textContent: x.quem }), el('small', { className: 'umaLinha', textContent: previa })),
     el('time', { textContent: x.em ? espera(Date.now() - x.em) : '' }, ...(x.novas ? [el('b', { className: 'novas', textContent: x.novas })] : [])))
@@ -378,6 +433,7 @@ $('.verConversas').onclick = () => {
   $('#conversasBusca').value = ''
   $('#conversasAviso').textContent = 'Buscando…'
   $('#conversasLista').replaceChildren()
+  $('#conversasMais').hidden = true
   $('#janelaConversas').showModal()
   buscarConversas()
 }

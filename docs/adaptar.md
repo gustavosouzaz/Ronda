@@ -62,7 +62,9 @@ As listas são paginadas com `pagina` (começa em 1) e trazem `total`.
 
 Pagamento confirmado há mais de 30 minutos nunca vira aviso, para não avisar de coisa antiga.
 
-**Pedidos decididos** (opcional, para o relatório): a mesma lista com `status=pago`, `recusado` ou `falhou`, do pedido mais novo para o mais antigo. Usa `valor`, `status`, `created_at` e `decidido_em`. Sem isso, o relatório mostra os saques que saíram da fila.
+**Registro de auditoria** (opcional, para o relatório): o formato está em `lib/feitos.js`. Sem ele, o relatório conta só o que foi feito pelo Ronda.
+
+**Pedidos decididos** (opcional, para o valor no relatório): a mesma lista com `status=pago`, `recusado` ou `falhou`, do pedido mais novo para o mais antigo. Usa `valor`, `status`, `created_at` e `decidido_em`.
 
 **Detalhe e resposta de um pedido** (opcionais): o formato e o que é conferido antes de enviar estão em `lib/saques.js`, `lib/painel.js` e `lib/decidir.js`. Se faltar algum campo, o Ronda não envia.
 

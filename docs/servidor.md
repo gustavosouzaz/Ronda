@@ -191,9 +191,24 @@ O que o Ronda confere antes de enviar:
 3. Registra que vai enviar e envia uma vez só, mesmo com toque duplo ou internet ruim.
 4. Procura a mensagem na conversa. Se não achar, avisa que ficou sem confirmação e não tenta de novo sozinho.
 
-O Ronda só consegue responder uma conversa que já existe. Envio em massa, conversa nova, encerrar e reabrir ficam bloqueados no código (`lib/painel.js`). Enviar imagem também é só pelo painel.
+**Histórico:** a conversa vem inteira do painel. É só rolar para cima, até o começo. Vale também para as já respondidas.
+
+**Mensagem nova para um cliente antigo:** procure por ele em **Conversas** e escreva, mesmo que a conversa esteja resolvida.
+
+**Resolver** pede um segundo toque, e **Reabrir** desfaz. Se o cliente mandou algo que ainda não está na sua tela, o Ronda para e mostra antes de resolver.
+
+Envio em massa não existe no Ronda: fica bloqueado no código (`lib/painel.js`), junto com qualquer outra ação do painel. Começar conversa com quem nunca escreveu e enviar imagem são só pelo painel.
 
 Quem responde é a conta com login próprio na central, porque o painel mostra o nome dela para a equipe.
+
+## Relatório
+
+Mostra **só o que a própria conta fez**, em cada central e somado: pedidos aprovados e recusados com o valor, clientes respondidos e conversas resolvidas. Hoje, ontem, os dois dias anteriores ou um período de até 3 meses.
+
+A conta vem do registro de auditoria de cada painel, filtrado pelo login da pessoa. Entra o que ela fez pelo Ronda e pelo painel. O que o resto da equipe fez não entra.
+
+- Central que não responde fica com a última leitura, e o relatório avisa.
+- Login sem acesso à auditoria: vale só o que foi feito pelo Ronda, e o relatório avisa.
 
 ## Amigos
 

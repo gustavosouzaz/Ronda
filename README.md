@@ -29,6 +29,7 @@ Um app web instalado na Tela de Início do iPhone ou do Android. Avisa com o cel
 
 - **Aviso que se resolve sozinho.** Resolveu no painel? A notificação e o número no ícone somem em segundos.
 - **Conversa sem trocar de app.** Responda o cliente, abra as imagens que ele mandou e veja quando ele leu. As mensagens prontas têm mais de um jeito de falar. [Como funciona](docs/servidor.md#responder-clientes).
+- **Relatório seu.** Só o que você fez, em cada central e somado, por dia ou período.
 - **Pedidos sem sair da fila.** Aceite ou recuse um de cada vez, sempre com o desbloqueio do aparelho. [Como funciona](docs/servidor.md#responder-pedidos).
 - **Uma conta por atendente.** Centrais, logins e avisos de cada um, separados. [Como criar](docs/servidor.md#contas-cada-atendente-com-o-próprio-login-nas-casas).
 - **Amigos.** Quem mais usa o mesmo Ronda, com foto, status e as centrais em comum. [O que cada um vê](docs/servidor.md#amigos).
@@ -123,11 +124,12 @@ lib/entrada.js       entrada universal: outro sistema manda o que ficou pendente
 lib/pessoas.js       pessoas, senhas e aparelhos conectados
 lib/amigos.js        o que uma conta mostra para as outras: nome, foto, status e centrais em comum
 lib/decidir.js       responder um pedido: conferências, trava de envio único e registro
-lib/conversas.js     responder um cliente: confere a pessoa, trava de envio único e confirmação no painel
+lib/conversas.js     responder, resolver e reabrir: confere a pessoa, trava de envio único e confirmação no painel
 lib/imagem.js        busca a imagem que o cliente mandou, com limites, para abrir dentro do app
 lib/prontas.js       mensagens prontas, com mais de um jeito de falar
 lib/digital.js       desbloqueio do aparelho (WebAuthn), conferido no servidor
-lib/saques.js        detalhe de um pedido e contas do relatório (só leitura)
+lib/saques.js        detalhe de um pedido e os últimos do mesmo cliente (só leitura)
+lib/feitos.js        relatório: o que a própria conta fez, pelo registro do painel (só leitura)
 lib/marca.js         nome e ícone oficiais da central, lidos do site
 server.js            servidor HTTP, API, push e regras dos avisos
 public/              app web do servidor (HTML, CSS e JS sem framework) e service worker

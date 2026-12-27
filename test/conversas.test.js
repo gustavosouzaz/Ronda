@@ -34,7 +34,8 @@ test('a trava só deixa sair uma resposta exata, para uma conversa exata', async
   const M = '/api/admin/mensagens'
   for (const rota of [M, `${M}/`, `${M}/massa`, `${M}/jogadores`, `${M}/0`, `${M}/01`, `${M}/-1`, `${M}/1.5`, `${M}/1e3`, `${M}/12/`, `${M}/12?x=1`, `${M}/12#a`, `${M}/12/../massa`, `${M}/%6dassa`, `${M}/12%2f..%2fmassa`, `${M}/12 `, `${M}/12\n`, `${M}/1234567890123456`, `${M}//12`, '/api/admin/chat/12', '/api/admin/suporte/12', '/api/admin/suporte/anexo', '/api/admin/clientes/12/mensagens', '/api/conta/mensagens', '/API/admin/mensagens/12']) await tenta(rota, { method: 'POST', body: bom })
   for (const method of ['PATCH', 'PUT', 'DELETE', 'post', 'HEAD', 'OPTIONS']) await tenta(`${M}/12`, { method, body: bom })
-  await tenta(`${M}/12`, { method: 'PATCH', body: '{"status":"fechada"}' })
+  for (const rota of [M, `${M}/`, `${M}/massa`, `${M}/12/`, `${M}/12?x=1`, `/api/admin/saques/${crypto.randomUUID()}`, '/api/admin/clientes/12', '/api/admin/suporte/12']) await tenta(rota, { method: 'PATCH', body: '{"status":"fechada"}' })
+  for (const body of [undefined, '', '{}', '{"status":"excluida"}', '{"status":"fechada","x":1}', '{ "status":"fechada"}', '{"status":"FECHADA"}', bom, '{"acao":"aprovar"}']) await tenta(`${M}/12`, { method: 'PATCH', body })
   for (const body of [undefined, '', '{}', '[]', 'null', '"oi"', '{"texto":""}', '{"texto":" "}', '{"texto":" oi"}', '{"texto":"oi","anexos":[]}', '{"texto":"oi","userId":"1"}', '{"segmento":"todos","assunto":"x","texto":"oi"}', '{ "texto":"oi"}', '{"texto":"a","texto":"oi"}', '{"texto":1}', '{"texto":"\\u200b"}', '{"texto":"\\u202eoi"}', JSON.stringify({ texto: 'a'.repeat(2001) }), '{"status":"fechada"}', '{"acao":"aprovar"}']) await tenta(`${M}/12`, { method: 'POST', body })
   // Os corpos não se misturam entre saque e mensagem.
   await tenta(`/api/admin/saques/${crypto.randomUUID()}`, { method: 'POST', body: bom })
@@ -253,6 +254,52 @@ test('texto inválido, enxurrada e casa sem conexão param antes do painel', asy
   assert.equal(c.p.escritas, 20)
 })
 
+// ---- resolver, reabrir e histórico ----
+test('resolver e reabrir: só a conversa da tela, conferindo a pessoa e sem atropelar mensagem nova', async t => {
+  const c = await pronto(t)
+  c.p.novaConversa(12, 'maria')
+  c.p.novaConversa(13, 'joao')
+  const antes = structuredClone(c.p.chats[13])
+  const v = await c.abrir(12)
+  const joao = await c.abrir(13)
+  const visto = v.mensagens.at(-1).id
+  const fazer = (id, o, x) => c.pedir(`/api/casas/casa/conversa/${id}/${o}`, { marca: v.marca, visto, ...x }, EU)
+  for (const x of [{ marca: joao.marca }, { marca: '' }, { marca: null }, { visto: 'x' }, { visto: -1 }]) assert.equal((await fazer(12, 'resolver', x)).status, 409)
+  assert.equal((await fazer(13, 'resolver')).status, 409) // tela da Maria, número do João
+  c.p.escrever(12, 'jogador', 'espera, mais uma coisa')
+  const r0 = await fazer(12, 'resolver')
+  assert.deepEqual([r0.status, /mandou outra mensagem/.test(r0.erro), r0.conversa.mensagens.at(-1).texto], [409, true, 'espera, mais uma coisa'])
+  assert.equal(c.p.escritas, 0)
+  const r = await fazer(12, 'resolver', { visto: 99999 })
+  assert.deepEqual([r.status, r.conversa.resolvida, c.p.chats[12].conversa.status], [200, true, 'fechada'])
+  assert.deepEqual(c.p.posts, [{ metodo: 'PATCH', rota: '/api/admin/mensagens/12', corpo: '{"status":"fechada"}', tipo: 'application/json' }])
+  assert.equal((await fazer(12, 'resolver', { visto: 99999 })).status, 200) // já estava: não manda de novo
+  assert.equal(c.p.escritas, 1)
+  assert.equal((await fazer(12, 'reabrir')).conversa.resolvida, false)
+  assert.deepEqual([c.p.escritas, c.p.posts[1].corpo], [2, '{"status":"aberta"}'])
+  c.p.situar = () => ({ status: 200, corpo: { ok: true } }) // disse que sim, mas não mudou
+  assert.match((await fazer(12, 'resolver', { visto: 99999 })).erro, /Não resolveu/)
+  // Conversa resolvida continua aberta para uma mensagem nova minha.
+  c.p.situar = null
+  await fazer(12, 'resolver', { visto: 99999 })
+  assert.equal((await c.responder(12, 'Oi! Deu tudo certo por aí?')).fim, 'enviada')
+  assert.deepEqual(c.p.chats[13].conversa, antes.conversa)
+})
+
+test('lista de conversas vai até o fim, sem abrir nenhuma', async t => {
+  const c = await pronto(t)
+  for (let i = 1; i <= 47; i++) { c.p.novaConversa(i, `cliente${i}`); c.p.escrever(i, 'admin', 'ok') }
+  const vistos = new Set()
+  let pagina = 1
+  for (let mais = true; mais; pagina++) {
+    const r = await c.pedir(`/api/conversas?filtro=todas&pagina=${pagina}`, null, EU)
+    for (const x of r.conversas) vistos.add(x.id)
+    mais = r.mais
+  }
+  assert.deepEqual([vistos.size, pagina, c.p.abertas.length], [47, 4, 0])
+  for (const p of ['0', '-1', 'x', '1e9', '']) assert.equal((await c.pedir(`/api/conversas?pagina=${p}`, null, EU)).status, 200)
+})
+
 // ---- quem pode ----
 test('sem entrar, de outro site, pessoa sem conta própria e casa desligada não leem nem respondem', async t => {
   const c = await pronto(t)
@@ -280,8 +327,8 @@ test('sem entrar, de outro site, pessoa sem conta própria e casa desligada não
   assert.equal((await c.enviar(12, x)).status, 403)
   assert.deepEqual([c.p.abertas, c.p.escritas], [[], 0])
   await c.pedir('/api/ajustes', { mensagem: true }, EU)
-  for (const r of ['/api/casas/outra/conversa/12', '/api/casas/casa/conversa/abc', '/api/casas/casa/conversa/massa', '/api/casas/casa/conversa/12/resolver']) assert.ok([404].includes((await c.pedir(r, null, EU)).status), r)
-  for (const r of ['massa', '12/resolver', '12', 'massa/enviar']) assert.equal((await c.pedir(`/api/casas/casa/conversa/${r}`, x, EU)).status, 404, r)
+  for (const r of ['/api/casas/outra/conversa/12', '/api/casas/casa/conversa/abc', '/api/casas/casa/conversa/massa', '/api/casas/casa/conversa/12/resolver', '/api/casas/casa/conversa/12/reabrir']) assert.ok([404].includes((await c.pedir(r, null, EU)).status), r)
+  for (const r of ['massa', '12/excluir', '12', 'massa/enviar', 'massa/resolver']) assert.equal((await c.pedir(`/api/casas/casa/conversa/${r}`, x, EU)).status, 404, r)
   assert.equal(c.p.escritas, 0)
 })
 

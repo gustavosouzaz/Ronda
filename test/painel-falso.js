@@ -3,7 +3,7 @@ const http = require('node:http')
 const crypto = require('node:crypto')
 const ICONE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#0a7d5a"/><circle cx="5" cy="5" r="2.6" fill="#ffd23c"/></svg>'
 function painelFalso({ nome = 'Casa Falsa', icone = ICONE } = {}) {
-  const p = { conversas: [], saques: [], depositos: [], decididos: [], detalhe: null, fichas: {}, aprovar: null, posts: [], atraso: 0, sessaoValida: true, forcar: 0, escritas: 0, csrfOk: true, chats: {}, responder: null, abertas: [], imagens: {}, imagensPedidas: [] }
+  const p = { conversas: [], saques: [], depositos: [], decididos: [], detalhe: null, fichas: {}, aprovar: null, posts: [], atraso: 0, sessaoValida: true, forcar: 0, escritas: 0, csrfOk: true, chats: {}, responder: null, abertas: [], imagens: {}, imagensPedidas: [], auditoria: [], semAuditoria: false, consultas: [] }
   const s = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x')
     const json = (st, b, h = {}) => { res.writeHead(st, { 'content-type': 'application/json', ...h }); res.end(JSON.stringify(b)) }
@@ -38,9 +38,18 @@ function painelFalso({ nome = 'Casa Falsa', icone = ICONE } = {}) {
     if (p.forcar) return json(p.forcar, { error: 'x' }, p.forcar === 301 ? { location: 'https://outro.example/admin' } : {})
     if (!p.sessaoValida || !cookie.includes('session-token=SESSAO')) return json(403, { error: 'Acesso negado' })
     if (p.atraso) await new Promise(ok => setTimeout(ok, p.atraso))
-    if (u.pathname === '/api/auth/session') return json(200, { user: {} }, { 'set-cookie': ['next-auth.session-token=SESSAO2; Path=/; HttpOnly'] })
+    if (u.pathname === '/api/auth/session') return json(200, { user: { id: 'id-da-ana', username: 'ana', role: 'admin' } }, { 'set-cookie': ['next-auth.session-token=SESSAO2; Path=/; HttpOnly'] })
     if (u.pathname === '/api/admin/resumo') return json(200, {})
     const pag = Number(u.searchParams.get('pagina') || 1)
+    // Registro de quem fez o quê, do mais novo para o mais antigo, com os filtros do painel de verdade.
+    if (u.pathname === '/api/admin/auditoria') {
+      p.consultas.push(u.search)
+      if (p.semAuditoria) return json(403, { error: 'Acesso negado' })
+      const q = k => u.searchParams.get(k)
+      const dia = e => new Date(e.created_at).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
+      const l = p.auditoria.filter(e => p.semFiltro || ((!q('ator') || e.ator === q('ator')) && (!q('acao') || e.acao === q('acao')) && (!q('de') || dia(e) >= q('de')) && (!q('ate') || dia(e) <= q('ate')))).sort((a, b) => b.created_at.localeCompare(a.created_at))
+      return json(200, { eventos: l.slice((pag - 1) * 50, pag * 50), total: l.length, pagina: pag, porPagina: 50 })
+    }
     const fatia = (l, n) => l.slice((pag - 1) * n, pag * n)
     if (u.pathname === '/api/admin/mensagens' && req.method === 'GET') {
       const q = (u.searchParams.get('q') || '').toLowerCase()
@@ -60,8 +69,15 @@ function painelFalso({ nome = 'Casa Falsa', icone = ICONE } = {}) {
         for (const m of c.mensagens) if (m.autor === 'jogador' && !m.lida_em) m.lida_em = new Date().toISOString()
         return json(200, { conversa: c.conversa, mensagens: ate.slice(-30), maisAntigas: ate.length > 30, imagens: 3 })
       }
-      if (req.method === 'PATCH') { c.conversa.status = JSON.parse(corpo).status; return json(200, { ok: true }) }
-      const entrega = () => { p.escrever(chat[1], 'admin', JSON.parse(corpo).texto, { admin_nome: 'ana' }); return { status: 200, corpo: { ok: true } } }
+      if (req.method === 'PATCH') {
+        const { status } = JSON.parse(corpo)
+        if (p.situar) { const x = p.situar(c, status); if (x) return json(x.status, x.corpo) }
+        Object.assign(c.conversa, { status, ...(status === 'fechada' && { aguardando_desde: null }) })
+        p.conversas = p.conversas.filter(l => status !== 'fechada' || l.id !== c.conversa.id)
+        if (status === 'fechada') p.fez('conversa_fechada', c.conversa.user_id, { conversa: c.conversa.id })
+        return json(200, { ok: true })
+      }
+      const entrega = () => { p.escrever(chat[1], 'admin', JSON.parse(corpo).texto, { admin_nome: 'ana' }); p.fez('mensagem_enviada', c.conversa.user_id, { conversa: c.conversa.id }); return { status: 200, corpo: { ok: true } } }
       const x = p.responder ? await p.responder({ c, entrega, res, corpo }) : entrega()
       return x === 'mudo' ? undefined : json(x.status, x.corpo)
     }
@@ -80,6 +96,7 @@ function painelFalso({ nome = 'Casa Falsa', icone = ICONE } = {}) {
         if (pedido.acao === 'recusar' && !pedido.motivo) return { status: 400, corpo: { error: 'Informe o motivo' } }
         Object.assign(ficha.saque, { status: pedido.acao === 'aprovar' ? 'processando' : 'recusado', motivo: pedido.motivo || null, decidido_em: new Date().toISOString(), decidido_por_nome: 'ana' })
         p.saques = p.saques.filter(x => x.id !== ficha.saque.id)
+        p.fez(pedido.acao === 'aprovar' ? 'saque_aprovado' : 'saque_recusado', ficha.saque.id)
         return { status: 200, corpo: { saque: { id: ficha.saque.id, status: ficha.saque.status, motivo: ficha.saque.motivo } } }
       }
       const x = p.aprovar ? await p.aprovar({ ficha, aprova, res }) : aprova()
@@ -88,6 +105,8 @@ function painelFalso({ nome = 'Casa Falsa', icone = ICONE } = {}) {
     if (u.pathname.startsWith('/api/admin/saques/') && p.detalhe) return json(200, p.detalhe(u.pathname.split('/').pop()))
     json(404, {})
   })
+  let evento = 0
+  p.fez = (acao, alvo, detalhes = null, em = new Date().toISOString(), ator = 'id-da-ana') => p.auditoria.push({ id: String(++evento), ator, ator_nome: ator, acao, alvo_tipo: '', alvo_id: alvo, detalhes, created_at: em, alvo_nome: null })
   // Põe um saque na fila, com o detalhe no formato real do painel.
   p.novoSaque = (valor = '120.00', { saque = {}, jogador = {}, sinais = [] } = {}) => {
     const id = crypto.randomUUID()
