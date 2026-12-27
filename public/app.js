@@ -761,7 +761,7 @@ function desarmar() {
   $('#sairApp span').textContent = 'Sair deste aparelho'
   $('#pessoaSenha span').textContent = 'Gerar senha nova'
   $('#pessoaRemover span').textContent = 'Remover pessoa'
-  $('#contaSenha b').textContent = 'Gerar senha nova'
+  $('#contaSenha b').textContent = 'Dar senha provisória'
   $('#contaRemover b').textContent = 'Remover conta'
   $('#digitalRemover span').textContent = 'Pedir a senha de novo'
   $('#desligarOutros').textContent = 'Desconectar todos os outros'
@@ -1132,7 +1132,9 @@ function abrirConta(id) {
   $('#contaNome').value = k?.nome || ''
   $('#contaUsuario').value = k?.usuario || ''
   $('#contaOpcoes').hidden = !k
-  $('#contaNota').hidden = !!k
+  $('#contaNota').hidden = $('#contaNova').hidden = !!k
+  $('#contaPrimeira').value = $('#contaOutra').value = ''
+  $('#contaOpcoes .erro').textContent = ''
   desarmar()
   $('#janelaConta').showModal()
 }
@@ -1141,23 +1143,26 @@ $('#formConta').onsubmit = async e => {
   e.preventDefault()
   $('#formConta .erro').textContent = ''
   try {
-    st = await pedir(contaAberta ? `/api/contas/${contaAberta}/editar` : '/api/contas', { nome: $('#contaNome').value, usuario: $('#contaUsuario').value })
+    st = await pedir(contaAberta ? `/api/contas/${contaAberta}/editar` : '/api/contas', { nome: $('#contaNome').value, usuario: $('#contaUsuario').value, ...(!contaAberta && { senha: $('#contaPrimeira').value }) })
     $('#janelaConta').close()
     desenhar()
-    if (st.senhaNova) mostrarAcesso('Conta criada')
+    if (st.senhaNova) mostrarAcesso('Conta criada', true)
     else { recado('Salvo.'); $('#janelaContas').showModal() }
   } catch (err) { $('#formConta .erro').textContent = err.message }
 }
 $('#contaSenha').onclick = async () => {
   if (!segundoToque('contaSenha', '#contaSenha b', 'Toque de novo para trocar')) return
-  if (await agir(`/api/contas/${contaAberta}/senha`, {})) { $('#janelaConta').close(); mostrarAcesso('Senha nova') }
+  $('#contaOpcoes .erro').textContent = ''
+  try { st = await pedir(`/api/contas/${contaAberta}/senha`, { senha: $('#contaOutra').value }) } catch (e) { $('#contaOpcoes .erro').textContent = e.message; return desarmar() }
+  desenhar()
+  $('#janelaConta').close()
+  mostrarAcesso('Senha provisória', true)
 }
 $('#contaRemover').onclick = async () => {
   if (!segundoToque('contaRemover', '#contaRemover b', 'Toque de novo para apagar')) return
   if (await agir(`/api/contas/${contaAberta}/remover`, {})) { $('#janelaConta').close(); recado('Conta removida.') }
 }
-// Primeiro acesso: a senha recebida só serve para criar a própria.
-let senhaRecebida = ''
+// Primeiro acesso: a senha provisória só serve para criar a própria.
 $('#janelaSenha').addEventListener('cancel', e => { if (st?.eu.trocar) e.preventDefault() })
 function pedirSenhaNova() {
   const j = $('#janelaSenha')
@@ -1172,13 +1177,18 @@ function prepararSenha(primeira) {
   $('#senhaNota').textContent = primeira ? 'Só você vai saber.' : 'Os outros aparelhos vão sair.'
   $('#formSenha .principal').textContent = primeira ? 'Criar' : 'Trocar'
   $('#janelaSenha .fechar').hidden = primeira
-  $('#senhaAtual').value = primeira ? senhaRecebida : ''
-  $('#senhaAtual').hidden = $('label[for=senhaAtual]').hidden = primeira && !!senhaRecebida
+  $('#senhaAtual').hidden = $('label[for=senhaAtual]').hidden = primeira
+  mostrarSenha(false)
 }
+function mostrarSenha(sim) {
+  $('#senhaNova').type = sim ? 'text' : 'password'
+  $('#verSenha').textContent = sim ? 'Esconder senha' : 'Mostrar senha'
+}
+$('#verSenha').onclick = () => mostrarSenha($('#senhaNova').type === 'password')
 
 // ---- acesso: pessoas, aparelhos e senha ----
 function desenharAcesso() {
-  $('#quemSou').textContent = st.eu.dono ? 'Você entrou com a senha do dono.' : `Você entrou como ${st.eu.nome} (${st.eu.usuario}).`
+  $('#quemSou').textContent = st.eu.dono ? 'Esta é a conta mestre.' : `Conta de ${st.eu.nome} (${st.eu.usuario}).`
   $('#abrirSenha').hidden = st.eu.dono
   $('#abrirContas').hidden = !st.contas
   $('#abrirPessoas').hidden = !st.pessoas
@@ -1231,9 +1241,9 @@ $('#formPessoa').onsubmit = async e => {
     else { recado('Salvo.'); $('#janelaPessoas').showModal() }
   } catch (err) { $('#formPessoa .erro').textContent = err.message }
 }
-function mostrarAcesso(titulo) {
+function mostrarAcesso(titulo, provisoria) {
   $('#acessoTitulo').textContent = titulo
-  $('#acessoTexto').textContent = `Ronda: ${location.origin}\nUsuário: ${st.usuarioNovo}\nSenha: ${st.senhaNova}`
+  $('#acessoTexto').textContent = `Ronda: ${location.origin}\nUsuário: ${st.usuarioNovo}\nSenha${provisoria ? ' provisória' : ''}: ${st.senhaNova}${provisoria ? '\nNo primeiro acesso você cria a sua.' : ''}`
   delete st.senhaNova // não fica na memória do app depois de mostrada
   $('#janelaAcesso').showModal()
 }
@@ -1274,7 +1284,7 @@ $('#abrirSenha').onclick = () => { $('#janelaAjustes').close(); prepararSenha(fa
 $('#formSenha').onsubmit = async e => {
   e.preventDefault()
   $('#formSenha .erro').textContent = ''
-  try { await pedir('/api/senha', { atual: $('#senhaAtual').value, nova: $('#senhaNova').value }); st.eu.trocar = false; senhaRecebida = ''; $('#janelaSenha').close(); $('#formSenha').reset(); recado('Senha salva.') } catch (err) { $('#formSenha .erro').textContent = err.message }
+  try { await pedir('/api/senha', { atual: $('#senhaAtual').value, nova: $('#senhaNova').value }); st.eu.trocar = false; $('#janelaSenha').close(); $('#formSenha').reset(); recado('Senha salva.') } catch (err) { $('#formSenha .erro').textContent = err.message }
 }
 $('#limparHistorico').onclick = async () => {
   if (!segundoToque('historico', '#limparHistorico span', 'Toque de novo para apagar')) return
@@ -1686,7 +1696,7 @@ $('#acesso').onsubmit = async e => {
   const erro = $('#acesso .erro')
   erro.textContent = ''
   botao.disabled = true
-  try { await pedir('/api/acesso', { usuario: $('#usuarioApp').value, senha: $('#senhaApp').value }); senhaRecebida = $('#senhaApp').value; $('#acesso').reset(); await iniciar() } catch (err) {
+  try { await pedir('/api/acesso', { usuario: $('#usuarioApp').value, senha: $('#senhaApp').value }); $('#acesso').reset(); await iniciar() } catch (err) {
     erro.textContent = err.message
     $('#senhaApp').classList.add('treme')
     $('#senhaApp').select()

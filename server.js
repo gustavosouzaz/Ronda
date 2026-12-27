@@ -28,6 +28,7 @@ const EMOJI = { mensagem: '💬', saque: '💰', deposito: '✅' }
 const MAX_CONTAS = 10 // cada conta consulta os painéis por conta própria
 const LIMITE = { quantos: 5, valor: 5000 } // saques de um cliente em 24 horas, para quem não ajustou o da casa. Só informa: quem decide é a pessoa
 const PEDIDO_MS = 120000 // tempo para confirmar um saque depois de aberto
+const PROVISORIA_MIN = 8 // senha que o dono escolhe para o primeiro acesso de uma conta
 const MAX_DIAS = 92 // contas por dia, sem dado de cliente
 const MAX_ABERTOS = 2200 // o push inteiro tem de caber em 4 KB
 const lerPublico = arquivo => fs.readFileSync(path.join(__dirname, 'public', arquivo))
@@ -581,10 +582,12 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       const p = conta || d.pessoas.find(x => x === eu)
       if (!p) return responder(400, { erro: 'Troque a SENHA_APP no Railway.' })
       if (!podeTentar(`senha:${p.id}`)) return responder(429, { erro: 'Muitas tentativas. Tente em 15 min.' })
-      if (!await conferirSenha(p, String(b.atual || '').slice(0, 200))) return responder(400, { erro: 'Senha atual incorreta.' })
+      // Primeiro acesso: acabou de entrar com a senha provisória, então só escolhe a nova.
+      const primeira = !!(conta && conta.trocar)
+      if (!primeira && !await conferirSenha(p, String(b.atual || '').slice(0, 200))) return responder(400, { erro: 'Senha atual incorreta.' })
       const nova = String(b.nova || '')
       if (nova.length < SENHA_MIN || nova.length > 200) return responder(400, { erro: `Use ${SENHA_MIN} caracteres ou mais.` })
-      if (nova === String(b.atual)) return responder(400, { erro: 'Escolha uma senha diferente.' })
+      if (await conferirSenha(p, nova)) return responder(400, { erro: 'Escolha uma senha diferente.' })
       Object.assign(p, await cifrarSenha(nova))
       delete p.trocar
       conta?.salvar()
@@ -672,6 +675,9 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       const k = mk[1] && d.contas.find(x => x.id === mk[1])
       if (mk[1] && !k) return responder(404, { erro: 'Essa conta já foi removida.' })
       let senhaMostrada = ''
+      // Provisória: o dono escolhe ou deixa vazio e o Ronda cria. Só serve para a pessoa criar a dela.
+      const provisoria = String(b.senha || '').trim()
+      if (mk[2] !== 'remover' && mk[2] !== 'editar' && provisoria && (provisoria.length < PROVISORIA_MIN || provisoria.length > 200)) return responder(400, { erro: `Senha provisória: ${PROVISORIA_MIN} caracteres ou mais.` })
       if (mk[2] === 'remover') {
         d.contas = d.contas.filter(x => x !== k)
         filhos.get(k.id)?.encerrar()
@@ -681,7 +687,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
         fs.rmSync(path.join(pasta, 'contas', k.id), { recursive: true, force: true })
       } else if (mk[2] === 'senha') {
         if (!filhos.has(k.id)) return responder(500, { erro: 'Conta com problema. Remova e crie de novo.' })
-        senhaMostrada = senhaNova()
+        senhaMostrada = provisoria || senhaNova()
         Object.assign(k, await cifrarSenha(senhaMostrada), { trocar: true })
         filhos.get(k.id)?.interno.zerarAcessos()
       } else {
@@ -691,7 +697,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
         if (k) Object.assign(k, { nome, usuario })
         else {
           if (d.contas.length >= MAX_CONTAS) return responder(400, { erro: `Limite de ${MAX_CONTAS} contas.` })
-          senhaMostrada = senhaNova()
+          senhaMostrada = provisoria || senhaNova()
           const nova = { id: `k${Date.now()}${crypto.randomInt(1000)}`, nome, usuario, sorteio: crypto.randomBytes(32).toString('base64url'), trocar: true, ...await cifrarSenha(senhaMostrada) }
           if ([...d.pessoas, ...d.contas].some(x => x.usuario === usuario)) return responder(400, { erro: 'Esse usuário já existe.' })
           d.contas.push(ligarConta(nova))

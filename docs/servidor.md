@@ -126,13 +126,14 @@ Os nomes não diferenciam maiúscula, hífen ou sublinhado: `Secret-Key`, `SECRE
 
 Use quando cada pessoa tem o próprio usuário no painel. Cada conta é um Ronda separado, no mesmo servidor.
 
-1. **Ajustes › Contas › Criar conta**. Mande para a pessoa o texto que aparece.
-2. Ela abre o mesmo endereço, instala no celular, entra e cria a própria senha.
+1. **Ajustes › Contas › Criar conta**. Escolha o usuário e uma senha provisória de 8 letras ou mais, ou deixe vazio e o Ronda cria uma. Mande para a pessoa o texto que aparece.
+2. Ela abre o mesmo endereço, instala no celular, entra e cria a própria senha. A provisória deixa de valer.
 3. As suas casas já estão na lista dela, sem login. Ela entra em cada uma com o usuário dela.
 
 - **Nada se mistura:** casas, sessões, avisos, histórico, relatório e aprovações são de cada conta, em pastas diferentes e com chaves diferentes.
 - **O que o dono vê:** nome, usuário e último uso. Mais nada.
-- **Gerar senha nova** tira a pessoa de todos os aparelhos e de todas as casas. Assim, quem gera a senha não consegue agir no painel no nome dela.
+- **Conta mestre:** é a do dono, que entra com a `SENHA_APP`. Só ela cria contas, muda nome e usuário, dá outra senha provisória e remove.
+- **Dar outra senha provisória** tira a pessoa de todos os aparelhos e de todas as casas. Assim, quem gera a senha não consegue agir no painel no nome dela.
 - **Remover conta** apaga tudo o que é dela.
 - Limite de 10 contas. Cada uma consulta as casas por conta própria, então o movimento nos painéis cresce junto.
 - Quem hospeda guarda as sessões, cifradas, de todas as contas, e tem a chave do servidor. Combine isso com a equipe.

@@ -286,11 +286,16 @@
     <input id="contaNome" maxlength="40" autocomplete="off" enterkeyhint="next">
     <label for="contaUsuario">Usuário</label>
     <input id="contaUsuario" maxlength="30" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ana.souza" enterkeyhint="done">
+    <div id="contaNova"><label for="contaPrimeira">Senha provisória</label>
+    <input id="contaPrimeira" maxlength="200" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Vazio: o Ronda cria uma" enterkeyhint="done"></div>
     <p class="erro" role="alert"></p>
     <button class="principal">Salvar</button>
-    <p class="nota" id="contaNota">Já vem com as suas casas, sem login.</p>
+    <p class="nota" id="contaNota">No primeiro acesso, a pessoa cria a senha dela.</p>
   </form>
   <div id="contaOpcoes" class="lista">
+    <label for="contaOutra">Esqueceu a senha? Dê uma provisória</label>
+    <input id="contaOutra" maxlength="200" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Vazio: o Ronda cria uma" enterkeyhint="done">
+    <p class="erro" role="alert"></p>
     <button id="contaSenha" type="button" class="linha"><span><b></b><small>A pessoa entra de novo em tudo</small></span></button>
     <button id="contaRemover" type="button" class="linha perigo"><span><b></b><small>Apaga tudo o que é dela</small></span></button>
   </div>
@@ -320,6 +325,7 @@
     <input id="senhaAtual" type="password" autocomplete="current-password" enterkeyhint="next">
     <label for="senhaNova">Senha nova, com 12 caracteres ou mais</label>
     <input id="senhaNova" type="password" autocomplete="new-password" enterkeyhint="done">
+    <button id="verSenha" type="button" class="texto">Mostrar senha</button>
     <p class="erro" role="alert"></p>
     <button class="principal">Trocar</button>
     <p class="nota" id="senhaNota">Os outros aparelhos vão sair.</p>
