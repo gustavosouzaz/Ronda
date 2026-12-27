@@ -76,9 +76,10 @@ function procurarVersao() {
 }
 
 // ---- abertura: fica até a primeira tela estar pronta, e pelo menos o tempo do desenho ----
-const ABERTURA_MS = 1700
+const ABERTURA_MS = 1100
 const abriuEm = performance.now()
 let abertura = $('#abertura')
+for (const a of abertura.getAnimations({ subtree: true })) a.playbackRate = 1.55 // o desenho cabe no tempo novo
 if (acabouDeAtualizar) { abertura.remove(); abertura = null }
 const esperaAbertura = setTimeout(() => abertura?.classList.add('espera'), ABERTURA_MS) // servidor lento: o ponto continua a ronda
 function terminarAbertura() {
@@ -511,7 +512,7 @@ function linhaResolvida(f, c) {
 }
 function desenharTempo() {
   if (!st || decidindo) return // atrás da janela de decidir a fila espera: muda à vista, quando a janela desce
-  buscarFeitos()
+  buscarPeriodo()
   const casas = new Map(naVista().map(c => [c.id, c]))
   const todos = st.fila.filter(f => casas.has(f.casa))
   const jaForam = st.recentes.filter(r => casas.has(r.casa))
@@ -520,7 +521,7 @@ function desenharTempo() {
   const doTipo = f => !filtroFila || f.tipo === filtroFila
   const fila = todos.filter(doTipo)
   const antes = jaForam.filter(doTipo)
-  const assinatura = JSON.stringify([filtroFila, filtro, st.dia, dias, feitos.get(faixa().join('|'))?.versao, todos.map(f => [f, espera(st.agora - f.desde)]), jaForam.map(f => [f, espera(st.agora - f.em)]), st.eu.aprova, [...casas.values()].map(c => [c.nome, c.situacao])])
+  const assinatura = JSON.stringify([filtroFila, filtro, st.dia, dias, dias.qual === 'periodo' ? periodos.get(faixa().join('|'))?.versao : st.feitos, todos.map(f => [f, espera(st.agora - f.desde)]), jaForam.map(f => [f, espera(st.agora - f.em)]), st.eu.aprova, [...casas.values()].map(c => [c.nome, c.situacao])])
   if (assinatura === ultimoTempo) return
   ultimoTempo = assinatura
   const trocarFila = fotografar($('#fila'), [$('#filaTipos'), $('.verTudos'), $('#pontos'), $('#folha')])
@@ -625,28 +626,35 @@ const diaMenos = n => { const x = new Date(`${st.dia}T12:00:00Z`); x.setUTCDate(
 const nomeDia = (x, como) => new Date(`${x}T12:00:00Z`).toLocaleDateString('pt-BR', { timeZone: 'UTC', ...como })
 const semana = x => { const n = nomeDia(x, { weekday: 'short' }).replace('.', ''); return n[0].toUpperCase() + n.slice(1) }
 const faixa = () => dias.qual === 'periodo' ? [dias.de, dias.ate] : [diaMenos(dias.qual), diaMenos(dias.qual)]
+// Hoje, ontem e os dois dias antes vêm prontos com o estado: trocar de dia não espera nada. Só o período pergunta ao servidor.
 // A conta é uma só, a do registro do painel. Central que não respondeu fica com a última leitura boa, e a tela avisa.
-const feitos = new Map() // de|ate -> { em, casas: { central: { dias, total, completo, soRonda } }, faltou, outros, erro }
+const periodos = new Map() // de|ate -> { em, casas, falta, outros, erro, versao }
 const relatorioNaTela = () => $('#janelaRelatorio').open || Math.round($('#paginas').scrollLeft / ($('#paginas').clientWidth || 1)) === 2
-async function buscarFeitos(ja) {
-  if (!relatorioNaTela() || document.visibilityState !== 'visible') return
-  const [de, ate] = faixa()
-  const chave = `${de}|${ate}`
-  const f = feitos.get(chave) || { em: 0, casas: {}, faltou: [], outros: {}, erro: '', versao: 0 }
-  feitos.set(chave, f)
-  if (f.buscando || (!ja && Date.now() - f.em < 20000)) return
+async function buscarPeriodo() {
+  if (dias.qual !== 'periodo' || !relatorioNaTela() || document.visibilityState !== 'visible') return
+  const chave = faixa().join('|')
+  const f = periodos.get(chave) || { em: 0, casas: {}, falta: [], outros: {}, erro: '', versao: 0 }
+  periodos.set(chave, f)
+  if (f.buscando || Date.now() - f.em < 15000) return
   f.buscando = true
   try {
-    const [r, resto] = await Promise.all([pedir(`/api/relatorio/feitos?de=${de}&ate=${ate}`), st.casas.some(c => c.entrada) ? pedir(`/api/relatorio?de=${de}&ate=${ate}`) : null])
-    f.faltou = Object.keys(r.casas).filter(id => !r.casas[id])
-    for (const [id, x] of Object.entries(r.casas)) if (x) f.casas[id] = x
-    for (const id of Object.keys(f.casas)) if (!(id in r.casas)) delete f.casas[id] // saiu da casa
-    f.outros = {}
-    for (const x of resto?.dias || []) for (const [id, y] of Object.entries(x.casas)) f.outros[id] = (f.outros[id] || 0) + (y.e?.resolvidos || 0)
-    f.erro = ''
+    const r = await pedir(`/api/relatorio/feitos?de=${dias.de}&ate=${dias.ate}`)
+    Object.assign(f, { casas: r.casas, falta: r.falta, outros: r.outros, erro: '' })
   } catch (e) { f.erro = e.message }
   Object.assign(f, { em: Date.now(), buscando: false, versao: f.versao + 1 })
   desenharTempo()
+}
+// { casas: { central: { dias, total, completo, soRonda } }, falta, outros } do que está na tela, ou null se ainda não chegou.
+function feitosNaTela() {
+  const [de] = faixa()
+  if (dias.qual === 'periodo') return periodos.get(faixa().join('|')) || null
+  const r = { casas: {}, falta: [], outros: {}, erro: '' }
+  for (const [id, x] of Object.entries(st.feitos || {})) {
+    if (x.outros) { r.outros[id] = x.outros[de] || 0; continue }
+    if (x.falta) r.falta.push(id)
+    r.casas[id] = x.dias ? { dias: x.dias, total: x.dias[de] || semNada(), completo: x.completo, soRonda: x.soRonda } : null
+  }
+  return r
 }
 const CONTAS = ['aprovados', 'falhou', 'recusados']
 const semNada = () => ({ aprovados: { n: 0, v: 0 }, andando: 0, falhou: { n: 0, v: 0 }, recusados: { n: 0, v: 0 }, mensagens: 0, clientes: 0, resolvidas: 0 })
@@ -699,15 +707,15 @@ function desenharRelatorio(casas) {
   const deQuem = st.eu.aprova ? 'Só o que você fez' : 'Só o que foi feito com esta conta'
   for (const p of document.querySelectorAll('.relQuem')) p.textContent = deQuem
 
-  const f = feitos.get(`${de}|${ate}`)
-  const lidas = [...casas.values()].filter(c => !c.entrada)
-  const comConta = lidas.filter(c => f?.casas[c.id])
-  const pronto = !!f?.em && (comConta.length > 0 || !lidas.some(c => c.situacao !== 'deslogado'))
-  const t = pronto ? somarFeitos(comConta.map(c => f.casas[c.id].total)) : null
+  const f = feitosNaTela()
+  const lidas = [...casas.values()].filter(c => !c.entrada && f && c.id in f.casas)
+  const comConta = lidas.filter(c => f.casas[c.id])
+  const falta = lidas.filter(c => f.falta.includes(c.id))
+  const semLeitura = falta.filter(c => !f.casas[c.id])
+  // Só mostra quando todas chegaram ou desistiram: número que vai crescendo na tela parece errado.
+  const t = f && lidas.every(c => f.casas[c.id] || f.falta.includes(c.id)) && (comConta.length || !lidas.length) ? somarFeitos(comConta.map(c => f.casas[c.id].total)) : null
   const outrosDe = c => f?.outros[c.id] || 0
   const outros = [...casas.values()].reduce((n, c) => n + outrosDe(c), 0)
-  const faltou = lidas.filter(c => f?.faltou.includes(c.id))
-  const semLeitura = faltou.filter(c => !f.casas[c.id])
   $('#hoje').replaceChildren(...contas(t, 0), ...(semLeitura.length ? [el('p', { className: 'relFalta', textContent: `Sem resposta agora: ${semLeitura.map(c => c.nome).join(', ')}.` })] : []))
 
   const partesRel = [el('div', { className: 'contas' }, ...contas(t, outros))]
@@ -731,7 +739,7 @@ function desenharRelatorio(casas) {
   const soRonda = comConta.filter(c => f.casas[c.id].soRonda)
   const notas = [
     t && 'Vem do registro de cada painel, pelo seu login. O que a equipe fez não entra.',
-    faltou.length && `Sem resposta agora: ${faltou.map(c => c.nome).join(', ')}.${faltou.length > semLeitura.length ? ' Vale a última leitura.' : ''}`,
+    falta.length && `Sem resposta agora: ${falta.map(c => c.nome).join(', ')}.${falta.length > semLeitura.length ? ' Vale a última leitura.' : ''}`,
     soRonda.length && `Em ${soRonda.map(c => c.nome).join(', ')}, só o que foi feito pelo Ronda.`,
     comConta.some(c => !f.casas[c.id].completo) && 'Conta incompleta: escolha menos dias.',
   ].filter(Boolean)

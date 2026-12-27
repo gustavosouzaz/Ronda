@@ -2,6 +2,7 @@
 const http = require('node:http')
 const fs = require('node:fs')
 const path = require('node:path')
+const zlib = require('node:zlib')
 const crypto = require('node:crypto')
 const webpush = require('web-push')
 const { Cofre } = require('./lib/cofre')
@@ -9,11 +10,11 @@ const { Painel } = require('./lib/painel')
 const { Vigia } = require('./lib/vigia')
 const { Entrada, novaChave, hash } = require('./lib/entrada')
 const { resumirSaque, ultimosDe } = require('./lib/saques')
-const { contarFeitos } = require('./lib/feitos')
+const { Livro, outroDia } = require('./lib/feitos')
 const { Decisor, conferir: conferirSaque } = require('./lib/decidir')
 const { limparMotivo, motivoVale, MOTIVO } = require('./lib/painel')
 const { Conversador, listarConversas } = require('./lib/conversas')
-const { buscarImagem } = require('./lib/imagem')
+const { buscarImagem, redeInterna } = require('./lib/imagem')
 const { PADRAO: PRONTAS_PADRAO, lerProntas } = require('./lib/prontas')
 const digital = require('./lib/digital')
 const marca = require('./lib/marca')
@@ -32,11 +33,22 @@ const CURTO = { mensagem: '💬 Mensagem nova', saque: '💰 Saque para aprovar'
 const EMOJI = { mensagem: '💬', saque: '💰', deposito: '✅' }
 const MAX_CONTAS = 10 // cada conta consulta os painéis por conta própria
 const LIMITE = { quantos: 5, valor: 5000 } // saques de um cliente em 24 horas, para quem não ajustou o da casa. Só informa: quem decide é a pessoa
+const LIVRO_MS = 15000 // folga entre leituras do relatório com o app aberto
 const LENDO_MS = 6000 // o app relê a conversa aberta a cada 2 segundos
 const PEDIDO_MS = 120000 // tempo para confirmar um saque depois de aberto
 const PROVISORIA_MIN = 8 // senha que o dono escolhe para o primeiro acesso de uma conta
 const MAX_DIAS = 92 // contas por dia, sem dado de cliente
 const MAX_ABERTOS = 2200 // o push inteiro tem de caber em 4 KB
+// Arquivos do app saem compactados, e o celular que já tem a versão certa não baixa de novo.
+const prontos = new Map() // arquivo -> { corpo, br, gzip, marca }
+function paraEnviar(arquivo, corpo) {
+  const p = prontos.get(arquivo)
+  if (p?.corpo.equals(corpo)) return p
+  const texto = /\.(html|js|css|svg|webmanifest)$/.test(arquivo)
+  const novo = { corpo, marca: `"${crypto.createHash('sha256').update(corpo).digest('base64url').slice(0, 22)}"`, ...(texto && { br: zlib.brotliCompressSync(corpo, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9 } }), gzip: zlib.gzipSync(corpo, { level: 9 }) }) }
+  prontos.set(arquivo, novo)
+  return novo
+}
 const lerPublico = arquivo => fs.readFileSync(path.join(__dirname, 'public', arquivo))
 function versaoPublica() {
   const h = crypto.createHash('sha256')
@@ -287,28 +299,35 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     }).sort((a, b) => a.desde - b.desde).slice(0, 100)
   }
 
-  // ---- relatório: só o que a própria conta fez em cada casa, lido do painel quando alguém abre e guardado por pouco tempo na memória ----
-  const feitos = {} // central -> { guardados: saques que já terminaram, periodos: Map(de|ate -> { em, busca }) }
-  function feitosDe(casa, de, ate) {
-    const f = feitos[casa.id] = feitos[casa.id] || { guardados: new Map(), periodos: new Map() }
-    const qual = `${de}|${ate}`
-    const p = f.periodos.get(qual)
-    if (p && Date.now() - p.em < (ate >= diaDe(Date.now()) ? 15000 : 300000)) return p.busca
-    const novo = { em: Date.now() }
-    f.periodos.delete(qual)
-    f.periodos.set(qual, novo)
-    if (f.periodos.size > 20) f.periodos.delete(f.periodos.keys().next().value)
-    const dela = lista => lista.filter(x => x.casa === casa.id)
-    novo.busca = contarFeitos(vigias[casa.id].painel, { de, ate, diaDe, guardados: f.guardados, proprios: { aprovacoes: dela(d.aprovacoes), respostas: dela(d.respostas) } })
-      .catch(e => { console.error('relatório', casa.id, e.message); return null }).then(r => { if (!r && f.periodos.get(qual) === novo) f.periodos.delete(qual); return r })
-    return novo.busca
+  // ---- relatório: só o que a própria conta fez em cada casa. O livro de cada uma fica pronto na memória ----
+  const livros = {} // central -> Livro
+  // Com o app aberto, busca o que é novo a cada 15 segundos. Fechado, de vez em quando, para abrir já com os números.
+  function cuidarLivros(folga) {
+    for (const c of d.casas) {
+      const l = livros[c.id]
+      if (!l || vigias[c.id]?.situacao !== 'ok' || Date.now() - l.tentouEm < (l.pronto ? folga : 4000)) continue
+      const mes = outroDia(diaDe(Date.now()), -31)
+      l.atualizar().then(ok => { if (ok && folga === LIVRO_MS && livros[c.id] === l && l.desde > mes) return l.cobrir(mes) }).catch(() => {})
+    }
   }
-  const mudouFeitos = casa => feitos[casa.id]?.periodos.clear()
+  const mudouFeitos = casa => { const l = livros[casa.id]; if (l) l.sujo = l.atualizar().finally(() => { l.sujo = null }) } // acabou de fazer algo por aqui
+  const semResposta = c => { const l = livros[c.id]; return vigias[c.id].situacao !== 'ok' || !l || l.falhou }
+  const outrosEm = (id, dias) => dias.reduce((n, x) => n + (d.dias[x]?.[id]?.e?.resolvidos || 0), 0)
+  // Os quatro dias da tela vão junto com o estado: trocar de dia não espera nada.
+  function feitosParaTela(pes) {
+    const hoje = diaDe(Date.now())
+    const quais = [0, 1, 2, 3].map(n => outroDia(hoje, -n))
+    return Object.fromEntries(casasDe(pes).filter(c => c.entrada || vigias[c.id].situacao !== 'deslogado').map(c => {
+      if (c.entrada) return [c.id, { outros: Object.fromEntries(quais.map(x => [x, outrosEm(c.id, [x])]).filter(x => x[1])) }]
+      const conta = livros[c.id]?.contar(quais[3], hoje)
+      return [c.id, { ...(conta && { dias: conta.dias, completo: conta.completo, soRonda: conta.soRonda }), ...(semResposta(c) && { falta: true }) }]
+    }))
+  }
 
   // ---- casas ----
   function montar(casa) {
     if (vigias[casa.id]) vigias[casa.id].desligar()
-    delete feitos[casa.id] // pode ter entrado com outro login
+    delete livros[casa.id] // pode ter entrado com outro login
     if (casa.entrada) {
       const v = vigias[casa.id] = new Entrada({ casa, salvo: d.estado[casa.id], emitir, aoMudar: () => { d.estado[casa.id] = v.estadoParaSalvar(); acompanhar(casa, v); cofre.salvar(); conferirNumero() } })
       acompanhar(casa, v)
@@ -325,6 +344,8 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       aoMudar: () => { d.estado[casa.id] = v.estadoParaSalvar(); acompanhar(casa, v); cofre.salvar(); conferirNumero() },
     })
     vigias[casa.id] = v
+    const dela = lista => lista.filter(x => x.casa === casa.id)
+    livros[casa.id] = new Livro({ painel, diaDe, proprios: () => ({ aprovacoes: dela(d.aprovacoes), respostas: dela(d.respostas) }) })
     if (d.sessoes[casa.id] && !painel.temSessao) { delete d.sessoes[casa.id]; v.falhou('deslogado', 'A chave do servidor mudou.') } // SEGREDO trocado
     v.ligar()
   }
@@ -355,10 +376,12 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   const lembrado = {}
   let voltas = 0
   let avisouDisco = false
+  const aquecer = setTimeout(() => cuidarLivros(300000), 5000) // logo depois de ligar, para o primeiro que abrir já encontrar os números
   const rotina = setInterval(() => {
     d.vivoEm = Date.now()
     limparAntigos()
     reconferirFins()
+    cuidarLivros(300000)
     cofre.salvar()
     if (++voltas % 60 === 0) cofre.copiar()
     conferirNumero()
@@ -526,6 +549,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   }
   function estadoDe(id, eu) {
     if (d.aparelhos.some(a => id && a.id === id)) naTela.set(id, Date.now())
+    cuidarLivros(LIVRO_MS)
     return montarEstado(id, eu)
   }
   // Cada central como este aparelho a vê: silenciada continua mostrando o que tem, só não avisa nem conta no ícone.
@@ -541,6 +565,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     return h.tipo === 'falha' || (c ? tiposDe(p, c) : p.tipos)[h.tipo] !== false
   }
   const montarEstado = (id, eu) => ({
+    feitos: feitosParaTela(eu),
     eu: { nome: eu.nome, usuario: eu.usuario || '', admin: eu.admin, dono: eu === DONO, aprova: eu === dono, trocar: !!(conta && conta.trocar) },
     ...(eu === DONO && { contas: d.contas.map(k => ({ id: k.id, nome: k.nome, usuario: k.usuario, visto: filhos.get(k.id)?.interno.visto() || 0 })) }), ...(eu === dono && { digitais: d.digitais.length, amigos: aRoda.ver(meuId) }),
     ...(eu.admin && !conta && { pessoas: d.pessoas.map(({ id: pid, nome, usuario, admin, grupos }) => ({ id: pid, nome, usuario, admin, grupos })), senhaCurta: senhaApp.length < 16 }),
@@ -579,7 +604,9 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       if (!b || typeof b !== 'object') return responder(400, { erro: 'JSON inválido.' })
     }
     const chave = `${req.method} ${rota}`
-    const id = /^[\w-]{8,64}$/.exec(req.headers['x-aparelho'] || '')?.[0] || ''
+    // Nome que todo objeto do JavaScript já tem (constructor, __proto__) passaria por aparelho conhecido e ganharia tentativas de senha a mais.
+    const enviado = /^[\w-]{8,64}$/.exec(req.headers['x-aparelho'] || '')?.[0] || ''
+    const id = enviado in {} ? '' : enviado
     if (chave === 'POST /api/acesso') {
       const origem = conhecido(id) ? id : 'desconhecidos'
       const recentes = (erros.get(origem) || []).filter(t => Date.now() - t < 15 * 60000)
@@ -666,8 +693,18 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       if (Date.parse(ate) - Date.parse(de) > 92 * 86400000) return responder(400, { erro: 'Máximo de 3 meses.' })
       if (rota === '/api/relatorio/feitos') {
         const lidas = casasDe(eu).filter(c => !c.entrada && vigias[c.id].situacao !== 'deslogado')
-        const r = await Promise.all(lidas.map(c => vigias[c.id].situacao === 'ok' ? feitosDe(c, de, ate) : null))
-        return responder(200, { casas: Object.fromEntries(lidas.map((c, i) => [c.id, r[i]])) }) // null: não respondeu agora
+        const r = await Promise.all(lidas.map(async c => {
+          const l = livros[c.id]
+          if (vigias[c.id].situacao !== 'ok') return l.contar(de, ate)
+          if (!l.pronto) await l.atualizar()
+          else if (l.sujo) await l.sujo
+          if (l.pronto && !l.negado && l.desde > de) await l.cobrir(de)
+          return l.contar(de, ate)
+        }))
+        const diasDele = []
+        for (let x = de; x <= ate; x = outroDia(x, 1)) diasDele.push(x)
+        // null: ainda não leu nada. falta: não respondeu agora, vale a última leitura.
+        return responder(200, { casas: Object.fromEntries(lidas.map((c, i) => [c.id, r[i]])), falta: lidas.filter(semResposta).map(c => c.id), outros: Object.fromEntries(casasDe(eu).filter(c => c.entrada).map(c => [c.id, outrosEm(c.id, diasDele)]).filter(x => x[1])) })
       }
       const minhas = casasDe(eu).map(c => c.id)
       const dias = Object.keys(d.dias).filter(x => x >= de && x <= ate).sort()
@@ -908,6 +945,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       if (!/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(origem)) return responder(400, { erro: 'Endereço inválido.' })
       const recusa = () => d.casas.some(c => c.origem === origem) ? 'Essa central já está na lista.' : d.casas.length >= 20 ? 'Limite de 20 centrais.' : ''
       if (recusa()) return responder(400, { erro: recusa() })
+      if (await redeInterna(new URL(origem).hostname)) return responder(400, { erro: 'Endereço inválido.' })
       const problema = await new Painel(origem).incompativel()
       if (problema) return responder(400, { erro: problema })
       const nome = String(b.nome || '').trim().slice(0, 40) || await marca.nome(origem) || new URL(origem).hostname
@@ -1080,7 +1118,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       delete vigias[casa.id]; delete d.sessoes[casa.id]; delete d.estado[casa.id]; delete icones[casa.id]
       d.casas = d.casas.filter(c => c !== casa)
       delete d.esperas[casa.id]
-      delete feitos[casa.id]
+      delete livros[casa.id]
       d.recentes = d.recentes.filter(x => x.casa !== casa.id)
       for (const dia of Object.values(d.dias)) delete dia[casa.id]
       d.historico = d.historico.filter(h => h.casa !== casa.id) // os avisos dela saem junto
@@ -1104,9 +1142,14 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       if (rota.startsWith('/api/')) return await api(req, res, rota)
       const e = req.method === 'GET' && ESTATICOS[rota]
       if (!e) { res.writeHead(404); return res.end('Não encontrado') }
-      res.writeHead(200, { 'content-type': e[1], 'cache-control': 'no-cache' })
       // O service worker leva a versão dos arquivos: mudou qualquer um, o celular baixa o conjunto novo.
-      res.end(rota === '/sw.js' ? lerPublico(e[0]).toString('utf8').replace("'local'", `'${versaoPublica()}'`) : lerPublico(e[0]))
+      const p = paraEnviar(e[0], rota === '/sw.js' ? Buffer.from(lerPublico(e[0]).toString('utf8').replace("'local'", `'${versaoPublica()}'`)) : lerPublico(e[0]))
+      const aceita = String(req.headers['accept-encoding'] || '')
+      const jeito = p.br && /\bbr\b/.test(aceita) ? 'br' : p.gzip && /\bgzip\b/.test(aceita) ? 'gzip' : ''
+      const cab = { 'content-type': e[1], 'cache-control': 'no-cache', etag: p.marca, vary: 'accept-encoding', ...(jeito && { 'content-encoding': jeito }) }
+      if (req.headers['if-none-match'] === p.marca) { res.writeHead(304, cab); return res.end() }
+      res.writeHead(200, cab)
+      res.end(jeito ? p[jeito] : p.corpo)
     } catch (err) {
       console.error('erro', rota, err.message)
       if (!res.headersSent) res.writeHead(500, { 'content-type': 'application/json' })
@@ -1117,7 +1160,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     api, zerarAcessos, esquecerInscricao, cartao, fotoDe, abrirAcesso: (req, id) => abrirAcesso(dono, req, id), conhecido: id => !!d.prefs[id] || d.aparelhos.some(a => a.id === id),
     temChave: h => d.casas.some(c => c.entrada && iguais(c.hashChave, h)), visto: () => Math.max(0, ...Object.values(d.acessos).map(s => s.visto)),
   }
-  servidor.encerrar = () => { filhos.forEach(f => f.encerrar()); clearInterval(rotina); acertos.forEach(x => clearTimeout(x.relogio)); d.vivoEm = Date.now(); Object.values(vigias).forEach(v => v.desligar()); cofre.gravar(); servidor.close() }
+  servidor.encerrar = () => { filhos.forEach(f => f.encerrar()); clearInterval(rotina); clearTimeout(aquecer); acertos.forEach(x => clearTimeout(x.relogio)); d.vivoEm = Date.now(); Object.values(vigias).forEach(v => v.desligar()); cofre.gravar(); servidor.close() }
   return servidor
 }
 
