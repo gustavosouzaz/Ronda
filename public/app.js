@@ -1242,8 +1242,8 @@ $('#formPessoa').onsubmit = async e => {
   } catch (err) { $('#formPessoa .erro').textContent = err.message }
 }
 // Mensagem pronta para mandar. Sem asterisco: o WhatsApp entende, o Telegram mostra o sinal.
-// O site só ensina a instalar; quem entra, entra no endereço deste servidor.
-const SITE_GUIA = 'https://ronda-extensao.vercel.app/#celular'
+// No celular basta o endereço deste servidor: ele mesmo ensina a instalar. O site é para a extensão do computador.
+const SITE_EXTENSAO = 'https://ronda-extensao.vercel.app/#instalar'
 function textoAcesso({ provisoria, volta }) {
   const nome = [...st.contas || [], ...st.pessoas || []].find(x => x.usuario === st.usuarioNovo)?.nome.split(' ')[0]
   const oi = `👋 Oi${nome ? `, ${nome}` : ''}!`
@@ -1251,7 +1251,7 @@ function textoAcesso({ provisoria, volta }) {
   const criar = provisoria ? '✨ Ao entrar, você cria a sua senha.' : ''
   const partes = volta
     ? [`${oi} Aqui está a sua senha nova do Ronda.`, dados, `🔗 Entre por aqui ou pelo ícone azul:\n${location.origin}`, [criar, provisoria && '🔄 Depois, entre de novo em cada central.'].filter(Boolean).join('\n')]
-    : [`${oi} Este é o seu acesso ao Ronda.`, `1️⃣ Veja como colocar no celular:\n${SITE_GUIA}`, `2️⃣ Abra o seu Ronda no celular:\n${location.origin}`, `3️⃣ Entre com:\n${dados}`, criar]
+    : [`${oi} Este é o seu acesso ao Ronda.`, `📲 Abra no celular e siga os passos da tela (iPhone no Safari, Android no Chrome):\n${location.origin}`, dados, criar, `💻 Quer no computador também? Baixe a extensão:\n${SITE_EXTENSAO}`]
   return [...partes, '🔒 É só seu, não repasse.'].filter(Boolean).join('\n\n')
 }
 function mostrarAcesso(titulo, tipo) {
