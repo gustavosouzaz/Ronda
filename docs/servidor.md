@@ -106,6 +106,7 @@ Use um gerenciador de processos (systemd, pm2) para religar o servidor se ele ca
 | `SENHA_APP` | `Password` | Sim | Senha do dono. Mínimo 8 caracteres, recomendado 16 ou mais. Trocar desconecta quem entrou com ela |
 | `SEGREDO` | `Secret-Key` | Sim | 24 caracteres aleatórios ou mais. Cifra as sessões |
 | `CONTATO` | | Recomendada fora do Railway | Endereço `https://` do app ou `mailto:`, exigido pelos serviços de push |
+| `SITE` | | Não | Site que faz o link único de acesso das contas. Padrão: a página do Ronda. Vazio, a mensagem leva o endereço do seu servidor |
 | `PASTA_DADOS` | | Não | Onde fica o `estado.json`. No Docker já é `/dados` |
 | `PORT` | | Não | Porta HTTP. Padrão `3000` |
 | `INTERVALO_MS` | | Não | Intervalo entre consultas, em milissegundos. Padrão `2000`, mínimo `1000` |
@@ -132,6 +133,7 @@ Use quando cada pessoa tem o próprio usuário no painel. Cada conta é um Ronda
 
 - **Nada se mistura:** casas, sessões, avisos, histórico, relatório e aprovações são de cada conta, em pastas diferentes e com chaves diferentes.
 - **O que o dono vê:** nome, usuário e último uso. Mais nada.
+- **Link único (opcional):** se você publica a pasta `site/` no Vercel, crie lá a variável `RONDA_URL` com o endereço do seu servidor. A mensagem de acesso passa a levar um link do site: no celular ele abre o Ronda, no computador mostra a extensão. O endereço não aparece na página nem no código.
 - **Conta mestre:** é a do dono, que entra com a `SENHA_APP`. Só ela cria contas, muda nome e usuário, dá outra senha provisória e remove.
 - **Dar outra senha provisória** tira a pessoa de todos os aparelhos e de todas as casas. Assim, quem gera a senha não consegue agir no painel no nome dela.
 - **Remover conta** apaga tudo o que é dela.

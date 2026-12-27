@@ -335,6 +335,7 @@ body:not([data-admin]) .so-admin{display:none}
 .escolha{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:18px;padding:4px;border-radius:26px;background:var(--toque)}
 .escolha button{min-height:44px;border-radius:22px;font-size:16px;font-weight:600;color:var(--fraco)}
 .escolha button[aria-pressed=true]{background:var(--botao);color:#fff}
+#acessoTexto{margin-bottom:16px;font:16px/1.45 Funnel,-apple-system,system-ui,sans-serif}
 pre{margin:10px 0 0;padding:16px 18px;border-radius:18px;background:var(--toque);font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 #copiarChave{margin-top:12px}
 #itens{margin:12px 0 0}
