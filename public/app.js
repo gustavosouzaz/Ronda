@@ -1146,7 +1146,7 @@ $('#formConta').onsubmit = async e => {
     st = await pedir(contaAberta ? `/api/contas/${contaAberta}/editar` : '/api/contas', { nome: $('#contaNome').value, usuario: $('#contaUsuario').value, ...(!contaAberta && { senha: $('#contaPrimeira').value }) })
     $('#janelaConta').close()
     desenhar()
-    if (st.senhaNova) mostrarAcesso('Conta criada', true)
+    if (st.senhaNova) mostrarAcesso('Conta criada', { provisoria: true })
     else { recado('Salvo.'); $('#janelaContas').showModal() }
   } catch (err) { $('#formConta .erro').textContent = err.message }
 }
@@ -1156,7 +1156,7 @@ $('#contaSenha').onclick = async () => {
   try { st = await pedir(`/api/contas/${contaAberta}/senha`, { senha: $('#contaOutra').value }) } catch (e) { $('#contaOpcoes .erro').textContent = e.message; return desarmar() }
   desenhar()
   $('#janelaConta').close()
-  mostrarAcesso('Senha provisória', true)
+  mostrarAcesso('Senha provisória', { provisoria: true, volta: true })
 }
 $('#contaRemover').onclick = async () => {
   if (!segundoToque('contaRemover', '#contaRemover b', 'Toque de novo para apagar')) return
@@ -1237,13 +1237,26 @@ $('#formPessoa').onsubmit = async e => {
     st = await pedir(pessoaAberta ? `/api/pessoas/${pessoaAberta}/editar` : '/api/pessoas', { nome: $('#pessoaNome').value, usuario: $('#pessoaUsuario').value, admin, grupos: podeVer })
     $('#janelaPessoa').close()
     desenhar()
-    if (st.senhaNova) mostrarAcesso('Acesso criado')
+    if (st.senhaNova) mostrarAcesso('Acesso criado', {})
     else { recado('Salvo.'); $('#janelaPessoas').showModal() }
   } catch (err) { $('#formPessoa .erro').textContent = err.message }
 }
-function mostrarAcesso(titulo, provisoria) {
+// Mensagem pronta para mandar. Sem asterisco: o WhatsApp entende, o Telegram mostra o sinal.
+// O site só ensina a instalar; quem entra, entra no endereço deste servidor.
+const SITE_GUIA = 'https://ronda-extensao.vercel.app/#celular'
+function textoAcesso({ provisoria, volta }) {
+  const nome = [...st.contas || [], ...st.pessoas || []].find(x => x.usuario === st.usuarioNovo)?.nome.split(' ')[0]
+  const oi = `👋 Oi${nome ? `, ${nome}` : ''}!`
+  const dados = `👤 Usuário: ${st.usuarioNovo}\n🔑 Senha${provisoria ? ' provisória' : ''}: ${st.senhaNova}`
+  const criar = provisoria ? '✨ Ao entrar, você cria a sua senha.' : ''
+  const partes = volta
+    ? [`${oi} Aqui está a sua senha nova do Ronda.`, dados, `🔗 Entre por aqui ou pelo ícone azul:\n${location.origin}`, [criar, provisoria && '🔄 Depois, entre de novo em cada central.'].filter(Boolean).join('\n')]
+    : [`${oi} Este é o seu acesso ao Ronda.`, `1️⃣ Veja como colocar no celular:\n${SITE_GUIA}`, `2️⃣ Abra o seu Ronda no celular:\n${location.origin}`, `3️⃣ Entre com:\n${dados}`, criar]
+  return [...partes, '🔒 É só seu, não repasse.'].filter(Boolean).join('\n\n')
+}
+function mostrarAcesso(titulo, tipo) {
   $('#acessoTitulo').textContent = titulo
-  $('#acessoTexto').textContent = `Ronda: ${location.origin}\nUsuário: ${st.usuarioNovo}\nSenha${provisoria ? ' provisória' : ''}: ${st.senhaNova}${provisoria ? '\nNo primeiro acesso você cria a sua.' : ''}`
+  $('#acessoTexto').textContent = textoAcesso(tipo)
   delete st.senhaNova // não fica na memória do app depois de mostrada
   $('#janelaAcesso').showModal()
 }
@@ -1251,7 +1264,7 @@ $('#janelaAcesso').addEventListener('close', () => { $('#acessoTexto').textConte
 $('#copiarAcesso').onclick = () => copiar($('#acessoTexto').textContent, 'Acesso copiado.')
 $('#pessoaSenha').onclick = async () => {
   if (!segundoToque('pessoaSenha', '#pessoaSenha span', 'Toque de novo para trocar')) return
-  if (await agir(`/api/pessoas/${pessoaAberta}/senha`, {})) { $('#janelaPessoa').close(); mostrarAcesso('Senha nova') }
+  if (await agir(`/api/pessoas/${pessoaAberta}/senha`, {})) { $('#janelaPessoa').close(); mostrarAcesso('Senha nova', { volta: true }) }
 }
 $('#pessoaRemover').onclick = async () => {
   if (!segundoToque('pessoaRemover', '#pessoaRemover span', 'Toque de novo para remover')) return
