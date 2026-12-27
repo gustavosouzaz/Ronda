@@ -227,6 +227,60 @@ function marcaDe(c) {
   m.dataset.marca = c.id
   return m
 }
+// ---- amigos: quem mais usa este Ronda, o status de cada um e as centrais em comum ----
+const NOME_DO_STATUS = { disponivel: 'Disponível', ocupado: 'Ocupado', ausente: 'Ausente', calado: 'Avisos desligados', falta: 'Falta entrar' }
+// Sem aviso ligado, a pessoa não recebe nada: o status que ela marcou enganaria os outros.
+const situacaoDe = a => a.falta ? 'falta' : a.avisos ? a.status : 'calado'
+const corDe = a => a.id === 'dono' ? 0 : 1 + [...a.id].reduce((n, l) => (n * 31 + l.charCodeAt(0)) % 997, 7) % 5
+function rosto(a, selo) {
+  const r = el('span', { className: `rosto cor${corDe(a)}${a.falta ? ' apagado' : ''}`, textContent: [...a.nome][0].toUpperCase() })
+  r.setAttribute('aria-hidden', 'true')
+  if (a.foto) {
+    const img = el('img', { alt: '', decoding: 'async' })
+    img.onload = () => r.prepend(img) // até abrir, fica a letra
+    img.src = `/api/amigos/${a.id}/foto?v=${a.foto}`
+    if (img.complete && img.naturalWidth) r.prepend(img)
+  }
+  if (selo && !a.falta) r.append(el('i', { className: `selinho ${situacaoDe(a)}` }, simbolo(`i-${situacaoDe(a)}`)))
+  return r
+}
+let ultimosAmigos = ''
+function desenharAmigos() {
+  const am = st.amigos
+  const assinatura = JSON.stringify([am, st.eu.dono, am?.centrais.map(x => st.casas.find(c => c.id === x.casa)?.nome)])
+  if (assinatura === ultimosAmigos) return
+  ultimosAmigos = assinatura
+  $('#abrirAmigos').hidden = !am
+  if (!am) { if ($('#janelaAmigos').open) $('#janelaAmigos').close(); return }
+  const livres = am.lista.filter(a => situacaoDe(a) === 'disponivel')
+  $('#abrirAmigos .bolinhas').replaceChildren(...(livres.length ? livres : am.lista.slice(0, 1)).slice(0, 3).map(a => rosto(a)))
+  $('#abrirAmigos b').textContent = livres.length
+  $('#abrirAmigos').setAttribute('aria-label', `Amigos, ${plural(livres.length, 'disponível', 'disponíveis')}`)
+  const [eu, ...outros] = am.lista
+  $('#minhaFoto .rosto')?.remove()
+  $('#minhaFoto').prepend(rosto(eu))
+  $('#editarNome b').textContent = eu.nome
+  $('#editarNome').setAttribute('aria-label', `Editar o seu nome, ${eu.nome}`)
+  $('#tirarFoto').hidden = !eu.foto || $('#formNome').hidden
+  for (const b of document.querySelectorAll('[data-status]')) b.setAttribute('aria-pressed', b.dataset.status === eu.status)
+  const nota = !eu.avisos ? 'Seus avisos estão desligados. Os amigos veem isso no lugar do status.' : eu.status === 'disponivel' ? '' : 'Você continua recebendo os avisos.'
+  $('#notaStatus').textContent = nota
+  $('#notaStatus').hidden = !nota
+  $('#listaAmigos').replaceChildren(...outros.map(a => {
+    const l = el('div', { className: 'amigo' }, rosto(a, true), el('span', { className: 'info' }, el('strong', { textContent: a.nome }), el('small', { textContent: NOME_DO_STATUS[situacaoDe(a)] })))
+    if (a.falta && st.eu.dono) l.append(el('button', { type: 'button', className: 'entrar', textContent: 'Nova senha', onclick: e => novaSenhaAmigo(a, e.currentTarget) }))
+    return l
+  }))
+  const comuns = am.centrais.map(x => ({ c: st.casas.find(c => c.id === x.casa), quem: am.lista.filter(a => x.quem.includes(a.id)) })).filter(x => x.c)
+  $('#emComum').hidden = !comuns.length
+  $('#emComum h3 span').textContent = comuns.length
+  $('#emComum div').replaceChildren(...comuns.map(({ c, quem }) => {
+    const juntos = el('span', { className: 'bolinhas' }, ...quem.slice(0, 4).map(a => rosto(a)), ...(quem.length > 4 ? [el('b', { textContent: `+${quem.length - 4}` })] : []))
+    juntos.setAttribute('role', 'img')
+    juntos.setAttribute('aria-label', quem.map(a => a.nome).join(', '))
+    return el('div', { className: 'comum' }, marcaDe(c), el('strong', { textContent: c.nome }), juntos)
+  }))
+}
 function linhaCasa(c) {
   const falta = c.situacao === 'deslogado'
   const conteudo = [marcaDe(c), el('span', { className: 'info' }, el('strong', { textContent: c.nome }), el('small', { textContent: textoCasa(c) }))]
@@ -324,7 +378,8 @@ function desenhar() {
   acertarIcone()
   // Só redesenha quando algo mudou, para não atrapalhar quem está tocando.
   desenharTempo()
-  const { agora, aparelhos, abertos, fila, hoje, recentes, ...resto } = st
+  desenharAmigos()
+  const { agora, aparelhos, abertos, fila, hoje, recentes, amigos, ...resto } = st
   const assinatura = JSON.stringify([resto, filtro, push, semRede, new Date().toDateString()], (k, v) => k === 'ultimoOk' ? !!v : v)
   if (assinatura === ultimoDesenho) return
   ultimoDesenho = assinatura
@@ -714,12 +769,33 @@ HTMLDialogElement.prototype.showModal = function () {
   if (saindo.has(this)) { clearTimeout(saindo.get(this)); saindo.delete(this); this.classList.remove('saindo') } // abriu de novo antes de terminar de descer
   else abrirJa.call(this)
 }
+// O menu lateral fecha arrastando para a esquerda; para cima e para baixo, rola.
+function lateralFecha(j) {
+  let ini = null
+  let x = 0
+  const soltar = () => { ini = null; j.classList.remove('arrastando'); j.style.transform = '' }
+  j.addEventListener('touchstart', e => { ini = e.target.closest('input') ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY, em: Date.now(), lado: null }; x = 0 }, { passive: true })
+  j.addEventListener('touchmove', e => {
+    if (!ini) return
+    const [dx, dy] = [e.touches[0].clientX - ini.x, e.touches[0].clientY - ini.y]
+    if (ini.lado === null && Math.hypot(dx, dy) > 8) ini.lado = Math.abs(dx) > Math.abs(dy) * 1.3
+    if (!ini.lado) { if (ini.lado === false) ini = null; return }
+    x = Math.min(0, dx)
+    e.preventDefault()
+    j.classList.add('arrastando')
+    j.style.transform = `translateX(${x}px)`
+  }, { passive: false })
+  j.addEventListener('touchend', () => { if (!ini) return; const fecha = x < -110 || (x < -30 && Date.now() - ini.em < 220); soltar(); if (fecha) j.close() })
+  j.addEventListener('touchcancel', soltar)
+  j.addEventListener('cancel', e => { if (e.target === j && e.cancelable) { e.preventDefault(); j.close() } })
+}
 for (const j of document.querySelectorAll('dialog')) {
   let y0 = null
   let y = 0
   let t0 = 0
   const fecharAqui = () => { y0 = null; j.classList.remove('arrastando'); j.style.transform = '' }
   j.addEventListener('click', e => { if (e.target === j && (e.clientY < j.getBoundingClientRect().top || e.clientY > j.getBoundingClientRect().bottom || e.clientX < j.getBoundingClientRect().left || e.clientX > j.getBoundingClientRect().right)) j.close() })
+  if (j.classList.contains('lateral')) { lateralFecha(j); continue }
   j.addEventListener('touchstart', e => { if (j.scrollTop <= 0 && !e.target.closest('input,.ordemItem')) { y0 = e.touches[0].clientY; y = 0; t0 = Date.now() } }, { passive: true })
   j.addEventListener('touchmove', e => {
     if (y0 === null) return
@@ -1157,6 +1233,74 @@ $('#contaSenha').onclick = async () => {
   desenhar()
   $('#janelaConta').close()
   mostrarAcesso('Senha provisória', { provisoria: true, volta: true })
+}
+// Quem ainda não entrou pode ter perdido a senha: o dono dá outra aqui mesmo.
+let senhaPara = ''
+async function novaSenhaAmigo(a, botao) {
+  if (senhaPara !== a.id) {
+    senhaPara = a.id
+    botao.textContent = 'Toque de novo'
+    setTimeout(() => { if (senhaPara === a.id) { senhaPara = ''; botao.textContent = 'Nova senha' } }, 4000)
+    return
+  }
+  senhaPara = ''
+  botao.disabled = true
+  if (await agir(`/api/contas/${a.id}/senha`, {})) { $('#janelaAmigos').close(); mostrarAcesso('Senha provisória', { provisoria: true }) }
+  botao.disabled = false
+  botao.textContent = 'Nova senha'
+}
+$('#abrirAmigos').onclick = () => { editarNome(false); $('#erroAmigos').textContent = ''; $('#janelaAmigos').showModal() }
+$('#janelaAmigos').addEventListener('close', () => editarNome(false))
+async function mudarCartao(corpo) {
+  $('#erroAmigos').textContent = ''
+  try { st = await pedir('/api/perfil', corpo) } catch (e) { $('#erroAmigos').textContent = e.message; return false }
+  desenhar()
+  return true
+}
+function editarNome(sim) {
+  $('#formNome').hidden = !sim
+  $('#editarNome').hidden = sim
+  const eu = st?.amigos?.lista[0]
+  $('#tirarFoto').hidden = !sim || !eu?.foto
+  if (!sim) return
+  $('#meuNome').value = eu.nome
+  $('#meuNome').focus()
+  $('#meuNome').select()
+}
+$('#editarNome').onclick = () => editarNome(true)
+$('#formNome').onsubmit = async e => {
+  e.preventDefault()
+  const nome = $('#meuNome').value.trim()
+  if (nome === st.amigos?.lista[0].nome || await mudarCartao({ nome })) { editarNome(false); $('#editarNome').focus() }
+}
+for (const b of document.querySelectorAll('[data-status]')) b.onclick = () => {
+  for (const o of document.querySelectorAll('[data-status]')) o.setAttribute('aria-pressed', o === b) // responde na hora
+  mudarCartao({ status: b.dataset.status }).then(ok => { if (!ok) { ultimosAmigos = ''; desenharAmigos() } })
+}
+$('#minhaFoto').onclick = () => $('#arquivoFoto').click()
+$('#tirarFoto').onclick = async () => { if (await mudarCartao({ foto: '' })) editarNome(false) }
+// A foto é cortada em quadrado e reduzida aqui no aparelho. Só a cópia pequena sai dele, sem local nem data.
+async function encolher(arquivo, lado = 224) {
+  const b = await createImageBitmap(arquivo, { imageOrientation: 'from-image' })
+  const menor = Math.min(b.width, b.height)
+  const tela = Object.assign(document.createElement('canvas'), { width: lado, height: lado })
+  const t = tela.getContext('2d')
+  t.fillStyle = '#fff'
+  t.fillRect(0, 0, lado, lado)
+  t.imageSmoothingQuality = 'high'
+  t.drawImage(b, (b.width - menor) / 2, (b.height - menor) / 2, menor, menor, 0, 0, lado, lado)
+  b.close()
+  return tela.toDataURL('image/jpeg', 0.82).split(',')[1]
+}
+$('#arquivoFoto').onchange = async e => {
+  const arquivo = e.target.files[0]
+  e.target.value = ''
+  if (!arquivo) return
+  $('#minhaFoto').classList.add('enviando')
+  let foto = ''
+  try { foto = await encolher(arquivo) } catch (erro) { $('#erroAmigos').textContent = 'Não abriu essa foto. Tente outra.' }
+  if (foto) await mudarCartao({ foto })
+  $('#minhaFoto').classList.remove('enviando')
 }
 $('#contaRemover').onclick = async () => {
   if (!segundoToque('contaRemover', '#contaRemover b', 'Toque de novo para apagar')) return

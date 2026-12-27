@@ -28,7 +28,8 @@ Um app web instalado na Tela de Início do iPhone ou do Android. Avisa com o cel
 
 - **Aviso que se resolve sozinho.** Resolveu no painel? A notificação e o número no ícone somem em segundos.
 - **Pedidos sem sair da fila.** Aceite ou recuse um de cada vez, sempre com o desbloqueio do aparelho. [Como funciona](docs/servidor.md#responder-pedidos).
-- **Uma conta por atendente.** Centrais, logins e avisos de cada um, sem nada passar de uma conta para a outra. [Como criar](docs/servidor.md#contas-cada-atendente-com-o-próprio-login-nas-casas).
+- **Uma conta por atendente.** Centrais, logins e avisos de cada um, separados. [Como criar](docs/servidor.md#contas-cada-atendente-com-o-próprio-login-nas-casas).
+- **Amigos.** Quem mais usa o mesmo Ronda, com foto, status e as centrais em comum. [O que cada um vê](docs/servidor.md#amigos).
 - **Do seu jeito, em cada aparelho.** Ordem das centrais, tipos de aviso, silêncio por central, modo claro ou escuro e seis cores.
 - **Tela bloqueada discreta.** O aviso mostra só a central e o tipo. Nome e mensagem, só para quem ligar.
 - **Vários negócios.** Separe a loja da clínica e filtre a tela.
@@ -118,6 +119,7 @@ lib/painel.js        conector do servidor: login com 2FA e consultas ao painel
 lib/cofre.js         estado do servidor em disco, com sessões cifradas e cópia de segurança
 lib/entrada.js       entrada universal: outro sistema manda o que ficou pendente e o que foi resolvido
 lib/pessoas.js       pessoas, senhas e aparelhos conectados
+lib/amigos.js        o que uma conta mostra para as outras: nome, foto, status e centrais em comum
 lib/decidir.js       responder um pedido: conferências, trava de envio único e registro
 lib/digital.js       desbloqueio do aparelho (WebAuthn), conferido no servidor
 lib/saques.js        detalhe de um pedido e contas do relatório (só leitura)
