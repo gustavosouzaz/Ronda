@@ -47,6 +47,31 @@ test('conta nova: vem com as casas do dono, sem login; primeira senha só serve 
   assert.equal((await g.como(caio, '/api/estado')).eu.trocar, false)
 })
 
+test('senha provisória escolhida pelo dono: entra, cria a própria sem repetir a provisória, e ela morre', async t => {
+  const g = await tres(t)
+  assert.match((await g.como(g.dono, '/api/contas', { nome: 'Caio', usuario: 'caio', senha: 'curta' })).erro, /provisória/)
+  const r = await g.como(g.dono, '/api/contas', { nome: 'Caio', usuario: 'caio', senha: ' ronda2027 ' })
+  assert.equal(r.senhaNova, 'ronda2027')
+  const caio = (await g.entrar('caio', 'ronda2027', 'aparelho-caio-1')).h
+  assert.match((await g.como(caio, '/api/senha', { nova: 'curta' })).erro, /12/)
+  assert.equal((await g.como(caio, '/api/senha', { nova: MINHA })).status, 200)
+  assert.equal((await g.entrar('caio', 'ronda2027', 'aparelho-caio-2')).status, 401)
+  // Depois da primeira vez, trocar pede a atual.
+  assert.match((await g.como(caio, '/api/senha', { nova: `${MINHA}-2` })).erro, /atual/)
+  assert.match((await g.como(caio, '/api/senha', { atual: 'ronda2027', nova: `${MINHA}-2` })).erro, /atual/)
+  // Esqueceu: o dono dá outra provisória, e volta a valer só para criar a própria.
+  const k = r.contas.find(x => x.usuario === 'caio').id
+  assert.match((await g.como(g.dono, `/api/contas/${k}/senha`, { senha: '1234567' })).erro, /provisória/)
+  assert.equal((await g.entrar('caio', MINHA, 'aparelho-caio-1')).status, 200) // erro não mexe em nada
+  assert.equal((await g.como(g.dono, `/api/contas/${k}/senha`, { senha: 'volta-caio' })).senhaNova, 'volta-caio')
+  assert.equal((await g.entrar('caio', MINHA, 'aparelho-caio-1')).status, 401)
+  const de = (await g.entrar('caio', 'volta-caio', 'aparelho-caio-1')).h
+  assert.match((await g.como(de, '/api/senha', { nova: 'volta-caio' })).erro, /12|diferente/)
+  assert.equal((await g.como(de, '/api/senha', { nova: `${MINHA}-3` })).status, 200)
+  assert.equal((await g.como(de, '/api/estado')).eu.trocar, false)
+  for (const h of [g.ana, de]) assert.equal((await g.como(h, `/api/contas/${k}/senha`, { senha: 'invasor-123' })).status, 404)
+})
+
 test('nada vaza: casas, avisos, fila, histórico, aparelhos e notificações são de cada uma', async t => {
   const g = await tres(t)
   await g.conectar(g.ana)
