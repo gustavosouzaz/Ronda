@@ -176,7 +176,7 @@ Um pedido tem uma resposta só, mesmo com duas contas ao mesmo tempo ou depois d
 
 ## Amigos
 
-Aparece no topo do app quando o servidor tem o dono e pelo menos uma conta. As bolinhas são quem está disponível.
+Aparece na borda da lista de centrais quando o servidor tem o dono e pelo menos uma conta. O selo em cada foto mostra a situação da pessoa.
 
 - **O seu cartão:** toque na foto para trocar, no lápis para mudar o nome, e escolha Disponível, Ocupado ou Ausente. O nome de usuário para entrar não muda.
 - **O status é só um recado.** Ocupado e Ausente continuam recebendo os avisos. Quem está sem nenhum aparelho com avisos ligados aparece como **Avisos desligados**, seja qual for o status.

@@ -253,10 +253,12 @@ function desenharAmigos() {
   $('#abrirAmigos').hidden = !am
   if (!am) { if ($('#janelaAmigos').open) $('#janelaAmigos').close(); return }
   const livres = am.lista.filter(a => situacaoDe(a) === 'disponivel')
-  $('#abrirAmigos .bolinhas').replaceChildren(...(livres.length ? livres : am.lista.slice(0, 1)).slice(0, 3).map(a => rosto(a)))
-  $('#abrirAmigos b').textContent = livres.length
-  $('#abrirAmigos').setAttribute('aria-label', `Amigos, ${plural(livres.length, 'disponível', 'disponíveis')}`)
+  // Primeiro quem está disponível, depois os outros; o selo diz a situação de cada um.
   const [eu, ...outros] = am.lista
+  const ordem = [...outros.filter(a => livres.includes(a)), ...outros.filter(a => !livres.includes(a)), eu]
+  const cabem = ordem.length > 3 ? 2 : 3
+  $('#abrirAmigos .bolinhas').replaceChildren(...ordem.slice(0, cabem).map(a => rosto(a, true)), ...(ordem.length > cabem ? [el('span', { className: 'rosto mais', textContent: `+${ordem.length - cabem}` })] : []))
+  $('#abrirAmigos').setAttribute('aria-label', `Amigos, ${plural(livres.length, 'disponível', 'disponíveis')}`)
   $('#minhaFoto .rosto')?.remove()
   $('#minhaFoto').prepend(rosto(eu))
   $('#editarNome b').textContent = eu.nome
@@ -769,7 +771,7 @@ HTMLDialogElement.prototype.showModal = function () {
   if (saindo.has(this)) { clearTimeout(saindo.get(this)); saindo.delete(this); this.classList.remove('saindo') } // abriu de novo antes de terminar de descer
   else abrirJa.call(this)
 }
-// O menu lateral fecha arrastando para a esquerda; para cima e para baixo, rola.
+// O menu lateral fecha arrastando para a direita; para cima e para baixo, rola.
 function lateralFecha(j) {
   let ini = null
   let x = 0
@@ -780,12 +782,12 @@ function lateralFecha(j) {
     const [dx, dy] = [e.touches[0].clientX - ini.x, e.touches[0].clientY - ini.y]
     if (ini.lado === null && Math.hypot(dx, dy) > 8) ini.lado = Math.abs(dx) > Math.abs(dy) * 1.3
     if (!ini.lado) { if (ini.lado === false) ini = null; return }
-    x = Math.min(0, dx)
+    x = Math.max(0, dx)
     e.preventDefault()
     j.classList.add('arrastando')
     j.style.transform = `translateX(${x}px)`
   }, { passive: false })
-  j.addEventListener('touchend', () => { if (!ini) return; const fecha = x < -110 || (x < -30 && Date.now() - ini.em < 220); soltar(); if (fecha) j.close() })
+  j.addEventListener('touchend', () => { if (!ini) return; const fecha = x > 110 || (x > 30 && Date.now() - ini.em < 220); soltar(); if (fecha) j.close() })
   j.addEventListener('touchcancel', soltar)
   j.addEventListener('cancel', e => { if (e.target === j && e.cancelable) { e.preventDefault(); j.close() } })
 }

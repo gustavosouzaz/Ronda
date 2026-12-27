@@ -480,10 +480,15 @@ input{width:100%;height:56px;border-radius:18px;border:1px solid transparent;bac
 @keyframes sobe{from{opacity:0;transform:translateY(20px)}}
 
 /* ---- amigos ---- */
-#abrirAmigos{display:flex;align-items:center;gap:8px;height:42px;padding:0 13px 0 6px;margin-left:2px;border-radius:21px;background:rgb(255 255 255/.14);font-size:17px;position:relative;transition:transform .2s var(--mola),background .2s}
-#abrirAmigos::after{content:"";position:absolute;inset:-4px}
-#abrirAmigos:active{transform:scale(.95);background:rgb(255 255 255/.24)}
-#abrirAmigos b{font-weight:600}
+/* ficam na borda entre o azul e a lista, perto do polegar */
+#abrirAmigos{position:absolute;z-index:1;top:-24px;right:22px;display:flex;padding:0;border-radius:26px;transition:transform .25s var(--mola)}
+#abrirAmigos::after{content:"";position:absolute;inset:-6px}
+#abrirAmigos:active{transform:scale(.94)}
+#abrirAmigos .bolinhas{gap:0}
+#abrirAmigos .rosto{--t:46px;margin-left:-6px;box-shadow:0 0 0 4px var(--fundo)}
+#abrirAmigos .rosto:nth-child(1){z-index:4}#abrirAmigos .rosto:nth-child(2){z-index:3}#abrirAmigos .rosto:nth-child(3){z-index:2}
+#abrirAmigos .selinho{right:-2px;bottom:-3px;width:18px;height:18px}
+#abrirAmigos .mais{background:var(--toque);color:var(--texto);font-size:16px}
 .bolinhas{display:flex;align-items:center;gap:3px}
 .bolinhas b{font-size:14px;font-weight:600;color:var(--fraco);padding-left:3px}
 .rosto{--t:30px;position:relative;display:flex;align-items:center;justify-content:center;flex:none;width:var(--t);height:var(--t);border-radius:50%;font-size:calc(var(--t)*.46);line-height:1;font-weight:700;background:#c9d0ff;color:#1424b4}
@@ -525,16 +530,14 @@ input{width:100%;height:56px;border-radius:18px;border:1px solid transparent;bac
 .comum strong{flex:1;min-width:0;font-size:16px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .comum .rosto{--t:28px}
 .comum .marca{width:36px;height:36px}
-/* menu que entra pela esquerda, na altura toda */
-dialog.lateral{inset:0 auto 0 0;margin:0;width:min(346px,calc(100% - 44px));max-width:none;height:100dvh;max-height:none;border-radius:0 32px 32px 0;padding:calc(26px + env(safe-area-inset-top)) 22px calc(24px + env(safe-area-inset-bottom) + var(--teclado,0px)) 24px;transform:translateX(-105%);opacity:1}
+/* menu que entra pela direita, do lado das bolinhas, na altura toda */
+dialog.lateral{inset:0 0 0 auto;margin:0;width:min(346px,calc(100% - 44px));max-width:none;height:100dvh;max-height:none;border-radius:32px 0 0 32px;padding:calc(26px + env(safe-area-inset-top)) 22px calc(24px + env(safe-area-inset-bottom) + var(--teclado,0px)) 24px;transform:translateX(105%);opacity:1}
 dialog.lateral::before{display:none}
 dialog.lateral[open]{transform:none}
-dialog.lateral.saindo{transform:translateX(-105%)}
+dialog.lateral.saindo{transform:translateX(105%)}
 dialog.lateral .fechar{top:calc(18px + env(safe-area-inset-top));right:12px}
-@starting-style{dialog.lateral[open]{transform:translateX(-105%)}}
-@media (max-width:379px){#topo{padding-left:18px;padding-right:14px;gap:7px}#abrirAmigos .rosto:nth-child(n+3){display:none}}
-@media (max-width:379px){dialog.lateral{width:calc(100% - 26px);padding-left:18px;padding-right:18px}#meuStatus button,.amigo .entrar{font-size:14px;letter-spacing:-.01em}.amigo{gap:11px}.amigo .rosto{--t:44px}.amigo .entrar{padding:0 12px}}
-@media (max-width:339px){#abrirAmigos .rosto:nth-child(n+2){display:none}}
+@starting-style{dialog.lateral[open]{transform:translateX(105%)}}
+@media (max-width:379px){#abrirAmigos{top:-20px;right:16px}#abrirAmigos .rosto{--t:38px}dialog.lateral{width:calc(100% - 26px);padding-left:18px;padding-right:18px}#meuStatus button,.amigo .entrar{font-size:14px;letter-spacing:-.01em}.amigo{gap:11px}.amigo .rosto{--t:44px}.amigo .entrar{padding:0 12px}}
 
 /* ---- computador ---- */
 @media (min-width:900px){
@@ -550,9 +553,10 @@ dialog.lateral .fechar{top:calc(18px + env(safe-area-inset-top));right:12px}
   dialog[open]{opacity:1}
   dialog.saindo{transform:translateY(24px);opacity:0}
   @starting-style{dialog[open]{transform:translateY(24px);opacity:0}}
-  dialog.lateral{inset:0 auto 0 0;margin:0;width:380px;height:100vh;border-radius:0 32px 32px 0;padding:32px 28px;transform:translateX(-105%);opacity:1;transition:transform .38s var(--mola),display .38s allow-discrete,overlay .38s allow-discrete}
+  #abrirAmigos{top:34px;right:6vw}
+  dialog.lateral{inset:0 0 0 auto;margin:0;width:380px;height:100vh;border-radius:32px 0 0 32px;padding:32px 28px;transform:translateX(105%);opacity:1;transition:transform .38s var(--mola),display .38s allow-discrete,overlay .38s allow-discrete}
   dialog.lateral[open]{transform:none;opacity:1}
-  dialog.lateral.saindo{transform:translateX(-105%);opacity:1}
-  @starting-style{dialog.lateral[open]{transform:translateX(-105%);opacity:1}}
+  dialog.lateral.saindo{transform:translateX(105%);opacity:1}
+  @starting-style{dialog.lateral[open]{transform:translateX(105%);opacity:1}}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after,::backdrop{animation:none!important;transition:none!important}}
