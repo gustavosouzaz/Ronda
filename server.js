@@ -11,6 +11,9 @@ const { Entrada, novaChave, hash } = require('./lib/entrada')
 const { resumirSaque, contarDecididos, ultimosDe } = require('./lib/saques')
 const { Decisor, conferir: conferirSaque } = require('./lib/decidir')
 const { limparMotivo, motivoVale, MOTIVO } = require('./lib/painel')
+const { Conversador, listarConversas } = require('./lib/conversas')
+const { buscarImagem } = require('./lib/imagem')
+const { PADRAO: PRONTAS_PADRAO, lerProntas } = require('./lib/prontas')
 const digital = require('./lib/digital')
 const marca = require('./lib/marca')
 const { FOTO_MAX, mudarPerfil, enderecoDe, verAmigos } = require('./lib/amigos')
@@ -18,7 +21,7 @@ const { DONO, NINGUEM, SENHA_MIN, PARADO_MS, resumo, iguais, senhaNova, cifrarSe
 
 const TIPOS = ['mensagem', 'saque', 'deposito']
 const ESTATICOS = {
-  '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/app.css': ['app.css', 'text/css; charset=utf-8'],
+  '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/conversa.js': ['conversa.js', 'text/javascript; charset=utf-8'], '/app.css': ['app.css', 'text/css; charset=utf-8'],
   '/tema.js': ['tema.js', 'text/javascript; charset=utf-8'], '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'],
   '/icone.svg': ['icone.svg', 'image/svg+xml'], '/fonte.woff2': ['fonte.woff2', 'font/woff2'],
   '/selo.png': ['selo.png', 'image/png'], '/icone-180.png': ['icone-180.png', 'image/png'], '/icone-192.png': ['icone-192.png', 'image/png'], '/icone-512.png': ['icone-512.png', 'image/png'],
@@ -28,6 +31,7 @@ const CURTO = { mensagem: '💬 Mensagem nova', saque: '💰 Saque para aprovar'
 const EMOJI = { mensagem: '💬', saque: '💰', deposito: '✅' }
 const MAX_CONTAS = 10 // cada conta consulta os painéis por conta própria
 const LIMITE = { quantos: 5, valor: 5000 } // saques de um cliente em 24 horas, para quem não ajustou o da casa. Só informa: quem decide é a pessoa
+const LENDO_MS = 6000 // o app relê a conversa aberta a cada 2 segundos
 const PEDIDO_MS = 120000 // tempo para confirmar um saque depois de aberto
 const PROVISORIA_MIN = 8 // senha que o dono escolhe para o primeiro acesso de uma conta
 const MAX_DIAS = 92 // contas por dia, sem dado de cliente
@@ -41,7 +45,7 @@ function versaoPublica() {
 const PREF_PADRAO = { ligado: true, tipos: { mensagem: true, saque: true, deposito: true } }
 const hora = ms => new Date(ms).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })
 
-function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [], enviarPush = webpush.sendNotification.bind(webpush), cookieSeguro = true, contato = 'mailto:ronda@example.com', rotinaMs = 60000, lembreteMs = 3600000, quedaMs = 180000, numeroMs = 300, abertoMs = 6000, historicoMs = 7 * 86400000, paradoMs = PARADO_MS, detalhesPadrao = false, retentarMs, esperaAprovarMs, conta = null, vapid = null, travas = new Set(), aoInscrever = null, site = '', roda = null }) {
+function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [], enviarPush = webpush.sendNotification.bind(webpush), cookieSeguro = true, contato = 'mailto:ronda@example.com', rotinaMs = 60000, lembreteMs = 3600000, quedaMs = 180000, numeroMs = 300, abertoMs = 6000, historicoMs = 7 * 86400000, paradoMs = PARADO_MS, detalhesPadrao = false, retentarMs, esperaAprovarMs, conta = null, vapid = null, travas = new Set(), aoInscrever = null, site = '', roda = null, esperaResponderMs, imagemLocal = false }) {
   if (!senhaApp || senhaApp.length < 8) throw new Error('Defina Password (ou SENHA_APP) com pelo menos 8 caracteres.')
   if (!segredo || segredo.length < 24) throw new Error('Defina Secret-Key (ou SEGREDO) com pelo menos 24 caracteres aleatórios.')
   const cofre = new Cofre(pasta, segredo)
@@ -63,6 +67,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   d.contas = d.contas || [] // atendentes com tudo separado: cada um na sua pasta, com a sua chave
   d.aprovacoes = d.aprovacoes || [] // saques decididos por aqui: quem, quanto, quando, por que e como terminou
   d.digitais = d.digitais || []
+  d.respostas = d.respostas || [] // mensagens enviadas por aqui: quando, por qual aparelho e se chegaram. O texto não fica
   d.perfil = d.perfil || {} // como os amigos me veem: nome, foto e status
   cofre.gravar()
   // Quem manda aqui: o dono do servidor, ou a pessoa da conta. Os dados das contas ficam em outra pasta, nunca neste arquivo.
@@ -90,6 +95,8 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   }
 
   // ---- push ----
+  const naConversa = new Map() // aparelho -> conversa aberta na tela agora: a mensagem já aparece lá, não precisa de aviso
+  const lendo = (idAparelho, qual) => { const x = idAparelho && naConversa.get(idAparelho); return !!x && !!qual && x.qual === qual && Date.now() - x.em < LENDO_MS }
   const recusas = new Map() // endpoint -> por que o último envio não chegou
   async function mandar(aviso, quem = () => true, ttl = 3600, topic) {
     const { curto, nuncaDetalhar, ...resto } = aviso
@@ -189,7 +196,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     if (comum) aviso.curto = { titulo: dono, texto: ev.quantos ? `${EMOJI[ev.tipo]} ${ev.titulo}` : CURTO[ev.tipo] || `🔔 ${ev.tipoNome}` }
     if (ev.tipo === 'deposito' && ev.casa) contar(ev.casa, 'd', { chegou: ev.quantos || 1, valor: ev.valor || 0 })
     // Espera a consulta terminar de atualizar as listas, para o número sair certo.
-    setImmediate(() => mandar(aviso, a => quer(a, ev) && !(menos && a.id === menos), comum ? 3600 : 86400))
+    setImmediate(() => mandar(aviso, a => quer(a, ev) && !(menos && a.id === menos) && !lendo(a.id, aviso.chave), comum ? 3600 : 86400))
   }
 
   // ---- espera: quem está há mais tempo e como foi o dia. Só contas e horários, sem nome nem mensagem ----
@@ -323,6 +330,8 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     d.historico = d.historico.filter(h => Date.now() - h.em < historicoMs)
     d.recentes = d.recentes.filter(h => Date.now() - h.em < historicoMs)
     for (let i = d.aprovacoes.length - 1; i >= 0; i--) if (i >= 2000 || Date.now() - d.aprovacoes[i].em > MAX_DIAS * 86400000) d.aprovacoes.splice(i, 1)
+    for (let i = d.respostas.length - 1; i >= 0; i--) if (Date.now() - d.respostas[i].em > historicoMs) d.respostas.splice(i, 1)
+    for (const [k, x] of naConversa) if (Date.now() - x.em > LENDO_MS) naConversa.delete(k)
     for (const dia of Object.keys(d.dias).sort().slice(0, -MAX_DIAS)) delete d.dias[dia]
     for (const [k, ate] of Object.entries(d.revogados)) if (ate < Date.now()) delete d.revogados[k]
     for (const [h, s] of Object.entries(d.acessos)) {
@@ -434,7 +443,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       // A chave de cada conta sai do SEGREDO e de um sorteio só dela: apagou a conta, a cópia que sobrar não abre mais.
       segredo: crypto.createHmac('sha256', segredo).update(`conta|${k.id}|${k.sorteio}`).digest('hex'), senhaApp: crypto.createHmac('sha256', segredo).update(`cookie|${k.id}|${k.sorteio}`).digest('hex'),
       pasta: path.join(pasta, 'contas', k.id), casasPadrao: casas, conta: k, vapid: d.vapid, travas, aoInscrever: endpoint => soUmaConta(endpoint, k.id), roda: aRoda,
-      intervaloMs, enviarPush, cookieSeguro, contato, rotinaMs, lembreteMs, quedaMs, numeroMs, abertoMs, historicoMs, paradoMs, detalhesPadrao, retentarMs, esperaAprovarMs,
+      intervaloMs, enviarPush, cookieSeguro, contato, rotinaMs, lembreteMs, quedaMs, numeroMs, abertoMs, historicoMs, paradoMs, detalhesPadrao, retentarMs, esperaAprovarMs, esperaResponderMs, imagemLocal,
     })
     filhos.set(k.id, f)
     return f
@@ -481,6 +490,15 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
 
   // ---- aprovar e recusar: tudo que decide está em lib/decidir.js; aqui ficam as portas de entrada ----
   const decisor = new Decisor({ registros: d.aprovacoes, gravar: () => cofre.gravar(), travas, esperaMs: esperaAprovarMs })
+  // ---- conversas: tudo que lê e responde está em lib/conversas.js ----
+  const conversador = new Conversador({ registros: d.respostas, gravar: () => cofre.gravar(), travas, esperaMs: esperaResponderMs })
+  const imagens = new Map() // central/conversa/mensagem/posição -> endereço. Só do que foi aberto, e só na memória
+  // Guarda o endereço das imagens e devolve só o que a tela precisa.
+  function mostrarConversa(casa, x) {
+    for (const [k, url] of x.imagens) { const chave = `${casa.id}/${x.conversa.id}/${k}`; imagens.delete(chave); imagens.set(chave, url) }
+    for (const k of imagens.keys()) { if (imagens.size <= 2000) break; imagens.delete(k) }
+    return x.conversa
+  }
   const pedidos = new Map() // acesso -> confirmação aberta. Um por aparelho, vale uma vez só
   const cadastros = new Map() // acesso -> desafio do cadastro do Face ID
   const origemDe = req => { const o = req.headers.origin || ''; return /^https:\/\/[^/]+$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o) ? o : '' }
@@ -936,6 +954,53 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       if (feito.motivo) return responder(409, { erro: feito.motivo })
       emitir({ tipo: 'acesso', casa: dona.id, casaNome: dona.nome, titulo: feito.fim === 'feito' ? `saque ${acao === 'aprovar' ? 'aprovado' : 'recusado'} pelo Ronda` : 'confira um saque no painel', texto: `${pedinte.sessao.nome}. Não foi você? Desconecte em Ajustes.`, em: Date.now() }, id)
       return responder(200, { fim: feito.fim, valor: feito.valor / 100, quem: feito.quem, ...(acao === 'recusar' && { motivoChegou: feito.motivoChegou }) })
+    }
+    // Conversas: só quem entrou no painel com o próprio login, porque o painel mostra o nome dele para a equipe.
+    if (/^\/api\/(conversas|prontas|casas\/\w+\/conversa)\b/.test(rota) && eu !== dono) return responder(403, { erro: 'Você não responde mensagens aqui.' })
+    if (chave === 'GET /api/prontas') return responder(200, { prontas: d.prontas || PRONTAS_PADRAO, padrao: !d.prontas })
+    if (chave === 'POST /api/prontas') {
+      const lidas = b.padrao === true ? {} : lerProntas(b.prontas)
+      if (lidas.erro) return responder(400, lidas)
+      if (lidas.prontas) d.prontas = lidas.prontas
+      else delete d.prontas
+      cofre.salvar()
+      return responder(200, { prontas: d.prontas || PRONTAS_PADRAO, padrao: !d.prontas })
+    }
+    if (chave === 'GET /api/conversas') {
+      const q = new URL(req.url, 'http://x').searchParams
+      const lidas = d.casas.filter(c => !c.entrada && vigias[c.id].situacao !== 'deslogado' && tiposDe(prefDe(id), c, false).mensagem)
+      const busca = String(q.get('q') || '').trim().slice(0, 60)
+      const r = await Promise.all(lidas.map(c => vigias[c.id].situacao === 'ok' ? listarConversas(vigias[c.id].painel, { filtro: q.get('filtro'), busca }) : null))
+      return responder(200, { conversas: r.flatMap((l, i) => (l || []).map(x => ({ casa: lidas[i].id, ...x }))).sort((x, y) => y.em - x.em).slice(0, 100), faltou: lidas.filter((c, i) => !r[i]).map(c => c.nome) })
+    }
+    const mm = /^GET \/api\/casas\/(\w+)\/conversa\/(\d{1,15})\/imagem\/(\d{1,16}\/\d)$/.exec(chave)
+    if (mm) {
+      const url = d.casas.some(c => c.id === mm[1]) && imagens.get(`${mm[1]}/${mm[2]}/${mm[3]}`)
+      if (!url) return responder(404, { erro: 'Abra a conversa de novo.' })
+      const i = await buscarImagem(url, { local: imagemLocal })
+      if (!i) return responder(502, { erro: 'A imagem não abriu.' })
+      // Nada de cópia no celular: pode ser documento de cliente.
+      res.writeHead(200, { 'content-type': i.tipo, 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; sandbox", 'cross-origin-resource-policy': 'same-origin', 'content-disposition': 'inline' })
+      return res.end(i.corpo)
+    }
+    const mc = /^(GET|POST) \/api\/casas\/(\w+)\/conversa\/(\d{1,15})(\/enviar)?$/.exec(chave)
+    if (mc && (mc[1] === 'POST') === !!mc[4]) {
+      if (!id) return responder(400, { erro: 'Feche e abra o Ronda.' }) // outro site não consegue abrir conversa por aqui: não manda este cabeçalho
+      const dona = d.casas.find(c => c.id === mc[2] && !c.entrada)
+      if (!dona) return responder(404, { erro: 'Não encontrado.' })
+      if (!tiposDe(prefDe(id), dona, false).mensagem) return responder(403, { erro: 'Mensagens desligadas nesta casa.' })
+      const v = vigias[dona.id]
+      if (v.situacao !== 'ok') return responder(409, { erro: 'Casa sem conexão. Responda pelo painel.' })
+      if (mc[1] === 'GET') {
+        const antes = new URL(req.url, 'http://x').searchParams.get('antes') || ''
+        const x = await conversador.abrir(v.painel, mc[3], antes)
+        if (x.motivo) return responder(409, { erro: x.motivo })
+        naConversa.set(id, { qual: `${dona.id}.m${mc[3]}`, em: Date.now() })
+        return responder(200, mostrarConversa(dona, x))
+      }
+      const x = await conversador.enviar({ casa: dona, painel: v.painel, id: mc[3], marca: b.marca, visto: b.visto, texto: b.texto, chave: b.chave, aparelho: pedinte.sessao.nome })
+      const conversa = x.conversa && mostrarConversa(dona, x)
+      return x.motivo ? responder(409, { erro: x.motivo, conversa, indo: x.indo }) : responder(200, { fim: x.fim, conversa })
     }
     const mi = /^GET \/api\/casas\/(\w+)\/icone$/.exec(chave)
     if (mi) {

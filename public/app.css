@@ -479,6 +479,78 @@ input{width:100%;height:56px;border-radius:18px;border:1px solid transparent;bac
 #recado:popover-open{animation:sobe .35s var(--mola)}
 @keyframes sobe{from{opacity:0;transform:translateY(20px)}}
 
+/* ---- conversa com o cliente ---- */
+.verTudos{display:flex;justify-content:center;gap:8px}
+#janelaConversa[open]{display:flex;flex-direction:column;overflow:hidden;padding:26px 0 calc(10px + max(env(safe-area-inset-bottom),var(--teclado,0px)))}
+#janelaConversa .quem{flex:none;padding:0 68px 12px 20px;border-bottom:1px solid var(--linha)}
+#janelaConversa .quem .marca{width:44px;height:44px}
+#janelaConversa .quem>div{min-width:0}
+#janelaConversa h2{font-size:21px;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#conversaCasa{font-size:15px;color:var(--fraco);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#conversaCasa.avisando{color:var(--perigo)}
+#falas{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 16px 10px;outline-offset:-3px;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+#falas>:first-child{margin-top:auto}
+#falas .buscando,#falas>.texto{align-self:center}
+#falas>.secundario{display:grid;place-items:center;text-decoration:none;color:inherit}
+.diaFala{align-self:center;padding:8px 0 4px;font-size:14px;color:var(--fraco)}
+.fala{max-width:min(82%,400px);padding:9px 14px 7px;border-radius:20px 20px 20px 6px;background:var(--toque);overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+.fala p{white-space:pre-wrap}
+.fala strong{display:block;font-size:15px;font-weight:600}
+.fala.equipe{align-self:flex-end;border-radius:20px 20px 6px 20px;background:var(--botao);color:#fff}
+.fala.aviso{align-self:center;max-width:90%;border-radius:16px;background:none;box-shadow:inset 0 0 0 1px var(--linha);font-size:15px;color:var(--fraco)}
+.fala.aviso strong{color:var(--texto)}
+.fala small{display:block;font-size:13px}
+.assina{font-weight:600;opacity:.9}
+.quando{position:relative;margin-top:2px;text-align:right;color:var(--fraco)}
+.equipe .quando{color:rgb(255 255 255/.86)}
+.quando svg{display:inline-block;width:18px;height:18px;margin:-3px -2px -4px 4px;stroke-width:2.2}
+.fala.indo{opacity:.72}
+.fala.duvida{background:none;color:var(--texto);box-shadow:inset 0 0 0 2px var(--perigo)}
+.fala.duvida .quando{color:var(--perigo);text-align:left}
+.deVolta{min-height:44px;font-size:15px;font-weight:600;color:var(--acao)}
+.chegou{animation:sobe .35s var(--mola)}
+.fotos{display:flex;flex-wrap:wrap;gap:6px;margin:3px -6px 5px}
+.foto{display:grid;place-items:center;width:168px;height:168px;border-radius:14px;overflow:hidden;background:rgb(128 132 150/.2);font-size:14px;text-align:center;color:inherit}
+.fotos:has(.foto+.foto) .foto{width:108px;height:108px}
+.foto img{width:100%;height:100%;object-fit:cover;display:block}
+.foto.vencida{padding:10px;opacity:.85}
+#conversaPe{position:relative;flex:none;padding:6px 14px 0}
+#conversaPe .erro{min-height:0;margin:2px 4px 6px}
+#conversaPe .erro:empty{display:none}
+#falaNova{position:absolute;top:-44px;left:50%;transform:translateX(-50%);min-height:36px;padding:0 18px;border-radius:18px;background:var(--texto);color:var(--fundo);font-size:15px;font-weight:600;white-space:nowrap}
+#prontas{display:flex;gap:6px;margin:0 -14px;padding:2px 14px 8px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
+#prontas:empty{display:none}
+#prontas button{flex:none;display:flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:20px;background:var(--toque);font-size:15px;font-weight:600;white-space:nowrap}
+#prontas button[aria-pressed=true]{background:var(--texto);color:var(--fundo)}
+#prontas svg{width:16px;height:16px;stroke-width:2.4}
+#prontas .editarProntas{width:40px;justify-content:center;padding:0;color:var(--fraco)}
+#prontas .editarProntas svg{width:19px;height:19px;stroke-width:2}
+#formResposta{display:flex;align-items:flex-end;gap:8px;margin:0}
+#resposta{flex:1;min-width:0;margin:0;padding:11px 18px;border-radius:24px;line-height:1.4;max-height:138px;overflow-y:auto}
+#resposta:focus-visible{outline:0;box-shadow:inset 0 0 0 1.5px var(--acao)}
+#formResposta button{flex:none;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--botao);color:#fff;transition:transform .2s var(--mola),opacity .2s}
+#formResposta button:active{transform:scale(.92)}
+#formResposta button:disabled{opacity:.35}
+#formResposta svg{width:24px;height:24px;stroke-width:2.4}
+#respostaConta{margin:4px 0 0;text-align:right;font-size:13px}
+#conversasBusca{margin-top:16px;height:50px;-webkit-appearance:none;appearance:none}
+#conversasAviso:empty{display:none}
+#conversasLista{margin-top:10px}
+#conversasLista .item{width:calc(100% + 20px);margin:0 -10px;padding:10px}
+.umaLinha{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#conversasLista time{display:grid;justify-items:end;gap:4px}
+.novas{display:grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--botao);color:#fff;font-size:13px;font-weight:600}
+#prontasLista small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#janelaPronta textarea{margin:0}
+#janelaImagem{inset:0;width:100%;max-width:none;height:100dvh;max-height:none;padding:0;border-radius:0;background:#000;color:#fff;overflow:hidden}
+#janelaImagem::before{display:none}
+#janelaImagem .fechar{top:calc(10px + env(safe-area-inset-top));background:rgb(0 0 0/.55);color:#fff}
+#janelaImagem p{position:absolute;inset:48% 24px auto;text-align:center}
+#janelaImagem div{display:grid;place-items:center;width:100%;height:100%;overflow:auto;overscroll-behavior:contain}
+#janelaImagem img{max-width:100%;max-height:100dvh;cursor:zoom-in}
+#janelaImagem.perto div{display:block}
+#janelaImagem.perto img{display:block;width:250%;max-width:none;max-height:none;cursor:zoom-out}
+
 /* ---- amigos ---- */
 /* ficam na borda entre o azul e a lista, perto do polegar */
 #abrirAmigos{position:absolute;z-index:1;top:-24px;right:22px;display:flex;padding:0;border-radius:26px;transition:transform .25s var(--mola)}
@@ -554,6 +626,9 @@ dialog.lateral .fechar{top:calc(18px + env(safe-area-inset-top));right:12px}
   dialog.saindo{transform:translateY(24px);opacity:0}
   @starting-style{dialog[open]{transform:translateY(24px);opacity:0}}
   #abrirAmigos{top:34px;right:6vw}
+  #janelaConversa[open]{height:min(760px,calc(100vh - 48px));padding:24px 0 18px}
+  #conversasLista{min-height:320px}
+  #janelaImagem{margin:0;height:100vh;padding:0;border-radius:0}
   dialog.lateral{inset:0 0 0 auto;margin:0;width:380px;height:100vh;border-radius:32px 0 0 32px;padding:32px 28px;transform:translateX(105%);opacity:1;transition:transform .38s var(--mola),display .38s allow-discrete,overlay .38s allow-discrete}
   dialog.lateral[open]{transform:none;opacity:1}
   dialog.lateral.saindo{transform:translateX(105%);opacity:1}

@@ -40,7 +40,7 @@ test('aprova do começo ao fim: um pedido só, exatamente o que o painel espera'
   assert.equal(c.p.posts.length, 0) // abrir a confirmação não envia nada
   const r = await c.confirmar(id, p)
   assert.deepEqual([r.status, r.fim, r.valor], [200, 'feito', 120.5])
-  assert.deepEqual(c.p.posts, [{ rota: `/api/admin/saques/${id}`, corpo: '{"acao":"aprovar"}', tipo: 'application/json' }])
+  assert.deepEqual(c.p.posts, [{ metodo: 'POST', rota: `/api/admin/saques/${id}`, corpo: '{"acao":"aprovar"}', tipo: 'application/json' }])
   assert.equal(c.p.fichas[id].saque.status, 'processando')
   await ate(async () => !(await c.pedir('/api/estado', undefined, c.h)).fila.length)
   const { aprovacoes } = await c.pedir('/api/aprovacoes', undefined, c.h)
@@ -421,7 +421,7 @@ test('recusa do começo ao fim: um pedido só, com o motivo escrito, e o motivo 
   const p = await c.preparar(id)
   const r = await c.recusar(id, p, '  Limite de 5 saques\n em 24 horas   atingido. ')
   assert.deepEqual([r.status, r.fim, r.motivoChegou], [200, 'feito', true])
-  assert.deepEqual(c.p.posts, [{ rota: `/api/admin/saques/${id}`, corpo: `{"acao":"recusar","motivo":"${MOTIVO}"}`, tipo: 'application/json' }])
+  assert.deepEqual(c.p.posts, [{ metodo: 'POST', rota: `/api/admin/saques/${id}`, corpo: `{"acao":"recusar","motivo":"${MOTIVO}"}`, tipo: 'application/json' }])
   assert.deepEqual([c.p.fichas[id].saque.status, c.p.fichas[id].saque.motivo], ['recusado', MOTIVO])
   const [x] = (await c.pedir('/api/aprovacoes', undefined, c.h)).aprovacoes
   assert.deepEqual([x.acao, x.porque, x.fim, x.valor, x.motivoChegou], ['recusar', MOTIVO, 'feito', 120.5, true])

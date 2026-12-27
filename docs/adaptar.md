@@ -42,6 +42,8 @@ As listas são paginadas com `pagina` (começa em 1) e trazem `total`.
 
 `ultimo_autor` diz quem falou por último; os valores que indicam o cliente estão em `AUTORES_CLIENTE`, no começo de `lib/vigia.js`. Uma conversa conta como nova quando aparece na lista ou quando o cliente manda outra mensagem.
 
+**Conversa aberta e resposta** (opcionais): o formato e o que é conferido antes de enviar estão em `lib/conversas.js` e `lib/painel.js`.
+
 **Pedidos para aprovar**: `GET /api/admin/financeiro?tipo=saques&status=aguardando_aprovacao&porPagina=50&pagina=1`
 
 ```json

@@ -421,6 +421,8 @@ const espera = ms => {
   const min = Math.floor(ms / 60000)
   return min < 1 ? 'agora' : min < 60 ? `${min} min` : min < 1440 ? `${Math.floor(min / 60)} h` : plural(Math.floor(min / 1440), 'dia', 'dias')
 }
+// Responder por aqui é de quem entrou na casa com o próprio login; os outros vão para o painel.
+const podeResponder = c => !c.entrada && st.eu.aprova && c.situacao !== 'deslogado' && st.tipos.mensagem !== false
 const TIPO_FILA = { m: 'Mensagem', s: 'Saque' }
 const reais = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', ...(v >= 100000 && { notation: 'compact', maximumFractionDigits: 1 }) })
 let filtroFila = '' // '' = tudo; m, s ou e
@@ -440,6 +442,7 @@ function linhaFila(f, c) {
       ...(f.enviado ? [el('span', { className: 'enviado', textContent: 'Enviado' })] : [nao, sim]))
   }
   const conteudo = [marcaDe(c), el('span', { className: 'info' }, nome, el('small', { textContent: oque })), tempo]
+  if (f.tipo === 'm' && podeResponder(c)) return el('button', { type: 'button', className: 'espera-linha', onclick: () => abrirConversa(c, f.item.slice(1), f.quem) }, ...conteudo)
   if (f.tipo === 's') return el('button', { type: 'button', className: 'espera-linha', onclick: () => abrirSaque(f, c) }, ...conteudo)
   const destino = c.entrada ? f.link : `${c.origem}/admin/mensagens`
   return destino ? el('a', { className: 'espera-linha', href: destino, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo)
@@ -502,6 +505,7 @@ const NOME_FIM = { pago: 'Pago', processando: 'Aprovado', recusado: 'Recusado', 
 function linhaResolvida(f, c) {
   const fim = f.tipo === 's' ? NOME_FIM[f.fim] || 'Resolvido' : f.tipo === 'm' ? 'Respondida' : 'Resolvido'
   const conteudo = [marcaDe(c), el('span', { className: 'info' }, el('strong', { textContent: c.nome }), el('small', {}, el('span', { className: f.tipo === 's' && f.fim === 'falhou' ? 'falhou' : '', textContent: fim }), ...[f.titulo || (f.valor && reais(f.valor)), f.quem].filter(Boolean).map(x => ` · ${x}`))), el('time', { textContent: espera(st.agora - f.em) })]
+  if (f.tipo === 'm' && podeResponder(c)) return el('button', { type: 'button', className: 'espera-linha jaFoi', onclick: () => abrirConversa(c, f.item.slice(1), f.quem) }, ...conteudo)
   return c.entrada ? el('div', { className: 'espera-linha jaFoi' }, ...conteudo)
     : el('a', { className: 'espera-linha jaFoi', href: `${c.origem}/admin/${f.tipo === 's' ? 'financeiro' : 'mensagens'}`, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo)
 }
@@ -519,7 +523,7 @@ function desenharTempo() {
   const assinatura = JSON.stringify([filtroFila, filtro, st.dia, dias, rel && [rel.chave, rel.em], pagos && [pagos.chave, pagos.em, !!pagos.casas], todos.map(f => [f, espera(st.agora - f.desde)]), jaForam.map(f => [f, espera(st.agora - f.em)]), st.hoje, [...casas.values()].map(c => c.nome)])
   if (assinatura === ultimoTempo) return
   ultimoTempo = assinatura
-  const trocarFila = fotografar($('#fila'), [$('#filaTipos'), $('#verFila'), $('#pontos'), $('#folha')])
+  const trocarFila = fotografar($('#fila'), [$('#filaTipos'), $('.verTudos'), $('#pontos'), $('#folha')])
   const trocarToda = fotografar($('#filaToda'))
 
   const emSaques = todos.reduce((n, f) => n + (f.valor || 0), 0)
@@ -547,6 +551,7 @@ function desenharTempo() {
   const cabem = fila.length > 4 ? 3 : Math.min(4, fila.length)
   const sobra = Math.max(0, 3 - cabem)
   $('#verFila').hidden = fila.length <= cabem && antes.length <= sobra
+  $('.verConversas').hidden = ![...casas.values()].some(podeResponder)
   $('#verFila').textContent = fila.length ? `Ver todos (${fila.length})` : 'Ver mais'
   trocarFila(montar(cabem, sobra))
   trocarToda(montar(100, 40))
@@ -798,7 +803,7 @@ for (const j of document.querySelectorAll('dialog')) {
   const fecharAqui = () => { y0 = null; j.classList.remove('arrastando'); j.style.transform = '' }
   j.addEventListener('click', e => { if (e.target === j && (e.clientY < j.getBoundingClientRect().top || e.clientY > j.getBoundingClientRect().bottom || e.clientX < j.getBoundingClientRect().left || e.clientX > j.getBoundingClientRect().right)) j.close() })
   if (j.classList.contains('lateral')) { lateralFecha(j); continue }
-  j.addEventListener('touchstart', e => { if (j.scrollTop <= 0 && !e.target.closest('input,.ordemItem')) { y0 = e.touches[0].clientY; y = 0; t0 = Date.now() } }, { passive: true })
+  j.addEventListener('touchstart', e => { if (j.scrollTop <= 0 && !e.target.closest('input,textarea,.ordemItem,.rolo')) { y0 = e.touches[0].clientY; y = 0; t0 = Date.now() } }, { passive: true })
   j.addEventListener('touchmove', e => {
     if (y0 === null) return
     y = e.touches[0].clientY - y0
@@ -1902,6 +1907,7 @@ async function iniciar(semInstalar = false) {
   await prepararPush().catch(() => { push = 'semsuporte' })
   if (push === 'ligado') await atualizar() // já com as escolhas deste aparelho
   desenhar()
+  abrirPeloAviso(new URLSearchParams(location.search).get('abrir'))
 }
 document.addEventListener('visibilitychange', () => {
   if (!st) return

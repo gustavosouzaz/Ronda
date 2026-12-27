@@ -3,13 +3,21 @@ const http = require('node:http')
 const crypto = require('node:crypto')
 const ICONE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#0a7d5a"/><circle cx="5" cy="5" r="2.6" fill="#ffd23c"/></svg>'
 function painelFalso({ nome = 'Casa Falsa', icone = ICONE } = {}) {
-  const p = { conversas: [], saques: [], depositos: [], decididos: [], detalhe: null, fichas: {}, aprovar: null, posts: [], atraso: 0, sessaoValida: true, forcar: 0, escritas: 0, csrfOk: true }
+  const p = { conversas: [], saques: [], depositos: [], decididos: [], detalhe: null, fichas: {}, aprovar: null, posts: [], atraso: 0, sessaoValida: true, forcar: 0, escritas: 0, csrfOk: true, chats: {}, responder: null, abertas: [], imagens: {}, imagensPedidas: [] }
   const s = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x')
     const json = (st, b, h = {}) => { res.writeHead(st, { 'content-type': 'application/json', ...h }); res.end(JSON.stringify(b)) }
     const cookie = req.headers.cookie || ''
     if (u.pathname === '/manifest.webmanifest') return json(200, { short_name: nome, icons: [{ src: 'https://outro.example/i.png' }, { src: '/i.svg', sizes: 'any' }] })
     if (u.pathname === '/i.svg') { res.writeHead(200, { 'content-type': 'image/svg+xml' }); return res.end(icone) }
+    // Imagens de outro servidor: endereço assinado, sem cookie. Aqui mora no mesmo, para os testes.
+    if (u.pathname.startsWith('/arquivo/')) {
+      p.imagensPedidas.push({ rota: u.pathname, cookie })
+      const i = p.imagens[u.pathname.slice(9)]
+      if (typeof i === 'function') return i(req, res)
+      res.writeHead(i ? 200 : 404, { 'content-type': 'image/jpeg' })
+      return res.end(i || '')
+    }
     if (u.pathname === '/api/auth/csrf') return json(200, { csrfToken: 'tok' }, { 'set-cookie': ['next-auth.csrf-token=tok%7Chash; Path=/; HttpOnly'] })
     if (u.pathname === '/api/auth/callback/credentials') {
       let t = ''; for await (const c of req) t += c
@@ -25,7 +33,7 @@ function painelFalso({ nome = 'Casa Falsa', icone = ICONE } = {}) {
     if (req.method !== 'GET') {
       p.escritas++
       for await (const x of req) corpo += x
-      p.posts.push({ rota: u.pathname, corpo, tipo: req.headers['content-type'] })
+      p.posts.push({ metodo: req.method, rota: u.pathname, corpo, tipo: req.headers['content-type'] })
     }
     if (p.forcar) return json(p.forcar, { error: 'x' }, p.forcar === 301 ? { location: 'https://outro.example/admin' } : {})
     if (!p.sessaoValida || !cookie.includes('session-token=SESSAO')) return json(403, { error: 'Acesso negado' })
@@ -34,7 +42,29 @@ function painelFalso({ nome = 'Casa Falsa', icone = ICONE } = {}) {
     if (u.pathname === '/api/admin/resumo') return json(200, {})
     const pag = Number(u.searchParams.get('pagina') || 1)
     const fatia = (l, n) => l.slice((pag - 1) * n, pag * n)
-    if (u.pathname === '/api/admin/mensagens') return json(200, { conversas: fatia(p.conversas, 20), total: p.conversas.length })
+    if (u.pathname === '/api/admin/mensagens' && req.method === 'GET') {
+      const q = (u.searchParams.get('q') || '').toLowerCase()
+      const l = u.searchParams.get('filtro') === 'nao_respondidas' ? p.conversas : [...p.conversas, ...Object.values(p.chats).filter(c => !p.conversas.some(x => String(x.id) === String(c.conversa.id))).map(p.naLista)]
+      const achadas = l.filter(c => !q || String(c.username).toLowerCase().includes(q))
+      return json(200, { conversas: fatia(achadas, 20), total: achadas.length, porPagina: 20 })
+    }
+    // Uma conversa, do jeito que o painel de verdade responde: abrir marca as do cliente como lidas.
+    const chat = /^\/api\/admin\/mensagens\/(\d+)$/.exec(u.pathname)
+    if (chat && p.chats[chat[1]]) {
+      const c = p.chats[chat[1]]
+      if (req.method === 'GET') {
+        if (p.aoLer) await p.aoLer(c)
+        p.abertas.push(chat[1])
+        const antes = Number(u.searchParams.get('antes') || Infinity)
+        const ate = c.mensagens.filter(m => m.id < antes)
+        for (const m of c.mensagens) if (m.autor === 'jogador' && !m.lida_em) m.lida_em = new Date().toISOString()
+        return json(200, { conversa: c.conversa, mensagens: ate.slice(-30), maisAntigas: ate.length > 30, imagens: 3 })
+      }
+      if (req.method === 'PATCH') { c.conversa.status = JSON.parse(corpo).status; return json(200, { ok: true }) }
+      const entrega = () => { p.escrever(chat[1], 'admin', JSON.parse(corpo).texto, { admin_nome: 'ana' }); return { status: 200, corpo: { ok: true } } }
+      const x = p.responder ? await p.responder({ c, entrega, res, corpo }) : entrega()
+      return x === 'mudo' ? undefined : json(x.status, x.corpo)
+    }
     if (u.pathname === '/api/admin/financeiro') {
       const status = u.searchParams.get('status')
       const l = u.searchParams.get('tipo') !== 'saques' ? p.depositos : status === 'aguardando_aprovacao' ? p.saques : p.decididos.filter(x => x.status === status)
@@ -70,6 +100,24 @@ function painelFalso({ nome = 'Casa Falsa', icone = ICONE } = {}) {
     }
     p.saques = [{ id, user_id: p.fichas[id].jogador.id, username: p.fichas[id].jogador.username, valor, created_at: criado, status: 'aguardando_aprovacao' }, ...p.saques]
     return id
+  }
+  // Conversa com um cliente. p.escrever põe uma mensagem nela, de quem for, e acerta a lista de espera.
+  let mensagem = 1000
+  p.naLista = c => { const u = c.mensagens.at(-1); return { id: c.conversa.id, username: c.conversa.username, previa: u?.texto || 'Imagem', ultimo_autor: u?.autor, ultima_em: u?.created_at || new Date().toISOString(), aguardando_desde: c.conversa.aguardando_desde, nao_lidas_admin: c.mensagens.filter(m => m.autor === 'jogador' && !m.lida_em).length, status: c.conversa.status } }
+  p.escrever = (id, autor, texto, x = {}) => {
+    const c = p.chats[id]
+    const em = new Date().toISOString()
+    c.mensagens.push({ id: ++mensagem, autor, admin_nome: null, titulo: null, texto, anexos: null, created_at: em, lida_em: null, ...x })
+    if (autor === 'jogador') c.conversa.aguardando_desde ||= em
+    if (autor === 'admin') c.conversa.aguardando_desde = null
+    p.conversas = p.conversas.filter(l => l.id !== c.conversa.id)
+    if (c.conversa.aguardando_desde) p.conversas = [p.naLista(c), ...p.conversas]
+    return c.mensagens.at(-1)
+  }
+  p.novaConversa = (id, username, textos = ['oi'], x = {}) => {
+    p.chats[id] = { conversa: { id, user_id: crypto.randomUUID(), username, nome_completo: 'Marina Teste de Souza', status: 'aberta', aguardando_desde: null, fechada_por: null, fechada_em: null, ...x }, mensagens: [] }
+    for (const t of textos) p.escrever(id, 'jogador', t)
+    return p.chats[id]
   }
   return new Promise(ok => s.listen(0, '127.0.0.1', () => ok(Object.assign(p, { origem: `http://127.0.0.1:${s.address().port}`, fechar: () => { s.closeAllConnections(); s.close() } }))))
 }

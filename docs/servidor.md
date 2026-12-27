@@ -174,6 +174,27 @@ Um pedido tem uma resposta só, mesmo com duas contas ao mesmo tempo ou depois d
 
 **Desligar:** três pontinhos da central, no tipo de aviso, em cada aparelho. **Celular perdido:** desconecte em Ajustes › Aparelhos conectados. Para todos os aparelhos pedirem a senha de novo: Ajustes › **Pedir a senha de novo**. O valor máximo para aprovar fica em `MAXIMO`, em `lib/decidir.js`.
 
+## Responder clientes
+
+Toque numa mensagem da fila de espera, ou no aviso que chegou, e a conversa abre no Ronda. O botão **Conversas**, embaixo da fila, mostra as mais recentes e procura por cliente.
+
+- **Abrir mostra "visto" para o cliente**, igual ao painel. A fila e a lista de conversas não mostram.
+- **Mensagem nova aparece em uns 2 segundos** com a conversa aberta. Fora da tela, o Ronda para de ler.
+- **Um risco:** enviada. **Dois riscos:** o cliente viu, com o horário.
+- **Imagens** abrem ali mesmo. Toque para aproximar. Nenhuma fica guardada.
+- **Mensagens prontas** só escrevem no campo: quem envia é você. Toque de novo na mesma para trocar o jeito de falar, ou em outra para continuar a frase. O lápis, no fim da fileira, muda as suas.
+
+O que o Ronda confere antes de enviar:
+
+1. Relê a conversa no painel e confere se é a mesma pessoa que está na sua tela.
+2. Se alguém da equipe respondeu enquanto você escrevia, para e mostra a resposta. O seu texto continua no campo.
+3. Registra que vai enviar e envia uma vez só, mesmo com toque duplo ou internet ruim.
+4. Procura a mensagem na conversa. Se não achar, avisa que ficou sem confirmação e não tenta de novo sozinho.
+
+O Ronda só consegue responder uma conversa que já existe. Envio em massa, conversa nova, encerrar e reabrir ficam bloqueados no código (`lib/painel.js`). Enviar imagem também é só pelo painel.
+
+Quem responde é a conta com login próprio na central, porque o painel mostra o nome dela para a equipe.
+
 ## Amigos
 
 Aparece na borda da lista de centrais quando o servidor tem o dono e pelo menos uma conta. O selo em cada foto mostra a situação da pessoa.

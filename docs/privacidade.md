@@ -15,6 +15,9 @@ Este documento tem duas partes: o que o Ronda guarda e um modelo de política pa
 | Fila de espera e últimos resolvidos | Não se aplica | Usuário, valor e horário, cifrados. Os resolvidos somem em 7 dias, ou com o botão de apagar o histórico |
 | Detalhe do pedido (alertas, saldo, pedidos anteriores) | Não se aplica | Lido do painel na hora e não guardado. CPF, telefone, nome completo e dados de pagamento nem chegam ao celular |
 | Cartão dos Amigos | Não se aplica | Nome, status e foto, cifrados, até você mudar ou a conta ser removida. A foto é reduzida no aparelho a 224 x 224, sem local nem data. As outras contas do servidor veem o cartão, se os seus avisos estão ligados e as centrais em comum |
+| Conversas abertas no app | Não se aplica | Lidas do painel na hora e não guardadas, nem o texto nem as imagens |
+| Respostas enviadas pelo Ronda | Não se aplica | Central, número da conversa, aparelho, horário e resultado, cifrados, por 7 dias. O texto não fica |
+| Mensagens prontas | Não se aplica | O texto que você criou, cifrado, até você remover |
 | Pedidos decididos pelo Ronda | Não se aplica | Casa, usuário, valor, motivo da recusa, aparelho, horário e resultado, cifrados, por 92 dias. Não saem com o histórico: são o registro de quem decidiu |
 | Face ID ou digital | Não se aplica | O rosto e a digital nunca saem do aparelho. Fica só uma chave pública, cifrada |
 | Contas dos atendentes | Não se aplica | Cada uma numa pasta, cifrada com chave própria. Remover a conta apaga a pasta |
