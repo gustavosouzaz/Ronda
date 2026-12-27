@@ -935,3 +935,60 @@ test('a extensão usa o mesmo vigia do servidor', () => {
   const ler = f => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', f), 'utf8').replace(/\r\n/g, '\n')
   assert.equal(ler('extensao/vigia.js'), ler('lib/vigia.js'), 'rode: cp lib/vigia.js extensao/vigia.js')
 })
+
+test('limite de senha: nome de aparelho inventado não ganha tentativas a mais, e quem é de casa continua entrando', async t => {
+  const c = await montar(t)
+  await c.pedir('/api/acesso', { senha: 'senha-do-app' }, { 'x-aparelho': 'meu-celular-1' })
+  await c.pedir('/api/ajustes', { ligado: true }, { 'x-aparelho': 'meu-celular-1' })
+  let testadas = 0
+  for (const id of ['estranho-1', 'estranho-2', '__proto__', 'constructor', 'hasOwnProperty', 'isPrototypeOf', 'toString', 'toLocaleString', 'propertyIsEnumerable', '__defineGetter__', '__lookupSetter__', '', 'com espaço aqui']) {
+    for (let i = 0; i < 12; i++) if ((await c.pedir('/api/acesso', { senha: 'errada' }, { 'x-aparelho': encodeURIComponent(id) })).status === 401) testadas++
+    if (id in {}) assert.equal((await c.pedir('/api/acesso', { senha: 'errada' }, { 'x-aparelho': id })).status, 429, id)
+  }
+  assert.equal(testadas, 10)
+  assert.equal((await c.pedir('/api/acesso', { senha: 'senha-do-app' }, { 'x-aparelho': 'meu-celular-1' })).status, 200)
+  for (const id of ['__proto__', 'constructor']) { // e não estraga os ajustes de ninguém
+    assert.equal((await c.pedir('/api/ajustes', { ligado: false }, { 'x-aparelho': id })).status, 400)
+    assert.equal((await c.pedir('/api/estado', undefined, { 'x-aparelho': id })).status, 200)
+  }
+  assert.equal((await c.pedir('/api/estado', undefined, { 'x-aparelho': 'meu-celular-1' })).ligado, true)
+})
+
+test('arquivos do app: compactados, sem baixar de novo o que não mudou, e iguais ao original', async t => {
+  const c = await montar(t)
+  const http = require('node:http')
+  const zlib = require('node:zlib')
+  const pegar = (rota, headers = {}) => new Promise(ok => http.get(c.url + rota, { headers }, async r => { const p = []; for await (const x of r) p.push(x); ok({ status: r.statusCode, h: r.headers, corpo: Buffer.concat(p) }) }))
+  for (const rota of ['/', '/app.js', '/conversa.js', '/app.css', '/sw.js', '/icone.svg']) {
+    const puro = await pegar(rota)
+    const br = await pegar(rota, { 'accept-encoding': 'gzip, br' })
+    const gz = await pegar(rota, { 'accept-encoding': 'gzip' })
+    assert.deepEqual([puro.h['content-encoding'], br.h['content-encoding'], gz.h['content-encoding'], br.h.vary], [undefined, 'br', 'gzip', 'accept-encoding'], rota)
+    assert.ok(zlib.brotliDecompressSync(br.corpo).equals(puro.corpo) && zlib.gunzipSync(gz.corpo).equals(puro.corpo) && br.corpo.length < puro.corpo.length, rota)
+    const de_novo = await pegar(rota, { 'if-none-match': br.h.etag })
+    assert.deepEqual([de_novo.status, de_novo.corpo.length], [304, 0])
+    assert.ok(de_novo.h['content-security-policy'])
+  }
+  assert.equal((await pegar('/icone-192.png', { 'accept-encoding': 'br' })).h['content-encoding'], undefined) // imagem já é compacta
+  assert.match((await pegar('/sw.js')).corpo.toString(), /VERSAO = '[0-9a-f]{16}'/)
+})
+
+test('central nova não leva para dentro da rede do servidor, e resposta sem fim do painel não derruba', async t => {
+  const { redeInterna } = require('../lib/imagem')
+  assert.equal(await redeInterna('localhost'), true)
+  const c = await montar(t)
+  await c.pedir('/api/acesso', { senha: 'senha-do-app' })
+  for (const endereco of ['https://127.0.0.1', 'https://localhost', 'https://10.0.0.1', 'https://[::1]', 'file:///etc/passwd']) assert.equal((await c.pedir('/api/casas', { endereco })).status, 400, endereco)
+  const dns = require('node:dns')
+  const lookup = dns.lookup
+  dns.lookup = (nome, o, f) => /\.example$/.test(nome) ? f(null, [{ address: '93.184.216.34', family: 4 }, { address: '10.0.0.5', family: 4 }]) : lookup(nome, o, f)
+  t.after(() => { dns.lookup = lookup })
+  assert.equal((await c.pedir('/api/casas', { endereco: 'https://painel.example' })).erro, 'Endereço inválido.')
+  const s = require('node:http').createServer((q, r) => { r.writeHead(200, { 'content-type': 'application/json' }); const manda = () => { while (r.write(Buffer.alloc(1e6, 'a'))); r.once('drain', manda) }; manda() })
+  await new Promise(ok => s.listen(0, '127.0.0.1', ok))
+  t.after(() => { s.closeAllConnections(); s.close() })
+  const { Painel } = require('../lib/painel')
+  const antes = Date.now()
+  const r = await new Painel(`http://127.0.0.1:${s.address().port}`).pedir('/api/admin/resumo')
+  assert.deepEqual([r.ok, r.status, Date.now() - antes < 5000], [false, 0, true])
+})

@@ -180,7 +180,7 @@ Toque numa mensagem da fila de espera, ou no aviso que chegou, e a conversa abre
 
 - **Abrir mostra "visto" para o cliente**, igual ao painel. A fila e a lista de conversas não mostram.
 - **Mensagem nova aparece em uns 2 segundos** com a conversa aberta. Fora da tela, o Ronda para de ler.
-- **Um risco:** enviada. **Dois riscos:** o cliente viu, com o horário.
+- **Dois riscos apagados:** enviada. **Dois riscos verdes:** o cliente viu, com o horário.
 - **Imagens** abrem ali mesmo. Toque para aproximar. Nenhuma fica guardada.
 - **Mensagens prontas** só escrevem no campo: quem envia é você. Toque de novo na mesma para trocar o jeito de falar, ou em outra para continuar a frase. O lápis, no fim da fileira, muda as suas.
 
@@ -195,7 +195,7 @@ O que o Ronda confere antes de enviar:
 
 **Mensagem nova para um cliente antigo:** procure por ele em **Conversas** e escreva, mesmo que a conversa esteja resolvida.
 
-**Resolver** pede um segundo toque, e **Reabrir** desfaz. Se o cliente mandou algo que ainda não está na sua tela, o Ronda para e mostra antes de resolver.
+**Resolver** aparece quando a última fala é do cliente e pede um segundo toque. **Reabrir** desfaz. Se o cliente mandou algo que ainda não está na sua tela, o Ronda para e mostra antes de resolver.
 
 Envio em massa não existe no Ronda: fica bloqueado no código (`lib/painel.js`), junto com qualquer outra ação do painel. Começar conversa com quem nunca escreveu e enviar imagem são só pelo painel.
 
@@ -207,6 +207,7 @@ Mostra **só o que a própria conta fez**, em cada central e somado: pedidos apr
 
 A conta vem do registro de auditoria de cada painel, filtrado pelo login da pessoa. Entra o que ela fez pelo Ronda e pelo painel. O que o resto da equipe fez não entra.
 
+- Os números ficam prontos no servidor e se atualizam a cada 15 segundos com o app aberto. O que você faz pelo Ronda entra na hora. Logo depois de o servidor reiniciar, a primeira leitura leva alguns segundos.
 - Central que não responde fica com a última leitura, e o relatório avisa.
 - Login sem acesso à auditoria: vale só o que foi feito pelo Ronda, e o relatório avisa.
 

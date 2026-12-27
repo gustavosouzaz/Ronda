@@ -124,7 +124,7 @@ test('nada além do cartão passa entre contas; o perfil fica cifrado e volta de
   g.c.p.conversas.push(msg(7, undefined, { username: 'cliente.sigiloso' })); g.c.p.novoSaque('321.00')
   await ate(async () => (await g.como(ana.h, '/api/estado')).fila.length === 2)
   for (const x of (await g.ver(g.dono)).lista) assert.deepEqual(Object.keys(x).sort(), ['avisos', 'eu', 'foto', 'id', 'nome', 'status'])
-  assert.ok(!/sigiloso|321|apple|endpoint|senha|sal/.test(JSON.stringify(await g.ver(g.dono))))
+  assert.ok(!/sigiloso|valor|321\.00|apple|endpoint|senha|sal/.test(JSON.stringify(await g.ver(g.dono))))
   const foto = jpeg()
   await g.como(ana.h, '/api/perfil', { nome: 'Nome Sigiloso', status: 'ocupado', foto })
   g.c.descer(); await dormir(80)

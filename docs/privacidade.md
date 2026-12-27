@@ -21,7 +21,7 @@ Este documento tem duas partes: o que o Ronda guarda e um modelo de política pa
 | Pedidos decididos pelo Ronda | Não se aplica | Casa, usuário, valor, motivo da recusa, aparelho, horário e resultado, cifrados, por 92 dias. Não saem com o histórico: são o registro de quem decidiu |
 | Face ID ou digital | Não se aplica | O rosto e a digital nunca saem do aparelho. Fica só uma chave pública, cifrada |
 | Contas dos atendentes | Não se aplica | Cada uma numa pasta, cifrada com chave própria. Remover a conta apaga a pasta |
-| Relatório | Não se aplica | Lido do painel na hora, só com o que a própria conta fez, e não guardado. No servidor ficam contagens por dia, sem nome, por 92 dias |
+| Relatório | Não se aplica | Só o que a própria conta fez, lido do painel e mantido na memória do servidor, sem ir para o disco. No servidor ficam contagens por dia, sem nome, por 92 dias |
 | Lista de centrais | No navegador, com cópia opcional na conta do navegador | No servidor |
 | Pessoas e senhas do app | Não se aplica | Senha só como resumo (scrypt) |
 | Aparelhos conectados | Não se aplica | Tipo do aparelho e último uso, sem endereço IP |

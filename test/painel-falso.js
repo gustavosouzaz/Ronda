@@ -47,7 +47,7 @@ function painelFalso({ nome = 'Casa Falsa', icone = ICONE } = {}) {
       if (p.semAuditoria) return json(403, { error: 'Acesso negado' })
       const q = k => u.searchParams.get(k)
       const dia = e => new Date(e.created_at).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
-      const l = p.auditoria.filter(e => p.semFiltro || ((!q('ator') || e.ator === q('ator')) && (!q('acao') || e.acao === q('acao')) && (!q('de') || dia(e) >= q('de')) && (!q('ate') || dia(e) <= q('ate')))).sort((a, b) => b.created_at.localeCompare(a.created_at))
+      const l = p.auditoria.filter(e => p.semFiltro || ((!q('ator') || e.ator === q('ator')) && (!q('acao') || e.acao === q('acao')) && (!q('de') || dia(e) >= q('de')) && (!q('ate') || dia(e) <= q('ate')))).sort((a, b) => p.embaralhar ? Number(a.id) % 7 - Number(b.id) % 7 : b.created_at.localeCompare(a.created_at) || Number(b.id) - Number(a.id))
       return json(200, { eventos: l.slice((pag - 1) * 50, pag * 50), total: l.length, pagina: pag, porPagina: 50 })
     }
     const fatia = (l, n) => l.slice((pag - 1) * n, pag * n)
@@ -102,6 +102,8 @@ function painelFalso({ nome = 'Casa Falsa', icone = ICONE } = {}) {
       const x = p.aprovar ? await p.aprovar({ ficha, aprova, res }) : aprova()
       return x === 'mudo' ? undefined : json(x.status, x.corpo)
     }
+    const decidido = u.pathname.startsWith('/api/admin/saques/') && p.decididos.find(x => x.id === u.pathname.split('/').pop())
+    if (decidido && !p.detalhe) return json(200, { saque: decidido, jogador: {} })
     if (u.pathname.startsWith('/api/admin/saques/') && p.detalhe) return json(200, p.detalhe(u.pathname.split('/').pop()))
     json(404, {})
   })

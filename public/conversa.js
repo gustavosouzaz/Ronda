@@ -48,8 +48,8 @@ function receberConversa(x, d) {
   for (const m of mensagens) x.mensagens.set(m.id, m)
   // Ficou sem confirmação e apareceu depois: não precisa mais da dúvida.
   x.saindo = x.saindo.filter(s => s.estado !== 'duvida' || !mensagens.some(m => m.de === 'equipe' && m.id > s.depoisDe && m.texto.replace(/\s+/g, ' ') === s.texto.replace(/\s+/g, ' ')))
-  desenharTopo()
   desenharFalas(primeira)
+  desenharTopo()
 }
 function desenharTopo(aviso) {
   const x = falando
@@ -65,16 +65,21 @@ const acertarEnviar = () => { $('#formResposta button').disabled = !falando?.dad
 
 // ---- resolver e reabrir ----
 let certeza = 0 // resolver pede um segundo toque
+// Resolver só aparece quando a última fala é do cliente: se a equipe já respondeu, não há o que resolver. Aviso automático não conta.
+const clientePorUltimo = x => !x.saindo.length && [...x.mensagens.values()].filter(m => m.de !== 'aviso').reduce((u, m) => !u || m.id > u.id ? m : u, null)?.de === 'cliente'
 function acertarSituar() {
   const x = falando
   const b = $('#situar')
-  b.hidden = !x?.dados
-  if (b.hidden) return
-  const { resolvida } = x.dados
-  b.textContent = resolvida ? 'Reabrir' : certeza ? 'Confirmar' : 'Resolver'
-  b.classList.toggle('certeza', !!certeza && !resolvida)
-  b.setAttribute('aria-label', `${b.textContent}: conversa de ${x.quem}`)
+  const resolvida = !!x?.dados?.resolvida
+  const mostra = !!x?.dados && (resolvida || clientePorUltimo(x))
+  if (!mostra && certeza) { clearTimeout(certeza); certeza = 0 }
+  b.hidden = !mostra
+  if (!mostra) return
+  const estado = resolvida ? 'reabrir' : certeza ? 'certeza' : 'resolver'
   b.disabled = !!x.situando
+  if (b.dataset.estado === estado) return
+  b.dataset.estado = estado
+  b.replaceChildren(simbolo(resolvida ? 'i-recarregar' : 'i-feito'), { reabrir: 'Reabrir', certeza: 'Confirmar', resolver: 'Resolver' }[estado])
 }
 function semCerteza() { clearTimeout(certeza); certeza = 0; acertarSituar() }
 $('#situar').onclick = async () => {
@@ -174,9 +179,9 @@ function marcarVisto(no, m, ultima) {
   const estado = `${m.visto ? 'viu' : 'foi'}${ultima}`
   if (q.dataset.estado === estado) return
   q.dataset.estado = estado
-  const s = simbolo(m.visto ? 'i-viu' : 'i-foi')
-  // Na última, por extenso: é a que interessa saber.
-  q.replaceChildren(horaDe(m.em), ultima ? ` · ${m.visto ? `Visto ${dia(m.visto) === dia(m.em) ? 'às' : dia(m.visto).toLowerCase() + ', às'} ${horaDe(m.visto)}` : 'Enviada'}` : '', s)
+  // Sempre dois riscos: apagados quando saiu, verdes quando o cliente viu. Na última, também por extenso.
+  q.classList.toggle('viu', !!m.visto)
+  q.replaceChildren(horaDe(m.em), simbolo('i-viu'), ...(ultima ? [el('b', { textContent: m.visto ? `Visto ${dia(m.visto) === dia(m.em) ? 'às' : `${dia(m.visto).toLowerCase()}, às`} ${horaDe(m.visto)}` : 'Enviada' })] : []))
   if (!ultima) q.append(el('span', { className: 'soLeitor', textContent: m.visto ? 'Vista' : 'Enviada' }))
 }
 // Subiu até o alto: o histórico continua sozinho, até a primeira mensagem.
@@ -234,6 +239,7 @@ $('#formResposta').onsubmit = e => {
   crescer()
   desenharProntas()
   desenharFalas()
+  acertarSituar()
   descer(true)
   if (!x.indo) esvaziar(x)
 }
@@ -260,7 +266,7 @@ async function esvaziar(x) {
       x.saindo = x.saindo.filter(y => y.estado !== 'indo')
       devolverTexto(x, voltam.map(y => y.texto).join('\n'), erro ? erro.message : 'O painel não aceitou a mensagem.')
     }
-    if (falando === x) { if (conversa) receberConversa(x, conversa); else desenharFalas() }
+    if (falando === x) { if (conversa) receberConversa(x, conversa); else { desenharFalas(); acertarSituar() } }
   }
   x.indo = false
   if (falando === x) await reler(x)
