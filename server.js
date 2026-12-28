@@ -41,7 +41,10 @@ const LENDO_MS = 6000 // o app relê a conversa aberta a cada 2 segundos
 const PEDIDO_MS = 120000 // tempo para confirmar um saque. Com a tela aberta, o app renova sozinho e o saque é conferido de novo
 const PEDIDO_MAX = 30 * 60000 // renovado ou não, o mesmo desafio não passa disso
 const TOQUE_MS = 60000 // tempo para o app abrir o que a pessoa tocou
-const VOLTA_MS = 180000 // aviso que sumiu da tela do iPhone só conta como tocado se era recente
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+const brl = v => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+const VOLTA_MS = { s: 3600000, m: 900000 } // aviso que sumiu da tela do iPhone conta como tocado por este tempo. Mensagem é menos: abrir mostra "visto" ao cliente
+const COBRAR_ATE_MS = 3600000 // o que já esperava havia muito tempo quando o servidor ligou não vira aviso
 const PROVISORIA_MIN = 8 // senha que o dono escolhe para o primeiro acesso de uma conta
 const MAX_DIAS = 92 // contas por dia, sem dado de cliente
 const MAX_ABERTOS = 2200 // o push inteiro tem de caber em 4 KB
@@ -64,7 +67,7 @@ function versaoPublica() {
 const PREF_PADRAO = { ligado: true, tipos: { mensagem: true, saque: true, deposito: true } }
 const hora = ms => new Date(ms).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })
 
-function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [], enviarPush = webpush.sendNotification.bind(webpush), cookieSeguro = true, contato = 'mailto:ronda@example.com', rotinaMs = 60000, lembreteMs = 3600000, quedaMs = 180000, numeroMs = 300, abertoMs = 6000, historicoMs = 7 * 86400000, paradoMs = PARADO_MS, detalhesPadrao = false, retentarMs, esperaAprovarMs, conta = null, vapid = null, travas = new Set(), aoInscrever = null, site = '', roda = null, esperaResponderMs, imagemLocal = false }) {
+function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [], enviarPush = webpush.sendNotification.bind(webpush), cookieSeguro = true, contato = 'mailto:ronda@example.com', rotinaMs = 60000, cobrarMs = 600000, lembreteMs = 3600000, quedaMs = 180000, numeroMs = 300, abertoMs = 6000, historicoMs = 7 * 86400000, paradoMs = PARADO_MS, detalhesPadrao = false, retentarMs, esperaAprovarMs, conta = null, vapid = null, travas = new Set(), aoInscrever = null, site = '', roda = null, esperaResponderMs, imagemLocal = false }) {
   if (!senhaApp || senhaApp.length < 8) throw new Error('Defina Password (ou SENHA_APP) com pelo menos 8 caracteres.')
   if (!segredo || segredo.length < 24) throw new Error('Defina Secret-Key (ou SEGREDO) com pelo menos 24 caracteres aleatórios.')
   const cofre = new Cofre(pasta, segredo)
@@ -123,19 +126,24 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   const ABRE = /^\w+\.[ms][\w*-]{1,64}$/
   const enviados = new Map() // aparelho -> [{ id, chave, em }]
   const tocados = new Map() // acesso -> { chave, em }, dito pelo próprio aviso
+  // A lista de notificações funciona neste aparelho? Quem prova é o próprio aviso, ao aparecer, ou o app, ao ver algum nela.
+  const bandejaVale = (h, id) => d.aparelhos.some(a => a.bandeja && (a.sessao === h || (id && a.id === id)))
   function oQueTocou(h, id, eu, { iphone, presentes, sumiram }) {
     const t = tocados.get(h)
     tocados.delete(h)
     const meus = enviados.get(id) || []
     if (t && Date.now() - t.em < TOQUE_MS) { enviados.set(id, meus.filter(x => x.chave !== t.chave)); return t.chave }
     if (iphone !== true || !Array.isArray(presentes)) return ''
+    if (presentes.length) marcarBandeja(h, id)
+    if (!bandejaVale(h, id)) return ''
     const pendentesDele = new Set(abertos(prefDe(id), eu))
-    const foi = x => Array.isArray(sumiram) ? sumiram.includes(x.id) : !presentes.includes(x.id) && Date.now() - x.em < VOLTA_MS
+    const foi = x => Array.isArray(sumiram) ? sumiram.includes(x.id) : !presentes.includes(x.id) && Date.now() - x.em < VOLTA_MS[x.chave.split('.')[1][0]]
     const sumidos = meus.filter(x => foi(x) && Date.now() - x.em > 2500)
     enviados.set(id, meus.filter(x => !sumidos.includes(x)))
     const quais = [...new Set(sumidos.map(x => x.chave).filter(k => k.endsWith('*') || pendentesDele.has(k)))]
     return quais.length === 1 ? quais[0] : '' // sumiram vários: a pessoa limpou a lista
   }
+  function marcarBandeja(h, id) { for (const a of d.aparelhos) if (!a.bandeja && (a.sessao === h || (id && a.id === id))) { a.bandeja = true; cofre.salvar() } }
   async function mandar(aviso, quem = () => true, ttl = 3600, topic) {
     const { curto, nuncaDetalhar, ...resto } = aviso
     const alvos = d.aparelhos.filter(quem)
@@ -151,7 +159,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
           // A Apple recusa o push com topic (400 BadWebPushTopic). Sem ele, a ordem fica por conta do "em", conferido no sw.js.
           await enviarPush(a, JSON.stringify({ ...resto, ...((nuncaDetalhar || !(p.detalhes ?? detalhesPadrao)) && curto), em: Date.now(), numero: a.numero, ...(cabe && { abertos: lista }) }), { vapidDetails, TTL: ttl, urgency: 'high', timeout: 10000, ...(topic && !/\.apple\.com$/.test(new URL(a.endpoint).hostname) && { topic }) })
           recusas.delete(a.endpoint)
-          if (a.id && ABRE.test(aviso.chave || '')) enviados.set(a.id, [...(enviados.get(a.id) || []).filter(x => Date.now() - x.em < 600000), { id: aviso.id, chave: aviso.chave, em: Date.now() }].slice(-30))
+          if (a.id && ABRE.test(aviso.chave || '')) enviados.set(a.id, [...(enviados.get(a.id) || []).filter(x => Date.now() - x.em < VOLTA_MS.s), { id: aviso.id, chave: aviso.chave, em: Date.now() }].slice(-30))
           return true
         } catch (e) {
           a.numero = null // não chegou: tenta de novo depois
@@ -222,7 +230,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     if (ev.tipo === 'falha') return !c || !mudo(p, c) || d.aparelhos.filter(x => ve(donoDo(x), c)).every(x => mudo(prefDoAparelho(x), c))
     return p.ligado && (c ? tiposDe(p, c)[ev.tipo] !== false : p.tipos[ev.tipo] !== false)
   }
-  function emitir(ev, menos = '') {
+  function emitir({ curto, ...ev }, menos = '') {
     d.historico.unshift({ id: crypto.randomUUID(), ...ev })
     d.historico.length = Math.min(d.historico.length, 200)
     cofre.salvar()
@@ -232,7 +240,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     const aviso = { id: d.historico[0].id, tipo: ev.tipo, titulo: dono ? `${dono}: ${ev.titulo}` : ev.titulo, texto: ev.texto || '', casa: ev.casa, ...(ev.item && { chave: `${ev.casa}.${ev.item}` }) }
     const comum = ev.tipo !== 'falha' && ev.tipo !== 'acesso'
     if (comum) aviso.nuncaDetalhar = !!g?.discreto
-    if (comum) aviso.curto = { titulo: dono, texto: ev.quantos ? `${EMOJI[ev.tipo]} ${ev.titulo}` : CURTO[ev.tipo] || `🔔 ${ev.tipoNome}` }
+    if (comum) aviso.curto = { titulo: dono, texto: curto || (ev.quantos ? `${EMOJI[ev.tipo]} ${ev.titulo}` : CURTO[ev.tipo]) || `🔔 ${ev.tipoNome}` }
     if (ev.tipo === 'deposito' && ev.casa) contar(ev.casa, 'd', { chegou: ev.quantos || 1, valor: ev.valor || 0 })
     // Espera a consulta terminar de atualizar as listas, para o número sair certo.
     setImmediate(() => mandar(aviso, a => quer(a, ev) && !(menos && a.id === menos) && !lendo(a.id, aviso.chave), comum ? 3600 : 86400))
@@ -310,7 +318,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     for (const [i, x] of Object.entries(antes.itens)) {
       if (itens[i]) continue
       if (!sabe(i[0])) { itens[i] = x; continue } // central sem conexão: ainda não se sabe
-      const { novo, ...info } = x
+      const { novo, cobrado, ...info } = x
       guardarRecente(casa, { item: i, tipo: i[0], ...info, em: Date.now() })
       if (i[0] === 's') conferirFim(casa, v, i)
       contar(casa.id, i[0], { resolvidos: 1, ...(x.valor && { valor: x.valor }), ...(x.novo && { tempo: Date.now() - x.desde, medidos: 1 }) })
@@ -320,6 +328,28 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   }
   // O começo da mensagem só aparece para quem responde.
   const falaDe = (v, i, pes) => { const { quantas, previa } = v.fala(i.slice(1)); return { quantas, ...(pes === dono && previa && { previa }) } }
+  // Segundo aviso: quem espera há mais de 10 minutos toca de novo, uma vez, com outro texto. Vários juntos viram um aviso só.
+  function cobrarEspera() {
+    for (const casa of d.casas) {
+      if (casa.entrada || vigias[casa.id].situacao !== 'ok') continue // sem conexão não se sabe se ainda espera
+      const itens = d.esperas[casa.id]?.itens || {}
+      for (const letra of ['s', 'm']) {
+        const agora = Object.entries(itens).filter(([i, x]) => i[0] === letra && !x.cobrado && Date.now() - x.desde >= cobrarMs)
+        for (const [, x] of agora) x.cobrado = true
+        const quais = agora.filter(([i, x]) => x.novo && Date.now() - x.desde < COBRAR_ATE_MS + cobrarMs && !(letra === 's' && decisor.jaEnviado(i.slice(1))))
+        if (!quais.length) continue
+        const [n, [item, x]] = [quais.length, quais[0]]
+        const ha = `há mais de ${Math.max(1, Math.round(cobrarMs / 60000))} minutos`
+        const varios = letra === 's' ? `${n} saques esperando ${ha}` : `${n} clientes esperando resposta ${ha}`
+        emitir({
+          tipo: letra === 's' ? 'saque' : 'mensagem', casa: casa.id, casaNome: casa.nome, em: Date.now(), usuario: n === 1 ? x.quem || '' : '', item: n === 1 ? item : `${letra}*`, ...(n > 1 && { quantos: n }),
+          titulo: n > 1 ? varios : letra === 's' ? `Saque${x.valor ? ` de ${brl(x.valor)}` : ''} esperando ${ha}` : `${x.quem || 'Cliente'} espera resposta ${ha}`,
+          texto: n > 1 ? quais.slice(0, 5).map(([, y]) => y.quem).filter(Boolean).join(', ') : letra === 's' ? x.quem || 'Cliente' : 'Ninguém respondeu ainda.',
+          curto: `⏰ ${n > 1 ? varios : letra === 's' ? `Saque esperando ${ha}` : `Cliente esperando resposta ${ha}`}`,
+        })
+      }
+    }
+  }
   function filaDe(p, pes) {
     return casasDe(pes).filter(c => !mudo(p, c)).flatMap(c => {
       const v = vigias[c.id]
@@ -392,7 +422,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     for (let i = d.respostas.length - 1; i >= 0; i--) if (Date.now() - d.respostas[i].em > MAX_DIAS * 86400000) d.respostas.splice(i, 1)
     for (const [k, x] of naConversa) if (Date.now() - x.em > LENDO_MS) naConversa.delete(k)
     for (const [k, x] of tocados) if (Date.now() - x.em > TOQUE_MS) tocados.delete(k)
-    for (const [k, l] of enviados) if (!l.some(x => Date.now() - x.em < 600000)) enviados.delete(k)
+    for (const [k, l] of enviados) if (!l.some(x => Date.now() - x.em < VOLTA_MS.s)) enviados.delete(k)
     for (const dia of Object.keys(d.dias).sort().slice(0, -MAX_DIAS)) delete d.dias[dia]
     for (const [k, ate] of Object.entries(d.revogados)) if (ate < Date.now()) delete d.revogados[k]
     for (const [h, s] of Object.entries(d.acessos)) {
@@ -411,6 +441,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     d.vivoEm = Date.now()
     limparAntigos()
     reconferirFins()
+    cobrarEspera()
     cuidarLivros(300000)
     cofre.salvar()
     if (++voltas % 60 === 0) cofre.copiar()
@@ -506,7 +537,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       // A chave de cada conta sai do SEGREDO e de um sorteio só dela: apagou a conta, a cópia que sobrar não abre mais.
       segredo: crypto.createHmac('sha256', segredo).update(`conta|${k.id}|${k.sorteio}`).digest('hex'), senhaApp: crypto.createHmac('sha256', segredo).update(`cookie|${k.id}|${k.sorteio}`).digest('hex'),
       pasta: path.join(pasta, 'contas', k.id), casasPadrao: casas, conta: k, vapid: d.vapid, travas, aoInscrever: endpoint => soUmaConta(endpoint, k.id), roda: aRoda,
-      intervaloMs, enviarPush, cookieSeguro, contato, rotinaMs, lembreteMs, quedaMs, numeroMs, abertoMs, historicoMs, paradoMs, detalhesPadrao, retentarMs, esperaAprovarMs, esperaResponderMs, imagemLocal,
+      intervaloMs, enviarPush, cookieSeguro, contato, rotinaMs, cobrarMs, lembreteMs, quedaMs, numeroMs, abertoMs, historicoMs, paradoMs, detalhesPadrao, retentarMs, esperaAprovarMs, esperaResponderMs, imagemLocal,
     })
     filhos.set(k.id, f)
     return f
@@ -683,6 +714,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     if (!eu.admin && (/^POST \/api\/(grupos|pessoas|historico)\b/.test(chave) || chave === 'POST /api/casas' || /^POST \/api\/casas\/\w+\/(sair|remover|chave|editar)$/.test(chave))) return responder(403, { erro: 'Só o administrador pode fazer isso.' })
 
     if (chave === 'POST /api/avisos/tocado') {
+      if (b.bandeja === true) { marcarBandeja(pedinte.h, ''); return responder(200, { ok: true }) }
       if (typeof b.chave === 'string') { // vem da própria notificação
         if (!ABRE.test(b.chave)) return responder(400, { erro: 'Aviso desconhecido.' })
         tocados.set(pedinte.h, { chave: b.chave, em: Date.now() })
@@ -890,7 +922,9 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
         const semId = d.aparelhos.some(a => a.endpoint === i.endpoint && !a.id)
         guardarPref(id, structuredClone(semId && d.antigo || PREF_PADRAO))
       }
-      d.aparelhos = [...d.aparelhos.filter(a => a.endpoint !== i.endpoint && !(id && a.id === id)), { ...(id && { id }), pessoa: eu.id, sessao: pedinte.h, mostraNumero: b.numero === true, numero: 0, endpoint: i.endpoint, keys: { p256dh: i.keys.p256dh, auth: i.keys.auth } }].slice(-20)
+      // O app se registra de novo a cada abertura: a prova de que a lista de avisos funciona não pode se perder nisso.
+      const bandeja = d.aparelhos.some(a => a.endpoint === i.endpoint && a.bandeja)
+      d.aparelhos = [...d.aparelhos.filter(a => a.endpoint !== i.endpoint && !(id && a.id === id)), { ...(id && { id }), ...(bandeja && { bandeja }), pessoa: eu.id, sessao: pedinte.h, mostraNumero: b.numero === true, numero: 0, endpoint: i.endpoint, keys: { p256dh: i.keys.p256dh, auth: i.keys.auth } }].slice(-20)
       cofre.salvar()
       aoInscrever ? aoInscrever(i.endpoint) : soUmaConta(i.endpoint, '')
       return responder(200, { ok: true })
@@ -995,11 +1029,14 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       cofre.salvar()
       return responder(200, estado(id))
     }
-    // Detalhe de um saque que está na fila. Vem do painel na hora e não fica guardado.
+    // Detalhe de um saque: o que está na fila e o que já foi decidido. Vem do painel na hora e não fica guardado.
+    // Com o próprio login, qualquer saque da casa, como no painel; quem acompanha por Pessoas, só o que aparece na tela dele.
     const ms = /^GET \/api\/casas\/(\w+)\/saque\/([\w-]{1,64})$/.exec(chave)
     if (ms) {
       const dona = casasDe(eu).find(c => c.id === ms[1] && !c.entrada)
-      if (!dona || !vigias[dona.id].saques?.includes(ms[2])) return responder(404, { erro: 'Esse saque já saiu da fila.' })
+      const aparece = !!dona && (vigias[dona.id].saques?.includes(ms[2]) || (eu === dono ? UUID.test(ms[2]) : recentesDe(prefDe(id), eu).some(x => x.casa === dona.id && x.item === `s${ms[2]}`)))
+      if (!aparece) return responder(404, { erro: 'Esse saque já saiu da fila.' })
+      if (vigias[dona.id].situacao === 'deslogado') return responder(409, { erro: `Entre de novo em ${dona.nome} para ver este saque.` })
       const r = await vigias[dona.id].painel.pedir(`/api/admin/saques/${ms[2]}`)
       const resumoDele = r.ok && resumirSaque(r.json)
       if (!resumoDele) return responder(502, { erro: 'Sem detalhes agora. Veja no painel.' })

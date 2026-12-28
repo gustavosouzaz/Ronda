@@ -310,8 +310,10 @@ function linhaAviso(h) {
   ]
   const classe = `item${h.tipo === 'falha' ? ' falha' : ''}${!primeiroHistorico && !vistos.has(h.id) ? ' nova' : ''}`
   vistos.add(h.id)
-  // Aviso leva direto ao painel; se a central pede login, abre o login, que é onde se resolve.
+  // Mensagem e saque abrem aqui dentro. O resto leva ao painel; se a central pede login, abre o login, que é onde se resolve.
+  const dentro = casa && !casa.entrada && /^[ms]/.test(h.item || '') && (h.item[0] === 's' || podeResponder(casa))
   const l = !casa ? el('div', { className: classe }, ...conteudo)
+    : dentro ? el('button', { type: 'button', className: classe, onclick: () => abrirPeloAviso(`${casa.id}.${h.item}`) }, ...conteudo)
     : casa.entrada ? (h.link ? el('a', { className: classe, href: h.link, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo) : el('button', { type: 'button', className: classe, onclick: () => abrirItens(casa.id) }, ...conteudo))
     : h.tipo === 'falha' && casa.situacao === 'deslogado' ? el('button', { type: 'button', className: classe, onclick: () => abrirCasa(casa.id) }, ...conteudo)
       : el('a', { className: classe, href: `${casa.origem}/admin`, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo)
@@ -518,8 +520,9 @@ function linhaResolvida(f, c) {
   const fim = f.tipo === 's' ? NOME_FIM[f.fim] || 'Resolvido' : f.tipo === 'm' ? 'Respondida' : 'Resolvido'
   const conteudo = [marcaDe(c), el('span', { className: 'info' }, el('strong', { textContent: c.nome }), el('small', {}, el('span', { className: f.tipo === 's' && f.fim === 'falhou' ? 'falhou' : '', textContent: fim }), ...[f.titulo || (f.valor && reais(f.valor)), f.quem].filter(Boolean).map(x => ` · ${x}`))), el('time', { textContent: espera(st.agora - f.em) })]
   if (f.tipo === 'm' && podeResponder(c)) return el('button', { type: 'button', className: 'espera-linha jaFoi', onclick: () => abrirConversa(c, f.item.slice(1), f.quem) }, ...conteudo)
+  if (f.tipo === 's' && !c.entrada) return el('button', { type: 'button', className: 'espera-linha jaFoi', onclick: () => abrirSaque(f, c) }, ...conteudo)
   return c.entrada ? el('div', { className: 'espera-linha jaFoi' }, ...conteudo)
-    : el('a', { className: 'espera-linha jaFoi', href: `${c.origem}/admin/${f.tipo === 's' ? 'financeiro' : 'mensagens'}`, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo)
+    : el('a', { className: 'espera-linha jaFoi', href: `${c.origem}/admin/mensagens`, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo)
 }
 function desenharTempo() {
   if (!st || decidindo) return // atrás da janela de decidir a fila espera: muda à vista, quando a janela desce
@@ -591,8 +594,7 @@ async function abrirSaque(f, c) {
   const este = saqueAberto
   $('#saqueIcone').replaceChildren(marcaDe(c))
   $('#saqueCasa').textContent = c.nome
-  $('#saqueValor').textContent = f.valor ? inteiro(f.valor) : 'Saque'
-  $('#saqueQuem').textContent = [f.quem, f.vip && 'VIP', `esperando há ${espera(st.agora - f.desde).replace('agora', 'menos de 1 min')}`].filter(Boolean).join(' · ')
+  desenharTopoSaque(f)
   $('#saqueAbrir').href = `${c.origem}/admin/financeiro`
   mostrarDecidir(null)
   $('#saqueCorpo').replaceChildren(el('p', { className: 'buscando', textContent: 'Buscando os sinais no painel…' }))
@@ -601,12 +603,28 @@ async function abrirSaque(f, c) {
   let s = null
   try { s = await pedir(`/api/casas/${c.id}/saque/${id}`); partes = detalheSaque(s) } catch (e) { partes = [el('p', { className: 'nota aEsquerda', textContent: e.message })] }
   if (saqueAberto !== este) return
+  if (s) desenharTopoSaque(f, s)
   $('#saqueCorpo').replaceChildren(...partes)
   mostrarDecidir(s, qual => abrirDecidir(f, c, qual))
 }
+// Antes de o painel responder, o que a fila sabe; depois, o que ele disse.
+function desenharTopoSaque(f, s) {
+  const valor = s?.valor ?? f.valor
+  const espera1 = s?.criado ? Date.parse(s.criado) : f.desde
+  const esperando = s ? !s.fim : !f.fim && !!f.desde && !f.em
+  $('#saqueValor').textContent = valor ? inteiro(valor) : 'Saque'
+  $('#saqueQuem').textContent = [s?.quem || f.quem, f.vip && 'VIP', esperando && espera1 && `esperando há ${espera(st.agora - espera1).replace('agora', 'menos de 1 min')}`].filter(Boolean).join(' · ')
+}
+// Como terminou, para quem abre um saque já resolvido.
+const FIM_SAQUE = { pago: ['Pago', 'bom'], processando: ['Aprovado, indo para o banco', 'indo'], recusado: ['Recusado', 'ruim'], falhou: ['Não foi pago pelo banco', 'ruim'] }
+function comoTerminou(s) {
+  if (!s.fim) return []
+  const [nome, tom] = FIM_SAQUE[s.status] || [NOME_STATUS[s.status] || s.status || 'Resolvido', '']
+  return [el('div', { className: `terminou ${tom}` }, el('b', { textContent: nome }), el('small', { textContent: [quandoFoi(s.fim.em), s.fim.por && `por ${s.fim.por}`].filter(Boolean).join(' · ') }), ...(s.fim.motivo && s.status !== 'pago' ? [el('p', { textContent: s.fim.motivo })] : []))]
+}
 // O que não se aprova por aqui diz por quê, mas ainda pode ser recusado. Já decidido, só o painel.
 function mostrarDecidir(s, aoTocar) {
-  const d = s?.decidir
+  const d = s?.fim ? null : s?.decidir
   $('#saqueBloqueio').hidden = !(d?.motivo || d?.impede)
   $('#saqueBloqueio').textContent = d?.motivo || d?.impede || ''
   $('#saqueDecidir').hidden = !d || !!d.motivo
@@ -621,8 +639,9 @@ const sinaisDe = s => [...(s.terceiro ? [{ texto: 'A chave PIX é de outra pesso
 function detalheSaque(s) {
   const sinais = sinaisDe(s)
   return [
+    ...comoTerminou(s),
     sinais.length ? el('div', { className: 'sinais' }, ...sinais.map(linhaSinal)) : el('p', { className: 'nota aEsquerda', textContent: 'O painel não apontou nenhum sinal.' }),
-    ...placar(s), ...destinoPix(s), ...lancamentos(s),
+    ...placar(s), ...destinoPix(s, s.fim ? s.status === 'pago' ? 'Foi para' : 'Iria para' : 'Vai para'), ...lancamentos(s),
     el('h3', { textContent: 'Outros saques' }), ...outrosSaques(s.outros),
   ]
 }
@@ -1593,6 +1612,8 @@ $('#sairApp').onclick = async () => {
   navigator.clearAppBadge?.().catch(() => {})
   registro?.getNotifications().then(l => l.forEach(n => n.close())).catch(() => {})
   try { localStorage.removeItem('negocio') } catch (e) { /* sem armazenamento */ }
+  falando = null
+  rascunhos.apagar()
   location.reload()
 }
 
@@ -2004,7 +2025,7 @@ $('#senhaApp').onanimationend = () => $('#senhaApp').classList.remove('treme')
 async function atualizar() {
   if (document.visibilityState !== 'visible') return
   try { st = await pedir('/api/estado'); semRede = false } catch (e) {
-    if (e.status === 401) { st = null; for (const j of document.querySelectorAll('dialog[open]')) fecharJa.call(j); return mostrar('acesso') }
+    if (e.status === 401) { st = null; for (const j of document.querySelectorAll('dialog[open]')) fecharJa.call(j); falando = null; rascunhos.apagar(); return mostrar('acesso') }
     semRede = true
   }
   desenhar()

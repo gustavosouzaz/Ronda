@@ -172,6 +172,8 @@ Um pedido tem uma resposta só, mesmo com duas contas ao mesmo tempo ou depois d
 
 **Só pelo painel, para tudo:** envio incerto, pedido já decidido ou painel com formato diferente do esperado.
 
+**Depois de decidido:** toque nele em **Últimos resolvidos**, ou no aviso, para ver como terminou, quando, quem decidiu e os números do cliente. Quem entra por **Pessoas** só abre os que aparecem na própria tela.
+
 **Quem decide:** só o dono da conta, com o próprio login no painel. Quem entra por **Pessoas** divide o acesso de outro e não decide.
 
 **Desligar:** três pontinhos da central, no tipo de aviso, em cada aparelho. **Celular perdido:** desconecte em Ajustes › Aparelhos conectados. Para todos os aparelhos pedirem a senha de novo: Ajustes › **Pedir a senha de novo**. O valor máximo para aprovar fica em `MAXIMO`, em `lib/decidir.js`.
@@ -184,7 +186,9 @@ Toque numa mensagem da fila de espera, ou no aviso que chegou, e a conversa abre
 - **Mensagem nova aparece em uns 2 segundos** com a conversa aberta. Fora da tela, o Ronda para de ler.
 - **Dois riscos apagados:** enviada. **Dois riscos verdes:** o cliente viu, com o horário.
 - **Dados**, ao lado das mensagens prontas, abre os números do cliente, o destino do último pedido, os pedidos e os lançamentos, sem sair da conversa. O que estava escrito continua lá.
-- **Tocar na notificação** abre direto na conversa, ou nos detalhes do pedido. O iPhone nem sempre diz ao app qual aviso foi tocado; nesse caso o Ronda abre o único que sumiu da tela de notificações. Se sumiram vários de uma vez, não abre nenhum.
+- **Tocar na notificação** abre direto na conversa, ou nos detalhes do pedido. O iPhone nem sempre diz ao app qual aviso foi tocado; nesse caso o Ronda abre o único que sumiu da tela de notificações, na última hora para pedidos e nos últimos 15 minutos para mensagens. Se sumiram vários de uma vez, não abre nenhum.
+- **Segundo aviso:** quem espera há mais de 10 minutos toca de novo, uma vez, com outro texto. Vale para mensagens e pedidos, e segue os mesmos ajustes de cada tipo. Se vários passam do tempo juntos, chega um aviso só.
+- **O que você escreveu e não enviou** fica por 20 minutos, mesmo que o celular feche o app.
 - **Imagens** abrem ali mesmo. Toque para aproximar. Nenhuma fica guardada.
 - **Mensagens prontas** só escrevem no campo: quem envia é você. Toque de novo na mesma para trocar o jeito de falar, ou em outra para continuar a frase. O lápis, no fim da fileira, muda as suas, até 30, e junta as novas do Ronda sem apagar as que você criou.
 - **Valores da casa** nas prontas saem do painel na hora: `{regra_saques}`, `{saque_minimo}`, `{saque_maximo}`, `{deposito_minimo}` e `{deposito_maximo}`. Se o painel não informar, a mensagem não é escrita.

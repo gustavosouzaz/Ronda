@@ -38,6 +38,15 @@ async function receber(d) {
   await self.registration.showNotification(d.titulo || 'Ronda', { body: d.texto || 'Aviso novo', icon: '/icone-192.png', badge: '/selo.png', tag: d.soNumero ? 'pendentes' : d.id, silent: !!d.soNumero, data: { tipo: d.tipo, chave: d.chave, em: d.em } })
   await icone // o celular pode desligar este arquivo assim que ele termina: só termina com o número no lugar
   await limpar(d)
+  await provarLista(d)
+}
+// Alguns celulares não contam o que está na tela de notificações. O primeiro aviso que se encontra nela prova que dá para confiar,
+// e só então o Ronda usa a lista para descobrir qual aviso foi tocado.
+let provou = false
+async function provarLista(d) {
+  if (provou || d.soNumero || !d.id || !(await naTela()).some(n => n.tag === d.id)) return
+  provou = true
+  await fetch('/api/avisos/tocado', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"bandeja":true}' }).catch(() => { provou = false })
 }
 
 // Tira da central de notificações a mensagem ou o saque que já foi resolvido no site. No Android é isso que apaga o número do ícone.
