@@ -3,7 +3,25 @@ const RELER_MS = 2000
 const TENTAR_MS = [1500, 3000] // sem resposta do Ronda: pergunta de novo, com a mesma chave, que nunca envia duas vezes
 let falando = null // a conversa aberta
 let listaProntas = null
-const rascunhos = new Map() // o que ficou escrito em cada conversa, enquanto o app está aberto
+// O que ficou escrito em cada conversa. Fica também no aparelho, por pouco tempo: o iPhone fecha o app sozinho quando a pessoa troca de tela.
+const RASCUNHO_MS = 20 * 60000
+const rascunhos = {
+  tudo() {
+    let x = {}
+    try { x = JSON.parse(localStorage.rascunhos || '{}') } catch (e) { /* sem armazenamento */ }
+    return Object.fromEntries(Object.entries(x && typeof x === 'object' ? x : {}).filter(([, r]) => typeof r?.t === 'string' && Date.now() - r.em < RASCUNHO_MS && r.em <= Date.now()))
+  },
+  guardar(x) { this.memoria = x; try { if (Object.keys(x).length) localStorage.rascunhos = JSON.stringify(x); else localStorage.removeItem('rascunhos') } catch (e) { /* fica só na memória */ } },
+  memoria: null,
+  todos() { return this.memoria ? Object.fromEntries(Object.entries(this.memoria).filter(([, r]) => Date.now() - r.em < RASCUNHO_MS)) : this.tudo() },
+  get(k) { return this.todos()[k]?.t || '' },
+  set(k, t) { const x = this.todos(); if (t.trim()) x[k] = { t: t.slice(0, 2000), em: Date.now() }; else delete x[k]; this.guardar(x) },
+  apagar() { this.guardar({}) },
+}
+rascunhos.guardar(rascunhos.tudo()) // abriu: o que passou do prazo some do aparelho
+const guardarEscrito = () => { if (falando) rascunhos.set(`${falando.casa.id}|${falando.id}`, campoResposta.value) }
+document.addEventListener('visibilitychange', guardarEscrito) // o prazo conta de quando a pessoa saiu
+addEventListener('pagehide', guardarEscrito)
 const dormirMs = ms => new Promise(ok => setTimeout(ok, ms))
 const horaDe = ms => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 const campoResposta = $('#resposta')
@@ -12,7 +30,7 @@ const falas = $('#falas')
 async function abrirConversa(c, id, quem) {
   const esta = falando = { casa: c, id: String(id), quem: quem || 'Cliente', dados: null, mensagens: new Map(), saindo: [], nos: new Map(), indo: false }
   $('#conversaIcone').replaceChildren(marcaDe(c))
-  campoResposta.value = rascunhos.get(`${c.id}|${id}`) || ''
+  campoResposta.value = rascunhos.get(`${c.id}|${id}`)
   mostrarSugestao()
   falas.replaceChildren(el('p', { className: 'buscando', textContent: 'Abrindo…' }))
   $('#conversaErro').textContent = ''
@@ -223,7 +241,7 @@ function crescer() {
   $('#respostaConta').textContent = `${n} de 2000`
   acertarEnviar()
 }
-campoResposta.oninput = () => { $('#conversaErro').textContent = ''; crescer(); desenharProntas(); mostrarSugestao() }
+campoResposta.oninput = () => { $('#conversaErro').textContent = ''; crescer(); desenharProntas(); mostrarSugestao(); guardarEscrito() }
 campoResposta.onkeydown = e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); $('#formResposta').requestSubmit() } }
 // O toque no botão não tira o foco do campo: o teclado continua aberto para a próxima.
 $('#formResposta button').onpointerdown = e => e.preventDefault()
@@ -234,6 +252,7 @@ $('#formResposta').onsubmit = e => {
   if (!x?.dados || !texto) return
   x.saindo.push({ chave: crypto.randomUUID(), texto, estado: 'indo' })
   campoResposta.value = ''
+  guardarEscrito()
   x.pronta = null
   x.sugestao = null // respondeu: a próxima só vem com mensagem nova
   mostrarSugestao()
@@ -280,6 +299,7 @@ function devolverTexto(x, texto, porque) {
   campoResposta.value = [texto, campoResposta.value].filter(Boolean).join('\n')
   $('#conversaErro').textContent = porque
   crescer()
+  guardarEscrito()
 }
 function devolver(x, s) {
   x.saindo = x.saindo.filter(y => y !== s)
@@ -288,8 +308,7 @@ function devolver(x, s) {
 }
 $('#janelaConversa').addEventListener('saindo', () => {
   if (!falando) return
-  const qual = `${falando.casa.id}|${falando.id}`
-  campoResposta.value.trim() ? rascunhos.set(qual, campoResposta.value) : rascunhos.delete(qual)
+  guardarEscrito()
   falando = null
   mostrarSugestao()
   campoResposta.blur()
@@ -332,6 +351,7 @@ function usarPronta(p) {
   crescer()
   desenharProntas()
   mostrarSugestao()
+  guardarEscrito()
   campoResposta.scrollTop = antes ? campoResposta.scrollHeight : 0
   if (matchMedia('(pointer: fine)').matches) campoResposta.focus()
 }
@@ -504,30 +524,29 @@ function abrirPeloAviso(chave) {
   if (item[0] === 'm' && id !== '*' && !podeResponder(c)) return c.situacao === 'deslogado' ? recado(`Entre de novo em ${c.nome}.`) : undefined
   for (const j of ['#janelaAprovar', '#janelaSaque', '#janelaFicha', '#janelaImagem', '#janelaFila']) if ($(j).open) $(j).close()
   if (id === '*') { filtroFila = item[0]; desenharTempo(); return $('#janelaFila').showModal() }
-  const f = st.fila.find(y => y.casa === casa && y.item === item)
-  if (item[0] === 's') return f ? abrirSaque(f, c) : recado('Esse saque já saiu da fila.')
+  // O app pode ter acabado de acordar, com a fila de antes: o saque abre mesmo sem estar nela, e o painel diz o resto.
+  const f = st.fila.find(y => y.casa === casa && y.item === item) || st.recentes.find(y => y.casa === casa && y.item === item)
+  if (item[0] === 's') return abrirSaque(f || { item }, c)
   if ($('#janelaConversa').open) $('#janelaConversa').dispatchEvent(new Event('saindo')) // guarda o que estava escrito na outra
   abrirConversa(c, id, f?.quem)
 }
 const esquecerToque = () => pedir('/api/avisos/tocado', { presentes: [] }).catch(() => {}) // já abriu: não abre de novo depois
 navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.cmd === 'abrir') { abrirPeloAviso(e.data.chave); esquecerToque() } })
 // O iPhone nem sempre diz qual aviso foi tocado. O que dá para saber é quais ainda estão na tela de notificações: o que sumiu foi o tocado.
-// Só vale depois de ter visto funcionar neste aparelho (algum aviso apareceu na lista): sem isso, todos pareceriam tocados.
+// O servidor só usa isso depois de ter prova de que a lista funciona neste aparelho: sem ela, todos pareceriam tocados.
 const naBandeja = new Set()
-let bandejaVale = false
-try { bandejaVale = localStorage.bandeja === '1' } catch (e) { /* sem armazenamento */ }
 let olhando = false
 async function verToque(voltou) {
   if (!st || olhando || document.visibilityState !== 'visible' || (!voltou && !ehIOS)) return false
   olhando = true
   try {
+    // Logo que abre, a lista ainda não dá para ler: aí só vale o que o próprio aviso disse. Lista vazia pareceria que todos foram tocados.
     const presentes = ehIOS && registro ? (await registro.getNotifications()).map(n => n.tag).filter(Boolean) : []
     const sumiram = [...naBandeja].filter(x => !presentes.includes(x))
     for (const x of sumiram) naBandeja.delete(x)
     for (const x of presentes) naBandeja.add(x)
-    if (presentes.length && !bandejaVale) { bandejaVale = true; try { localStorage.bandeja = '1' } catch (e) { /* sem armazenamento */ } }
     if (!voltou && !sumiram.length) return false
-    const { abrir } = await pedir('/api/avisos/tocado', { iphone: ehIOS && bandejaVale, presentes, ...(!voltou && { sumiram }) })
+    const { abrir } = await pedir('/api/avisos/tocado', { iphone: ehIOS && !!registro, presentes, ...(!voltou && { sumiram }) })
     if (abrir) abrirPeloAviso(abrir)
     return !!abrir
   } catch (e) { return false } finally { olhando = false }

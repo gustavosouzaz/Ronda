@@ -348,7 +348,7 @@ test('número no ícone: envio que falhou é refeito e reinício não perde a co
 })
 
 test('sw: sempre mostra notificação, acerta o número e limpa o que já foi resolvido', async () => {
-  const ouvintes = {}; const na = []; const feito = []
+  const ouvintes = {}; const na = []; const feito = []; const provas = []
   const self = {
     addEventListener: (n, f) => { ouvintes[n] = f }, clients: {},
     registration: {
@@ -357,7 +357,7 @@ test('sw: sempre mostra notificação, acerta o número e limpa o que já foi re
     },
   }
   const navigator = { setAppBadge: async n => { feito.push(`icone ${n}`); if (n === 9) throw new Error('sem permissão') }, clearAppBadge: async () => { feito.push('icone 0') } }
-  require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname, '../public/sw.js'), 'utf8'), { self, navigator, Number })
+  require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname, '../public/sw.js'), 'utf8'), { self, navigator, Number, fetch: async (u, o) => { provas.push([u, o.body]) } })
   const push = async d => { let p; ouvintes.push({ data: { json: () => d }, waitUntil: x => { p = x } }); await p }
   await push({ id: 'a', tipo: 'mensagem', titulo: 'M', numero: 1 })
   await push({ id: 'b', tipo: 'falha', titulo: 'F', numero: 9 }) // erro no número não impede a notificação
@@ -366,10 +366,11 @@ test('sw: sempre mostra notificação, acerta o número e limpa o que já foi re
   await push({ soNumero: true, titulo: 'Ronda', numero: 0 })
   assert.deepEqual(na.map(n => n.titulo), ['F']) // problema fica
   assert.deepEqual(feito, ['icone 1', 'mostra M', 'icone 9', 'mostra F', 'icone 3', 'mostra Ronda mudo', 'icone 0', 'mostra Ronda mudo'])
+  assert.deepEqual(provas, [['/api/avisos/tocado', '{"bandeja":true}']]) // achou o próprio aviso na lista: conta uma vez só
 })
 
 test('sw: tira só o aviso do item resolvido, inclusive onde não há número no ícone (Android)', async () => {
-  const ouvintes = {}; const na = []; const icone = []
+  const ouvintes = {}; const na = []; const icone = []; const provas = []
   const self = {
     addEventListener: (n, f) => { ouvintes[n] = f }, clients: {},
     registration: {
@@ -378,7 +379,7 @@ test('sw: tira só o aviso do item resolvido, inclusive onde não há número no
     },
   }
   const navigator = {}
-  require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname, '../public/sw.js'), 'utf8'), { self, navigator, Number })
+  require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname, '../public/sw.js'), 'utf8'), { self, navigator, Number, fetch: async (u, o) => { provas.push([u, o.body]) } })
   const push = async d => { let p; ouvintes.push({ data: { json: () => d }, waitUntil: x => { p = x } }); await p }
   const titulos = () => na.map(n => n.titulo)
   await push({ id: 'a', tipo: 'mensagem', titulo: 'M1', chave: 'c.m1', em: 10, numero: 1, abertos: ['c.m1'] })

@@ -189,6 +189,13 @@ dialog .subtitulo{color:var(--fraco);opacity:1}
 .lanc small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lanc strong{flex:none;font-weight:600;font-variant-numeric:tabular-nums;color:var(--tom)}
 .lanc.apostou strong{color:var(--texto);font-weight:500}
+.terminou{margin-top:16px;padding:13px 16px;border-radius:16px;background:var(--toque)}
+.terminou b{display:block;font-weight:600}
+.terminou small{font-size:15px;color:var(--fraco)}
+.terminou p{margin-top:6px;font-size:15px}
+.terminou.bom{background:var(--feitoFundo)}.terminou.bom b{color:var(--feito)}
+.terminou.bom small{color:var(--texto)}
+.terminou.ruim{background:color-mix(in srgb,var(--perigo) 11%,var(--fundo))}.terminou.ruim b{color:var(--perigo)}
 .outros{margin-top:4px}
 .outroSaque{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 0;font-size:16px}
 .outroSaque b{font-weight:600;font-variant-numeric:tabular-nums}
