@@ -23,9 +23,9 @@ html{overscroll-behavior:none;background:var(--campo);transition:background .6s;
 @media (prefers-color-scheme:dark){:root:not([data-tema=claro]) dialog{--fundo:#171920;--toque:#232630;--linha:#2b2e3a}}
 :root[data-tema=escuro] dialog{--fundo:#171920;--toque:#232630;--linha:#2b2e3a}
 html:has(dialog[open]){overflow:hidden}
-:root{--alerta:#8a5200;--feito:#0a6b43;--feitoFundo:#dcf5e8;--feitoForte:#0b7a4c}
-@media (prefers-color-scheme:dark){:root:not([data-tema=claro]){--alerta:#ffc96b;--feito:#7ff0b4;--feitoFundo:#163d2b;--feitoForte:#0b7a4c}}
-:root[data-tema=escuro]{--alerta:#ffc96b;--feito:#7ff0b4;--feitoFundo:#163d2b;--feitoForte:#0b7a4c}
+:root{--forte:#d3120a;--alerta:#8a5200;--feito:#0a6b43;--feitoFundo:#dcf5e8;--feitoForte:#0b7a4c}
+@media (prefers-color-scheme:dark){:root:not([data-tema=claro]){--forte:#ff5c49;--alerta:#ffc96b;--feito:#7ff0b4;--feitoFundo:#163d2b;--feitoForte:#0b7a4c}}
+:root[data-tema=escuro]{--forte:#ff5c49;--alerta:#ffc96b;--feito:#7ff0b4;--feitoFundo:#163d2b;--feitoForte:#0b7a4c}
 :root{--campo:var(--azul);--botao:var(--azul);--brilho:transparent}
 /* cores de fundo: --azul é a principal; --brilho, a luz que sobe do canto; --acaoE, a dos links no escuro */
 :root[data-cor=noite]{--azul:#1d1a5c;--brilho:#4338c9;--botao:#4a43c9;--acao:#4a43c9;--acaoE:#aaa5ff}
@@ -159,10 +159,13 @@ dialog .subtitulo{color:var(--fraco);opacity:1}
 .placar dl{display:grid;grid-template-columns:1fr 1fr;margin:0}
 .placar dl div{min-width:0}
 .placar dt{font-size:14px;color:var(--fraco)}
-.placar dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.placar dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+@media (max-width:350px){.placar .grandes dd{font-size:18px}}
 .grandes{gap:14px 16px;padding:15px 16px}
 .grandes dd{font-size:21px;line-height:1.2;letter-spacing:-.02em}
-.ganhando dd{color:var(--perigo)}.perdendo dd{color:var(--feito)}
+.placar .malCasa dd{color:var(--forte);font-weight:700}.placar .bemCasa dd{color:var(--feito)}
+.miudos dd small{display:block}
+.placar dd small{font-size:13px;font-weight:400;letter-spacing:0;color:var(--fraco)}
 .miudos{gap:10px 16px;padding:11px 16px;border-top:1px solid var(--linha)}
 .miudos dd{font-size:16px}
 .girou{padding:12px 16px 14px;border-top:1px solid var(--linha);font-size:15px}
@@ -597,7 +600,18 @@ input{width:100%;height:56px;border-radius:18px;border:1px solid transparent;bac
 #sugestao.grave{background:color-mix(in srgb,var(--perigo) 12%,var(--fundo))}
 #sugestao.grave b{flex:1;color:var(--perigo)}
 @media (max-height:620px){#sugestao p{-webkit-line-clamp:2}}
-#prontas{display:flex;gap:6px;margin:0 -14px;padding:2px 14px 8px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
+#barraProntas{display:flex;align-items:flex-start;gap:6px;margin:0 -14px;padding-left:14px}
+#verFicha{flex:none;display:flex;align-items:center;gap:6px;min-height:40px;margin-top:2px;padding:0 14px 0 10px;border-radius:20px;background:color-mix(in srgb,var(--acao) 14%,var(--fundo));color:var(--acao);font-size:15px;font-weight:600}
+#verFicha svg{width:20px;height:20px;stroke-width:2.2}
+#verFicha:disabled{opacity:.5}
+.esperandoSaque{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;margin-top:16px;padding:8px 12px 8px 16px;border-radius:16px;background:var(--toque);text-align:left}
+.esperandoSaque span{flex:1}
+.esperandoSaque em{padding:5px 14px;border-radius:14px;background:var(--botao);color:#fff;font-size:15px;font-style:normal;font-weight:600}
+#fichaCasa{color:var(--fraco);font-size:15px}
+#janelaFicha .quem>div{min-width:0}
+#fichaCasa,#fichaQuem{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#fichaQuem{font-size:24px}
+#prontas{display:flex;flex:1;min-width:0;gap:6px;padding:2px 14px 8px 0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
 #prontas:empty{display:none}
 #prontas button{flex:none;display:flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:20px;background:var(--toque);font-size:15px;font-weight:600;white-space:nowrap}
 #prontas button[aria-pressed=true]{background:var(--texto);color:var(--fundo)}

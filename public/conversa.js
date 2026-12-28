@@ -63,7 +63,7 @@ function desenharTopo(aviso) {
   acertarSituar()
   acertarEnviar()
 }
-const acertarEnviar = () => { $('#formResposta button').disabled = !falando?.dados || !campoResposta.value.trim() }
+const acertarEnviar = () => { $('#verFicha').disabled = !falando?.dados; $('#formResposta button').disabled = !falando?.dados || !campoResposta.value.trim() }
 
 // ---- resolver e reabrir ----
 // Resolver só aparece quando a última fala é do cliente: se a equipe já respondeu, não há o que resolver. Aviso automático não conta.
@@ -298,6 +298,9 @@ $('#janelaConversa').addEventListener('saindo', () => {
 })
 $('#janelaConversa').addEventListener('close', () => { if (!falando) falas.replaceChildren() })
 
+$('#verFicha').onpointerdown = e => { if (document.activeElement === campoResposta) e.preventDefault() }
+$('#verFicha').onclick = () => { if (falando?.dados) abrirFicha(falando) }
+
 // ---- mensagens prontas ----
 const FALA_AGORA = () => { const h = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hourCycle: 'h23' })); return h >= 5 && h < 12 ? 'bom dia' : h >= 12 && h < 18 ? 'boa tarde' : 'boa noite' }
 // Primeiro nome, só quando parece mesmo um nome.
@@ -488,16 +491,46 @@ $('.verConversas').onclick = () => {
   buscarConversas()
 }
 
-// ---- tocar no aviso abre direto na conversa ----
+// ---- tocar no aviso abre direto na conversa, ou no saque ----
 function abrirPeloAviso(chave) {
-  if (!chave || !st) return
   if (location.search) history.replaceState(null, '', '/')
-  const [, casa, item] = /^(\w+)\.m(\d{1,15}|\*)$/.exec(chave) || []
+  if (!chave || !st) return
+  const [, casa, item] = /^(\w+)\.([ms][\w*-]{1,64})$/.exec(chave) || []
   const c = st.casas.find(x => x.id === casa)
-  if (!c || !podeResponder(c)) return
-  if (item === '*') return $('#janelaFila').open || $('#janelaFila').showModal()
-  if (falando?.casa.id === casa && falando.id === item) return
+  if (!c) return
+  if (decidindo?.indo) return recado('Chegou outro aviso. Termine este saque primeiro.')
+  const id = item.slice(1)
+  if (falando?.casa.id === casa && item === `m${falando.id}` && $('#janelaConversa').open) return
+  if (item[0] === 'm' && id !== '*' && !podeResponder(c)) return c.situacao === 'deslogado' ? recado(`Entre de novo em ${c.nome}.`) : undefined
+  for (const j of ['#janelaAprovar', '#janelaSaque', '#janelaFicha', '#janelaImagem', '#janelaFila']) if ($(j).open) $(j).close()
+  if (id === '*') { filtroFila = item[0]; desenharTempo(); return $('#janelaFila').showModal() }
+  const f = st.fila.find(y => y.casa === casa && y.item === item)
+  if (item[0] === 's') return f ? abrirSaque(f, c) : recado('Esse saque já saiu da fila.')
   if ($('#janelaConversa').open) $('#janelaConversa').dispatchEvent(new Event('saindo')) // guarda o que estava escrito na outra
-  abrirConversa(c, item, st.fila.find(f => f.casa === casa && f.item === `m${item}`)?.quem)
+  abrirConversa(c, id, f?.quem)
 }
-navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.cmd === 'abrir') abrirPeloAviso(e.data.chave) })
+const esquecerToque = () => pedir('/api/avisos/tocado', { presentes: [] }).catch(() => {}) // já abriu: não abre de novo depois
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.cmd === 'abrir') { abrirPeloAviso(e.data.chave); esquecerToque() } })
+// O iPhone nem sempre diz qual aviso foi tocado. O que dá para saber é quais ainda estão na tela de notificações: o que sumiu foi o tocado.
+// Só vale depois de ter visto funcionar neste aparelho (algum aviso apareceu na lista): sem isso, todos pareceriam tocados.
+const naBandeja = new Set()
+let bandejaVale = false
+try { bandejaVale = localStorage.bandeja === '1' } catch (e) { /* sem armazenamento */ }
+let olhando = false
+async function verToque(voltou) {
+  if (!st || olhando || document.visibilityState !== 'visible' || (!voltou && !ehIOS)) return false
+  olhando = true
+  try {
+    const presentes = ehIOS && registro ? (await registro.getNotifications()).map(n => n.tag).filter(Boolean) : []
+    const sumiram = [...naBandeja].filter(x => !presentes.includes(x))
+    for (const x of sumiram) naBandeja.delete(x)
+    for (const x of presentes) naBandeja.add(x)
+    if (presentes.length && !bandejaVale) { bandejaVale = true; try { localStorage.bandeja = '1' } catch (e) { /* sem armazenamento */ } }
+    if (!voltou && !sumiram.length) return false
+    const { abrir } = await pedir('/api/avisos/tocado', { iphone: ehIOS && bandejaVale, presentes, ...(!voltou && { sumiram }) })
+    if (abrir) abrirPeloAviso(abrir)
+    return !!abrir
+  } catch (e) { return false } finally { olhando = false }
+}
+// O aviso some da lista e o toque chega ao servidor um pouco depois de o app aparecer: olha algumas vezes.
+async function voltouAoApp() { for (const ms of [0, 500, 900, 1600]) { await dormirMs(ms); if (await verToque(true)) return } }

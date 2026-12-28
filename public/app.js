@@ -626,26 +626,34 @@ function detalheSaque(s) {
     el('h3', { textContent: 'Outros saques' }), ...outrosSaques(s.outros),
   ]
 }
-// O jogador em números. Ganhando e perdendo são do ponto de vista dele.
+// O jogador em números, com os nomes do painel. "Jogado" e "lucro" são só do cassino, como lá; o esporte está no GGR dele.
 function placar(s) {
   const k = s.conta
-  const numero = (nome, v, classe = '') => v === null || v === undefined || v === false ? [] : [el('div', { className: classe }, el('dt', { textContent: nome }), el('dd', { textContent: v }))]
+  const numero = (nome, v, classe = '', extra = '') => v === null || v === undefined || v === false ? [] : [el('div', { className: classe }, el('dt', { textContent: nome }), el('dd', {}, v, ...(extra ? [el('small', { textContent: ` ${extra}` })] : [])))]
   const r = v => v !== null && reais(v)
-  const lucro = k.lucro === null ? [] : numero(k.lucro > 0 ? 'Está ganhando' : k.lucro < 0 ? 'Está perdendo' : 'Resultado', reais(Math.abs(k.lucro)), k.lucro > 0 ? 'ganhando' : k.lucro < 0 ? 'perdendo' : '')
-  const grandes = [...numero('Depositou', r(k.depositado)), ...numero('Já sacou', r(k.sacado)), ...lucro, ...numero('Saldo agora', r(k.saldo))]
-  const miudos = [...numero('Apostou no total', r(k.apostado)), ...numero('Conta criada', k.dias !== null && (k.dias < 1 ? 'hoje' : `há ${plural(Math.floor(k.dias), 'dia', 'dias')}`))]
-  if (!grandes.length && !miudos.length) return []
-  const quadro = el('div', { className: 'placar' }, el('dl', { className: 'grandes' }, ...grandes), ...(miudos.length ? [el('dl', { className: 'miudos' }, ...miudos)] : []))
+  const comSinal = v => v !== null && `${v > 0 ? '+' : v < 0 ? '−' : ''}${reais(Math.abs(v))}`
+  // Ganho do jogador é perda da casa: vermelho nos dois lados da conta.
+  const casa = v => v > 0 ? 'bemCasa' : v < 0 ? 'malCasa' : ''
+  const total = k.ggrCassino === null || k.ggrEsporte === null ? null : Math.round((k.ggrCassino + k.ggrEsporte) * 100) / 100
+  const saiMais = k.sacado !== null && k.depositado !== null && k.sacado + (s.valor || 0) > k.depositado // a mesma regra do painel
+  const grandes = [
+    ...numero('Depositado', r(k.depositado), '', k.depositos ? `(${k.depositos})` : ''), ...numero('Sacado (pago)', r(k.sacado), saiMais ? 'malCasa' : ''),
+    ...numero('Lucro do jogador', comSinal(k.lucro), k.lucro === null ? '' : casa(-k.lucro)), ...numero('Saldo agora', r(k.saldo)),
+  ]
+  const ggr = [...numero('GGR do cassino', comSinal(k.ggrCassino), casa(k.ggrCassino)), ...numero('GGR do esporte', comSinal(k.ggrEsporte), casa(k.ggrEsporte)), ...numero('GGR total', comSinal(total), casa(total)), ...numero('Jogado no cassino', r(k.jogado), '', k.rodadas ? `(${plural(k.rodadas, 'rodada', 'rodadas')})` : '')]
+  const miudos = [...(k.andamento ? numero('Em andamento', r(k.andamento)) : []), ...numero('Conta criada', k.dias !== null && (k.dias < 1 ? 'hoje' : `há ${plural(Math.floor(k.dias), 'dia', 'dias')}`))]
+  if (!grandes.length && !ggr.length && !miudos.length) return []
+  const quadro = el('div', { className: 'placar' }, el('dl', { className: 'grandes' }, ...grandes), ...[ggr, miudos].filter(x => x.length).map(x => el('dl', { className: 'miudos' }, ...x)))
   if (k.ultimoDeposito > 0) {
     const barra = el('i')
     barra.style.setProperty('--cheio', `${Math.min(100, Math.max(0, (k.apostadoDepois || 0) / k.ultimoDeposito * 100))}%`)
-    quadro.append(el('div', { className: 'girou' }, el('p', {}, 'Último depósito ', el('b', { textContent: reais(k.ultimoDeposito) }), k.ultimoDepositoEm && quandoFoi(k.ultimoDepositoEm) ? `, ${quandoFoi(k.ultimoDepositoEm)}` : ''), ...(k.apostadoDepois === null ? [] : [barra, el('small', { textContent: `Apostou ${reais(k.apostadoDepois)} depois dele` })])))
+    quadro.append(el('div', { className: 'girou' }, el('p', {}, 'Último depósito ', el('b', { textContent: reais(k.ultimoDeposito) }), k.ultimoDepositoEm && quandoFoi(k.ultimoDepositoEm) ? `, ${quandoFoi(k.ultimoDepositoEm)}` : ''), ...(k.apostadoDepois === null ? [] : [barra, el('small', { textContent: `Jogado desde então: ${reais(k.apostadoDepois)}` })])))
   }
   return [el('h3', { textContent: 'Jogador' }), quadro]
 }
-function destinoPix(s) {
+function destinoPix(s, titulo = 'Vai para') {
   if (!s.pix) return []
-  return [el('h3', { textContent: 'Vai para' }), el('div', { className: `destino${s.terceiro ? ' outro' : ''}` },
+  return [el('h3', { textContent: titulo }), el('div', { className: `destino${s.terceiro ? ' outro' : ''}` },
     el('span', {}, el('b', { textContent: s.pix.nome || 'Sem nome no painel' }), el('small', { textContent: `${s.pix.tipo} ${s.pix.chave}` })),
     el('em', { textContent: s.terceiro ? 'Outra pessoa' : 'Do titular' }))]
 }
@@ -672,6 +680,33 @@ function outrosSaques(lista) {
 }
 
 $('#verFila').onclick = () => $('#janelaFila').showModal()
+
+// ---- dados do cliente, sem sair da conversa ----
+let fichaAberta = null
+async function abrirFicha(x) {
+  fichaAberta = x
+  $('#fichaIcone').replaceChildren(marcaDe(x.casa))
+  $('#fichaCasa').textContent = [x.casa.nome, x.dados?.nome].filter(Boolean).join(' · ')
+  $('#fichaQuem').textContent = x.quem
+  $('#fichaCorpo').replaceChildren(el('p', { className: 'buscando', textContent: 'Buscando no painel…' }))
+  $('#janelaFicha').showModal()
+  let partes
+  try { partes = detalheFicha((await pedir(`/api/casas/${x.casa.id}/conversa/${x.id}/ficha`)).ficha, x) } catch (e) { partes = [el('p', { className: 'nota aEsquerda', textContent: e.message })] }
+  if (fichaAberta === x) $('#fichaCorpo').replaceChildren(...partes)
+}
+function detalheFicha(f, x) {
+  const e = f.esperando
+  const naFila = e && st.fila.find(y => y.casa === x.casa.id && y.item === `s${e.id}`)
+  const sinais = [...f.sinais].sort((a, b) => GRAVIDADE[TOM(a.tom)] - GRAVIDADE[TOM(b.tom)])
+  return [
+    ...(e ? [el(naFila ? 'button' : 'div', { className: 'esperandoSaque', ...(naFila && { type: 'button', onclick: () => { $('#janelaFicha').close(); abrirSaque(naFila, x.casa) } }) }, el('span', {}, 'Saque esperando ', el('b', { textContent: inteiro(e.valor) })), ...(naFila ? [el('em', { textContent: 'Ver' })] : []))] : []),
+    ...(sinais.length ? [el('div', { className: 'sinais' }, ...sinais.map(linhaSinal))] : []),
+    ...placar(f), ...destinoPix(f, 'PIX do último saque'),
+    el('h3', { textContent: 'Saques' }), ...(f.outros ? f.outros.length ? outrosSaques(f.outros) : [el('p', { className: 'nota aEsquerda', textContent: 'Nenhum ainda.' })] : [el('p', { className: 'nota aEsquerda', textContent: 'O painel não mostrou.' })]),
+    ...lancamentos(f),
+  ]
+}
+$('#janelaFicha').addEventListener('close', () => { fichaAberta = null; $('#fichaCorpo').replaceChildren() })
 
 // ---- relatório: o que a própria conta fez, por dia ou num período à escolha ----
 let dias = { qual: 0 } // 0 = hoje, 1 = ontem... ou 'periodo', com de e ate
@@ -1073,10 +1108,23 @@ async function prepararDecidir(p) {
   } catch (e) { return decidindo === p && bloquear(e.message) }
   if (decidindo !== p) return
   Object.assign(p, x, { indo: false })
+  if (!minhaChave.vale(p.chaves)) { desenharValor(p); return pedirSenhaDecidir() }
+  desenharDecidir(p)
+  travarBotoes(false) // o saque anterior deixou travado
+  $('#recusarMotivo').value = p.escrito || ''
+  desenharMotivos(p)
+  for (const x of ['pedido', 'recusar']) erroDecidir(x, '')
+  for (const x of document.querySelectorAll('.deNovo')) x.hidden = true
+  etapa(p.qual === 'recusar' ? 'recusar' : 'pedido')
+  if (p.venceu) { p.venceu = false; erroDecidir(p.qual === 'recusar' ? 'recusar' : 'pedido', 'Passou do tempo. Confirme outra vez.') }
+}
+function desenharValor(p) {
   // O que vale é o que o painel disse agora, não o que estava na fila.
   $('#aprovarValor').textContent = inteiro(p.valor)
   $('#aprovarQuem').textContent = `Para ${p.quem || 'cliente sem nome'}`
-  if (!minhaChave.vale(p.chaves)) return pedirSenhaDecidir()
+}
+function desenharDecidir(p) {
+  desenharValor(p)
   $('#aprovarAlertas').replaceChildren(...[...p.avisos].sort((a, b) => GRAVIDADE[TOM(a.tom)] - GRAVIDADE[TOM(b.tom)]).map(linhaSinal))
   $('#decidirConta').replaceChildren(...(p.resumo ? [...placar(p.resumo), ...destinoPix(p.resumo)] : []))
   $('#decidirDia').replaceChildren(...medidores(p))
@@ -1085,13 +1133,39 @@ async function prepararDecidir(p) {
   $('#decidirImpede').textContent = p.impede
   $('#aprovarSim').hidden = !!p.impede
   $('#decidirAbrir').hidden = !p.impede
-  travarBotoes(false) // o saque anterior deixou travado
-  $('#recusarMotivo').value = p.escrito || ''
-  desenharMotivos(p)
-  for (const x of ['pedido', 'recusar']) erroDecidir(x, '')
-  for (const x of document.querySelectorAll('.deNovo')) x.hidden = true
-  etapa(p.qual === 'recusar' ? 'recusar' : 'pedido')
 }
+// Tela aberta não vence: enquanto a pessoa lê, o saque é conferido de novo no painel e o prazo renovado.
+// Se algo mudou nele, a tela mostra; se alguém já decidiu, ela avisa.
+const RENOVAR_MS = 40000
+const FORA_MS = 60000 // celular bloqueado ou outro app por mais que isso: fecha, e a pessoa abre o saque de novo
+async function renovarDecidir() {
+  const p = decidindo
+  if (!p?.pedido || p.indo || p.renovando || document.visibilityState !== 'visible' || !['pedido', 'recusar'].includes($('#janelaAprovar').dataset.em)) return
+  p.renovando = true
+  try {
+    const x = await pedir(`/api/casas/${p.casa}/saque/${p.saque}/preparar`, { pedido: p.pedido })
+    if (decidindo !== p || p.indo) return
+    const antes = JSON.stringify([p.valor, p.avisos, p.impede, p.dia, p.ultimos, p.resumo])
+    Object.assign(p, x)
+    if (antes !== JSON.stringify([p.valor, p.avisos, p.impede, p.dia, p.ultimos, p.resumo])) desenharDecidir(p)
+    if (x.mudou) { // um toque que já estava a caminho não pode confirmar o que a pessoa ainda não viu
+      travarBotoes(true)
+      $('#janelaAprovar').scrollTop = 0
+      recado('O saque mudou. Confira de novo.')
+      setTimeout(() => { if (decidindo === p && !p.indo) { travarBotoes(false); desenharMotivos(p) } }, 1800)
+    }
+  } catch (e) {
+    if (decidindo === p && !p.indo && (e.status === 404 || /já/i.test(e.message))) bloquear(e.message) // o resto é tropeço de rede: tenta na próxima
+  } finally { p.renovando = false }
+}
+setInterval(renovarDecidir, RENOVAR_MS)
+document.addEventListener('visibilitychange', () => {
+  const p = decidindo
+  if (!p) return
+  if (document.visibilityState === 'hidden') { p.saiuEm = Date.now(); return }
+  if (p.indo || $('#janelaAprovar').dataset.em === 'fim') return
+  if (p.saiuEm && Date.now() - p.saiuEm > FORA_MS) { $('#janelaAprovar').close(); recado('Ficou fora um tempo. Abra o saque de novo.') } else renovarDecidir()
+})
 // Quanto o cliente já pediu em 24 horas, com este saque. O limite é o que a pessoa ajustou para a casa.
 const passou = p => ({ quantos: !!p.dia && p.limite.quantos > 0 && p.dia.quantos > p.limite.quantos, valor: !!p.dia && p.limite.valor > 0 && p.dia.valor > p.limite.valor })
 const semCentavos = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: Number.isInteger(v) ? 0 : 2 })
@@ -1215,6 +1289,7 @@ async function enviarDecisao(acao) {
       p.indo = !e.antes
       if (decidindo === p) {
         if (e.antes) { erroDecidir(onde, e.message); for (const x of document.querySelectorAll('.deNovo')) x.hidden = false } // cancelou: pode tentar de novo
+        else if (e.corpo?.venceu) { p.venceu = true; p.qual = acao; etapa('conferindo'); prepararDecidir(p) } // nada foi enviado
         else bloquear(e.message)
       }
     }
@@ -1268,6 +1343,8 @@ function abrirConta(id) {
   $('#contaNome').value = k?.nome || ''
   $('#contaUsuario').value = k?.usuario || ''
   $('#contaOpcoes').hidden = !k
+  $('#contaSituacao').hidden = !k
+  if (k) $('#contaSituacao').textContent = k.falta ? 'Ainda não criou a própria senha: não faz nada até criar.' : `${k.conectadas ? `Conectou ${plural(k.conectadas, 'central', 'centrais')}: responde e decide nelas, no nome dela.` : 'Não conectou nenhuma central ainda.'} ${k.aprova ? 'Já cadastrou um aparelho para decidir saques.' : 'Ainda não cadastrou aparelho para decidir saques.'} ${k.avisos ? 'Avisos ligados.' : 'Avisos desligados.'}`
   $('#contaNota').hidden = $('#contaNova').hidden = !!k
   $('#contaPrimeira').value = $('#contaOutra').value = ''
   $('#contaOpcoes .erro').textContent = ''
@@ -1956,18 +2033,19 @@ async function iniciar(semInstalar = false) {
   mostrar('painel')
   desenhar()
   pedirSenhaNova()
+  const pedida = new URLSearchParams(location.search).get('abrir')
+  if (pedida) { abrirPeloAviso(pedida); esquecerToque() } else voltouAoApp()
   if (acabouDeAtualizar) { acabouDeAtualizar = false; recado('Ronda atualizado.') }
   await prepararPush().catch(() => { push = 'semsuporte' })
   if (push === 'ligado') await atualizar() // já com as escolhas deste aparelho
   desenhar()
-  abrirPeloAviso(new URLSearchParams(location.search).get('abrir'))
 }
 document.addEventListener('visibilitychange', () => {
   if (!st) return
   if (document.visibilityState === 'hidden' && confirmado !== null) contarIcone({ saindo: true }) // daqui em diante o ícone é com o push
-  else atualizar()
+  else { atualizar(); voltouAoApp() }
 })
 // Sem zoom de pinça: o iPhone ignora o pedido feito no viewport.
 for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, e => e.preventDefault(), { passive: false })
-setInterval(() => { if (st) atualizar() }, 4000)
+setInterval(() => { if (st) { atualizar(); verToque() } }, 4000)
 iniciar()

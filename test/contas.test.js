@@ -124,7 +124,7 @@ test('só o dono cria e remove contas; atendente e administrador, não', async t
   assert.equal((await g.como(g.dono, '/api/estado')).contas.length, 2)
 })
 
-test('usuário não se repete entre contas e pessoas, e o que o dono vê da conta é só nome e último uso', async t => {
+test('usuário não se repete entre contas e pessoas, e o que o dono vê da conta é nome, último uso e se está pronta', async t => {
   const g = await tres(t)
   assert.match((await g.como(g.dono, '/api/pessoas', { nome: 'x', usuario: 'ana' })).erro, /já existe/)
   assert.match((await g.como(g.dono, '/api/contas', { nome: 'x', usuario: 'ANA' })).erro, /já existe/)
@@ -133,7 +133,8 @@ test('usuário não se repete entre contas e pessoas, e o que o dono vê da cont
   for (const usuario of ['dono', 'a', 'á é', '../..', '']) assert.equal((await g.como(g.dono, '/api/contas', { nome: 'x', usuario })).status, 400, usuario)
   const juntas = await Promise.all([1, 2, 3].map(() => g.como(g.dono, '/api/contas', { nome: 'Dani', usuario: 'dani' })))
   assert.equal(juntas.filter(x => x.status === 200).length, 1)
-  assert.deepEqual(Object.keys((await g.como(g.dono, '/api/estado')).contas[0]).sort(), ['id', 'nome', 'usuario', 'visto'])
+  assert.deepEqual(Object.keys((await g.como(g.dono, '/api/estado')).contas[0]).sort(), ['aprova', 'avisos', 'conectadas', 'falta', 'id', 'nome', 'usuario', 'visto'])
+  assert.doesNotMatch(JSON.stringify((await g.como(g.dono, '/api/estado')).contas), /casa|127\.0/)
   await g.como(g.dono, `/api/contas/${g.contas.ana.id}/editar`, { nome: 'Ana Souza', usuario: 'ana.souza' })
   assert.equal((await g.como(g.ana, '/api/estado')).eu.nome, 'Ana Souza')
   assert.equal((await g.entrar('ana.souza', `${MINHA}-ana`, 'aparelho-ana-2')).status, 200)

@@ -56,6 +56,7 @@
   <symbol id="i-padrao" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor"/></symbol>
   <symbol id="i-claro" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v1.500M12 19.500V21M3 12h1.500M19.500 12H21M5.600 5.600l1.100 1.100M17.300 17.300l1.100 1.100M18.400 5.600l-1.100 1.100M6.700 17.300l-1.100 1.100"/></symbol>
   <symbol id="i-escuro" viewBox="0 0 24 24"><path d="M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10Z"/></symbol>
+  <symbol id="i-pessoa" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.700"/><path d="M4.500 20c.8-4 3.700-6 7.500-6s6.700 2 7.500 6"/></symbol>
   <symbol id="i-voltou" viewBox="0 0 24 24"><path d="M9 6 5 10l4 4M5 10h9.500a4.500 4.500 0 0 1 0 9H11"/></symbol>
   <symbol id="i-pontos" viewBox="0 0 24 24"><path d="M12 5.5v.01M12 12v.01M12 18.5v.01" stroke-width="3.4"/></symbol>
   <symbol id="i-voltar" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></symbol>
@@ -324,6 +325,7 @@
     <button class="principal">Salvar</button>
     <p class="nota" id="contaNota">No primeiro acesso, a pessoa cria a senha dela.</p>
   </form>
+  <p id="contaSituacao" class="nota aEsquerda" hidden></p>
   <div id="contaOpcoes" class="lista">
     <label for="contaOutra">Esqueceu a senha? Dê uma provisória</label>
     <input id="contaOutra" maxlength="200" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Vazio: o Ronda cria uma" enterkeyhint="done">
@@ -427,13 +429,19 @@
     <button id="falaNova" type="button" hidden>Mensagem nova</button>
     <p id="conversaErro" class="erro" role="alert"></p>
     <button id="sugestao" type="button" hidden><i class="soLeitor">Usar a resposta sugerida.</i><span><b></b><small></small></span><p></p></button>
-    <div id="prontas" class="rolo" role="group" aria-label="Mensagens prontas"></div>
+    <div id="barraProntas"><button id="verFicha" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pessoa"/></svg>Dados</button><div id="prontas" class="rolo" role="group" aria-label="Mensagens prontas"></div></div>
     <form id="formResposta">
       <textarea id="resposta" rows="1" maxlength="2000" enterkeyhint="enter"></textarea>
       <button aria-label="Enviar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-enviar"/></svg></button>
     </form>
     <p id="respostaConta" class="nota" hidden></p>
   </div>
+</dialog>
+
+<dialog id="janelaFicha" aria-labelledby="fichaQuem">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <div class="quem"><span id="fichaIcone"></span><div><p id="fichaCasa"></p><h2 id="fichaQuem" tabindex="-1" autofocus></h2></div></div>
+  <div id="fichaCorpo" aria-live="polite"></div>
 </dialog>
 
 <dialog id="janelaImagem" aria-label="Imagem do cliente">

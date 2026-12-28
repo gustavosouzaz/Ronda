@@ -129,6 +129,7 @@ lib/imagem.js        busca a imagem que o cliente mandou, com limites, para abri
 lib/prontas.js       mensagens prontas, com mais de um jeito de falar
 lib/sugestoes.js     resposta sugerida: entende a pergunta e busca o dado no painel (só leitura, nada vai para fora)
 lib/regras.js        regras de cada central, lidas do painel na hora
+lib/ficha.js         dados do cliente para ver sem sair da conversa (só leitura)
 lib/fala.js          quantas mensagens esperam resposta e o começo da última, só na memória
 lib/digital.js       desbloqueio do aparelho (WebAuthn), conferido no servidor
 lib/saques.js        detalhe de um pedido e os últimos do mesmo cliente (só leitura)

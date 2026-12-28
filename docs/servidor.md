@@ -132,7 +132,8 @@ Use quando cada pessoa tem o próprio usuário no painel. Cada conta é um Ronda
 3. As suas casas já estão na lista dela, sem login. Ela entra em cada uma com o usuário dela.
 
 - **Nada se mistura:** casas, sessões, avisos, histórico, relatório e aprovações são de cada conta, em pastas diferentes e com chaves diferentes.
-- **O que o dono vê:** nome, usuário e último uso. Mais nada.
+- **O que o dono vê:** nome, usuário, último uso e se a conta está pronta: quantas centrais conectou, se os avisos estão ligados e se já cadastrou um aparelho para decidir. Nunca clientes, mensagens, valores ou o nome das centrais.
+- **O que a conta do colega pode:** responder e decidir só nas centrais em que ele entrou com o próprio login, com o desbloqueio do aparelho dele e o mesmo valor máximo. Não cria contas nem alcança a do dono.
 - **Link único (opcional):** se você publica a pasta `site/` no Vercel, crie lá a variável `RONDA_URL` com o endereço do seu servidor. A mensagem de acesso passa a levar um link do site: no celular ele abre o Ronda, no computador mostra a extensão. O endereço não aparece na página nem no código.
 - **Conta mestre:** é a do dono, que entra com a `SENHA_APP`. Só ela cria contas, muda nome e usuário, dá outra senha provisória e remove.
 - **Dar outra senha provisória** tira a pessoa de todos os aparelhos e de todas as casas. Assim, quem gera a senha não consegue agir no painel no nome dela.
@@ -150,6 +151,7 @@ Na fila de espera, cada pedido de pagamento tem os botões **✕** (recusar) e *
 
 - Os alertas do painel.
 - **Últimas 24 horas, com este:** quantos pedidos e quanto somam. Conta os pagos, em processamento e aguardando; recusado e com falha não contam, como no painel. Se não der para ler tudo, o Ronda diz que não contou, em vez de mostrar um número errado.
+- Os números do jogador com os nomes do painel. **Jogado** e **Lucro do jogador** são só do cassino, como lá; o esporte está no **GGR do esporte**, e o **GGR total** soma os dois. Vermelho é o que pesa contra a casa.
 - Os últimos pedidos do cliente.
 
 O limite de cada central fica nos três pontinhos, em **Limite em 24 horas**. É só um aviso: quem decide é a pessoa.
@@ -159,7 +161,7 @@ O limite de cada central fica nos três pontinhos, em **Limite em 24 horas**. É
 **O que o Ronda faz a cada decisão**
 
 1. Lê o pedido no painel e mostra tudo acima.
-2. Pede o desbloqueio. A assinatura vale para aquele pedido e aquela decisão, uma vez, por 2 minutos, e é conferida no servidor. A de recusar não aprova, nem o contrário.
+2. Pede o desbloqueio. A assinatura vale para aquele pedido e aquela decisão, uma vez, por 2 minutos, e é conferida no servidor. A de recusar não aprova, nem o contrário. Com a tela aberta, o Ronda confere o pedido de novo a cada 40 segundos e renova o prazo, até meia hora. Se algo mudou, mostra; se alguém já decidiu, avisa. Celular bloqueado por mais de 1 minuto fecha a tela.
 3. Lê o pedido de novo. Se o valor, o destino ou os alertas mudaram, para.
 4. Grava em disco que vai enviar. Só então envia, **uma vez**.
 5. Pergunta ao painel como ficou. Sem resposta clara, mostra **Sem confirmação** e nunca envia de novo.
@@ -181,6 +183,8 @@ Toque numa mensagem da fila de espera, ou no aviso que chegou, e a conversa abre
 - **Abrir mostra "visto" para o cliente**, igual ao painel. A fila e a lista de conversas não mostram.
 - **Mensagem nova aparece em uns 2 segundos** com a conversa aberta. Fora da tela, o Ronda para de ler.
 - **Dois riscos apagados:** enviada. **Dois riscos verdes:** o cliente viu, com o horário.
+- **Dados**, ao lado das mensagens prontas, abre os números do cliente, o destino do último pedido, os pedidos e os lançamentos, sem sair da conversa. O que estava escrito continua lá.
+- **Tocar na notificação** abre direto na conversa, ou nos detalhes do pedido. O iPhone nem sempre diz ao app qual aviso foi tocado; nesse caso o Ronda abre o único que sumiu da tela de notificações. Se sumiram vários de uma vez, não abre nenhum.
 - **Imagens** abrem ali mesmo. Toque para aproximar. Nenhuma fica guardada.
 - **Mensagens prontas** só escrevem no campo: quem envia é você. Toque de novo na mesma para trocar o jeito de falar, ou em outra para continuar a frase. O lápis, no fim da fileira, muda as suas, até 30, e junta as novas do Ronda sem apagar as que você criou.
 - **Valores da casa** nas prontas saem do painel na hora: `{regra_saques}`, `{saque_minimo}`, `{saque_maximo}`, `{deposito_minimo}` e `{deposito_maximo}`. Se o painel não informar, a mensagem não é escrita.
