@@ -57,12 +57,20 @@ self.addEventListener('message', e => { if (e.data?.cmd === 'limpar') e.waitUnti
 self.addEventListener('notificationclick', e => {
   e.notification.close()
   e.waitUntil((async () => {
-    const [janela] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-    // Aviso de mensagem abre direto na conversa.
-    const { tipo, chave } = e.notification.data || {}
-    const abrir = tipo === 'mensagem' && /^\w+\.m[\w*]+$/.test(chave) ? chave : ''
-    if (!janela) return self.clients.openWindow(abrir ? `/?abrir=${encodeURIComponent(abrir)}` : '/')
-    if (abrir) janela.postMessage({ cmd: 'abrir', chave: abrir })
-    return janela.focus()
+    // Aviso de mensagem abre na conversa; de saque, nos detalhes dele.
+    const { chave } = e.notification.data || {}
+    const abrir = /^\w+\.[ms][\w*-]{1,64}$/.test(chave) ? chave : ''
+    // Três caminhos, porque o iPhone perde os dois primeiros quando o app estava fechado ou dormindo: o endereço, o recado
+    // para a página e o servidor, que guarda o toque por um minuto até o app perguntar.
+    const guardado = abrir ? fetch('/api/avisos/tocado', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chave: abrir }), keepalive: true }).catch(() => {}) : null
+    const janelas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    const janela = janelas.find(j => j.visibilityState === 'visible') || janelas[0]
+    const nova = () => self.clients.openWindow(abrir ? `/?abrir=${encodeURIComponent(abrir)}` : '/').catch(() => {})
+    if (!janela) await nova()
+    else {
+      if (abrir) janela.postMessage({ cmd: 'abrir', chave: abrir })
+      await janela.focus().catch(nova)
+    }
+    await guardado
   })())
 })

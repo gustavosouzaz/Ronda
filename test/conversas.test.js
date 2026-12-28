@@ -455,22 +455,28 @@ test('o texto das mensagens não fica no servidor', async t => {
   assert.ok(!/respostas|prontas/.test(disco))
 })
 
-test('tocar no aviso de mensagem abre aquela conversa; os outros avisos só abrem o app', async () => {
+test('tocar no aviso abre a conversa ou o saque dele; os outros avisos só abrem o app', async () => {
   const ouvintes = {}
   const feito = []
+  const guardou = []
   let janelas = []
   const self = { addEventListener: (n, f) => { ouvintes[n] = f }, location: { origin: 'https://r.example' }, clients: { matchAll: async () => janelas, openWindow: async u => { feito.push(u) } }, registration: {} }
-  require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname, '../public/sw.js'), 'utf8'), { self, navigator: {}, encodeURIComponent, URL })
+  const fetch = async (rota, o) => { guardou.push([rota, o.method, JSON.parse(o.body).chave]); throw new Error('sem rede') } // sem rede, o toque continua abrindo
+  require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname, '../public/sw.js'), 'utf8'), { self, navigator: {}, encodeURIComponent, URL, fetch, JSON })
   const tocar = async data => { let p; ouvintes.notificationclick({ notification: { close() {}, data }, waitUntil: x => { p = x } }); await p }
   await tocar({ tipo: 'mensagem', chave: 'casa1.m12' })
   await tocar({ tipo: 'mensagem', chave: 'casa1.m*' })
-  await tocar({ tipo: 'saque', chave: 'casa1.s12' })
+  await tocar({ tipo: 'saque', chave: 'casa1.s1-a' })
   await tocar({ tipo: 'mensagem', chave: 'https://golpe.example' })
   await tocar(undefined)
-  assert.deepEqual(feito, ['/?abrir=casa1.m12', '/?abrir=casa1.m*', '/', '/', '/'])
-  janelas = [{ postMessage: x => feito.push(x.chave), focus: () => feito.push('foco') }]
+  assert.deepEqual(feito, ['/?abrir=casa1.m12', '/?abrir=casa1.m*', '/?abrir=casa1.s1-a', '/', '/'])
+  assert.deepEqual(guardou, ['casa1.m12', 'casa1.m*', 'casa1.s1-a'].map(k => ['/api/avisos/tocado', 'POST', k]))
+  // Já aberto: avisa a janela que está à vista e traz ela para a frente. Se não der, abre pelo endereço.
+  janelas = [{ postMessage: () => feito.push('errada'), focus: async () => {} }, { visibilityState: 'visible', postMessage: x => feito.push(x.chave), focus: async () => { feito.push('foco') } }]
   feito.length = 0
   await tocar({ tipo: 'mensagem', chave: 'casa1.m12' })
-  await tocar({ tipo: 'saque', chave: 'casa1.s12' })
-  assert.deepEqual(feito, ['casa1.m12', 'foco', 'foco'])
+  await tocar({ tipo: 'deposito' })
+  janelas = [{ postMessage: x => feito.push(x.chave), focus: async () => { throw new Error('não deixou') } }]
+  await tocar({ tipo: 'mensagem', chave: 'casa1.m13' })
+  assert.deepEqual(feito, ['casa1.m12', 'foco', 'foco', 'casa1.m13', '/?abrir=casa1.m13'])
 })

@@ -19,6 +19,8 @@ Este documento tem duas partes: o que o Ronda guarda e um modelo de política pa
 | Respostas enviadas pelo Ronda | Não se aplica | Central, número da conversa, aparelho, horário e resultado, cifrados, por 92 dias. O texto não fica |
 | Resposta sugerida | Não se aplica | A pergunta e os dados do cliente são lidos no servidor na hora e não guardados. As regras da casa ficam 5 minutos na memória. Nada vai para outro serviço |
 | Começo da mensagem e contagem na fila | Não se aplica | Só na memória, enquanto a conversa espera resposta |
+| Aviso tocado | Não se aplica | Qual aviso foi mandado para cada aparelho e qual foi tocado, só na memória, por até 10 minutos, para abrir a conversa certa |
+| Dados do cliente, abertos na conversa | Não se aplica | Lidos do painel na hora e não guardados. A chave de pagamento aparece com o meio escondido |
 | Mensagens prontas | Não se aplica | O texto que você criou, cifrado, até você remover |
 | Pedidos decididos pelo Ronda | Não se aplica | Casa, usuário, valor, motivo da recusa, aparelho, horário e resultado, cifrados, por 92 dias. Não saem com o histórico: são o registro de quem decidiu |
 | Face ID ou digital | Não se aplica | O rosto e a digital nunca saem do aparelho. Fica só uma chave pública, cifrada |
