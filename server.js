@@ -11,6 +11,7 @@ const { VigiaFila } = require('./lib/fala')
 const { Regras, valoresProntos } = require('./lib/regras')
 const { sugerir } = require('./lib/sugestoes')
 const { fichaDe } = require('./lib/ficha')
+const { riscosDe } = require('./lib/riscos')
 const { Entrada, novaChave, hash } = require('./lib/entrada')
 const { resumirSaque, ultimosDe } = require('./lib/saques')
 const { Livro, outroDia } = require('./lib/feitos')
@@ -18,7 +19,7 @@ const { Decisor, conferir: conferirSaque } = require('./lib/decidir')
 const { limparMotivo, motivoVale, MOTIVO } = require('./lib/painel')
 const { Conversador, listarConversas } = require('./lib/conversas')
 const { buscarImagem, redeInterna } = require('./lib/imagem')
-const { PADRAO: PRONTAS_PADRAO, lerProntas, novasPara } = require('./lib/prontas')
+const { PADRAO: PRONTAS_PADRAO, GRUPOS: PRONTAS_GRUPOS, NA_BARRA, MAXIMO: PRONTAS_MAX, lerProntas, atualizarProntas, novasPara } = require('./lib/prontas')
 const digital = require('./lib/digital')
 const marca = require('./lib/marca')
 const { FOTO_MAX, mudarPerfil, enderecoDe, verAmigos } = require('./lib/amigos')
@@ -661,7 +662,8 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       // JSON obrigatório: formulário de outro site não consegue enviar isso.
       if (!/^application\/json/.test(req.headers['content-type'] || '')) return responder(415, { erro: 'Formato inválido.' })
       let texto = ''
-      for await (const parte of req) { texto += parte; if (texto.length > (rota === '/api/perfil' ? FOTO_MAX + 1000 : 20000)) return responder(413, { erro: 'Grande demais.' }, { connection: 'close' }) }
+      req.setEncoding('utf8') // a rede pode partir um "ç" no meio: junta antes de ler
+      for await (const parte of req) { texto += parte; if (texto.length > (rota === '/api/perfil' ? FOTO_MAX + 1000 : rota === '/api/prontas' ? 130000 : 20000)) return responder(413, { erro: 'Grande demais.' }, { connection: 'close' }) }
       try { b = JSON.parse(texto || '{}') } catch (e) { return responder(400, { erro: 'JSON inválido.' }) }
       if (!b || typeof b !== 'object') return responder(400, { erro: 'JSON inválido.' })
     }
@@ -1043,6 +1045,18 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       const visto = eu === dono ? conferirSaque(r.json, ms[2]) : null
       return responder(200, { ...resumoDele, ...(!visto && { pix: null }), ...(visto && { decidir: { motivo: decisor.jaEnviado(ms[2]) ? 'Já foi enviado. Veja no painel.' : visto.motivo || '', impede: visto.impede || '' } }) })
     }
+    // Restrições e abusos de quem pediu o saque. Só quem entrou com o próprio login; o cliente sai do saque, nunca do aparelho.
+    const ma = /^GET \/api\/casas\/(\w+)\/saque\/([\w-]{1,64})\/riscos$/.exec(chave)
+    if (ma) {
+      if (eu !== dono) return responder(403, { erro: 'Você não vê as restrições aqui.' })
+      const dona = d.casas.find(c => c.id === ma[1] && !c.entrada)
+      if (!dona || !UUID.test(ma[2]) && !vigias[dona.id].saques?.includes(ma[2])) return responder(404, { erro: 'Não encontrado.' })
+      const { painel, situacao } = vigias[dona.id]
+      if (situacao === 'deslogado') return responder(409, { erro: `Entre de novo em ${dona.nome} para ver as restrições.` })
+      const r = await painel.pedir(`/api/admin/saques/${ma[2]}`)
+      const f = r.ok && r.json?.saque?.user_id ? await riscosDe(painel, r.json.saque.user_id) : null
+      return f ? responder(200, { riscos: f }) : responder(502, { erro: 'O painel não mostrou as restrições deste cliente.' })
+    }
     const mv = /^POST \/api\/casas\/(\w+)\/saque\/([\w-]{1,64})\/(preparar|aprovar|recusar)$/.exec(chave)
     if (mv) {
       // Só quem entrou no painel com o próprio login decide: o painel registra o nome dele.
@@ -1085,15 +1099,16 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     }
     // Conversas: só quem entrou no painel com o próprio login, porque o painel mostra o nome dele para a equipe.
     if (/^\/api\/(conversas|prontas|casas\/\w+\/conversa)\b/.test(rota) && eu !== dono) return responder(403, { erro: 'Você não responde mensagens aqui.' })
-    const minhasProntas = () => ({ prontas: d.prontas || PRONTAS_PADRAO, padrao: !d.prontas, novas: d.prontas ? novasPara(d.prontas).length : 0 })
+    const asMinhas = d.prontas ? atualizarProntas(d.prontas) : PRONTAS_PADRAO
+    const minhasProntas = (l = asMinhas) => ({ prontas: l, padrao: !d.prontas, novas: d.prontas ? novasPara(l).length : 0, grupos: PRONTAS_GRUPOS, naBarra: NA_BARRA, maximo: PRONTAS_MAX })
     if (chave === 'GET /api/prontas') return responder(200, minhasProntas())
     if (chave === 'POST /api/prontas') {
-      const lidas = b.padrao === true ? {} : lerProntas(b.juntar === true ? [...(d.prontas || PRONTAS_PADRAO), ...novasPara(d.prontas || PRONTAS_PADRAO)] : b.prontas)
+      const lidas = b.padrao === true ? {} : lerProntas(b.juntar === true ? [...asMinhas, ...novasPara(asMinhas)] : b.prontas)
       if (lidas.erro) return responder(400, lidas)
       if (lidas.prontas) d.prontas = lidas.prontas
       else delete d.prontas
       cofre.salvar()
-      return responder(200, minhasProntas())
+      return responder(200, minhasProntas(d.prontas || PRONTAS_PADRAO))
     }
     if (chave === 'GET /api/conversas') {
       const q = new URL(req.url, 'http://x').searchParams
@@ -1121,7 +1136,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       res.writeHead(200, { 'content-type': i.tipo, 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; sandbox", 'cross-origin-resource-policy': 'same-origin', 'content-disposition': 'inline' })
       return res.end(i.corpo)
     }
-    const mc = /^(GET|POST) \/api\/casas\/(\w+)\/conversa\/(\d{1,15})(\/enviar|\/resolver|\/reabrir|\/sugestao|\/ficha)?$/.exec(chave)
+    const mc = /^(GET|POST) \/api\/casas\/(\w+)\/conversa\/(\d{1,15})(\/enviar|\/resolver|\/reabrir|\/sugestao|\/ficha|\/riscos)?$/.exec(chave)
     if (mc && (mc[1] === 'POST') === /^\/(enviar|resolver|reabrir)$/.test(mc[4] || '')) {
       if (!id) return responder(400, { erro: 'Feche e abra o Ronda.' }) // outro site não consegue abrir conversa por aqui: não manda este cabeçalho
       const dona = d.casas.find(c => c.id === mc[2] && !c.entrada)
@@ -1140,6 +1155,10 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
         if (mc[4] === '/ficha') {
           const f = await fichaDe(v.painel, x.pessoa)
           return f ? responder(200, { ficha: f }) : responder(502, { erro: 'O painel não mostrou os dados deste cliente.' })
+        }
+        if (mc[4] === '/riscos') {
+          const f = await riscosDe(v.painel, x.pessoa.id)
+          return f ? responder(200, { riscos: f }) : responder(502, { erro: 'O painel não mostrou as restrições deste cliente.' })
         }
         naConversa.set(id, { qual: `${dona.id}.m${mc[3]}`, em: Date.now() })
         if (enviados.has(id)) enviados.set(id, enviados.get(id).filter(y => y.chave !== `${dona.id}.m${mc[3]}`)) // já está vendo

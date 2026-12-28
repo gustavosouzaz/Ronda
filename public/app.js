@@ -598,6 +598,7 @@ async function abrirSaque(f, c) {
   $('#saqueAbrir').href = `${c.origem}/admin/financeiro`
   mostrarDecidir(null)
   $('#saqueCorpo').replaceChildren(el('p', { className: 'buscando', textContent: 'Buscando os sinais no painel…' }))
+  abrirAbas($('#janelaSaque'), st.eu.aprova && `/api/casas/${c.id}/saque/${id}/riscos`)
   $('#janelaSaque').showModal()
   let partes
   let s = null
@@ -640,7 +641,7 @@ function detalheSaque(s) {
   const sinais = sinaisDe(s)
   return [
     ...comoTerminou(s),
-    sinais.length ? el('div', { className: 'sinais' }, ...sinais.map(linhaSinal)) : el('p', { className: 'nota aEsquerda', textContent: 'O painel não apontou nenhum sinal.' }),
+    sinais.length ? el('div', { className: 'sinais' }, ...sinais.map(linhaSinal)) : el('p', { className: 'nota aEsquerda', textContent: 'Nenhum alerta neste saque.' }),
     ...placar(s), ...destinoPix(s, s.fim ? s.status === 'pago' ? 'Foi para' : 'Iria para' : 'Vai para'), ...lancamentos(s),
     el('h3', { textContent: 'Outros saques' }), ...outrosSaques(s.outros),
   ]
@@ -700,6 +701,96 @@ function outrosSaques(lista) {
 
 $('#verFila').onclick = () => $('#janelaFila').showModal()
 
+// ---- duas abas: os dados e o que o painel tem contra o cliente. Vale na conversa, no detalhe do saque e na hora de decidir ----
+let riscosVistos = { rota: '', em: 0, indo: null } // do detalhe para a decisão é o mesmo saque: não pergunta duas vezes
+function abrirAbas(j, rota) {
+  const [abas, corpo] = [j.querySelector('.abas'), j.querySelector('.riscos')]
+  j.dataset.aba = 'dados'
+  j.dataset.riscos = rota || ''
+  abas.hidden = !rota
+  marcarAba(j)
+  selarAba(j, null)
+  if (!rota) return corpo.replaceChildren()
+  corpo.replaceChildren(el('p', { className: 'buscando', textContent: 'Buscando no painel…' }))
+  if (riscosVistos.rota !== rota || Date.now() - riscosVistos.em > 30000) riscosVistos = { rota, em: Date.now(), indo: pedir(rota) }
+  const indo = riscosVistos.indo
+  indo.then(({ riscos }) => {
+    if (j.dataset.riscos !== rota) return
+    selarAba(j, riscos.resumo)
+    corpo.replaceChildren(...detalheRiscos(riscos))
+  }).catch(e => {
+    if (riscosVistos.indo === indo) riscosVistos.rota = '' // falhou: a próxima tenta de novo
+    if (j.dataset.riscos !== rota) return
+    if (e.status === 403) { abas.hidden = true; if (j.dataset.aba === 'riscos') trocarAba(j, 'dados'); return }
+    corpo.replaceChildren(el('p', { className: 'nota aEsquerda', textContent: e.message }), el('button', { type: 'button', className: 'secundario', textContent: 'Tentar de novo', onclick: () => { const qual = j.dataset.aba; abrirAbas(j, rota); j.dataset.aba = qual; marcarAba(j) } }))
+  })
+}
+function marcarAba(j) { for (const b of j.querySelectorAll('.abas [role=tab]')) { const sim = b.dataset.qual === j.dataset.aba; b.setAttribute('aria-selected', sim); b.tabIndex = sim ? 0 : -1 } }
+// O que há de errado aparece no nome da aba, antes de abrir. Nada marcado não quer dizer liberado: sinais fracos só aparecem dentro.
+function selarAba(j, resumo) {
+  const selo = j.querySelector('.abas em')
+  selo.hidden = !resumo?.quantos
+  selo.className = resumo?.tom || ''
+  selo.textContent = resumo?.quantos || ''
+}
+function trocarAba(j, qual) {
+  if (j.dataset.aba === qual) return
+  const antes = j.offsetHeight
+  const topo = j.querySelector('.abas').previousElementSibling
+  j.dataset.aba = qual
+  marcarAba(j)
+  j.scrollTop = Math.min(j.scrollTop, topo.offsetTop + topo.offsetHeight)
+  if (semMovimento()) return
+  const jeito = { duration: 340, easing: 'cubic-bezier(.2,.85,.25,1)' }
+  const depois = j.offsetHeight
+  if (antes !== depois) j.animate([{ height: `${antes}px` }, { height: `${depois}px` }], jeito)
+  for (const parte of j.querySelectorAll(qual === 'riscos' ? '.riscos' : '[data-de=dados]')) parte.animate([{ transform: `translateX(${qual === 'riscos' ? 36 : -36}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], jeito)
+}
+for (const abas of document.querySelectorAll('.abas')) {
+  const j = abas.closest('dialog')
+  for (const b of abas.querySelectorAll('[role=tab]')) b.onclick = () => trocarAba(j, b.dataset.qual)
+  abas.onkeydown = e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+    e.preventDefault()
+    trocarAba(j, j.dataset.aba === 'dados' ? 'riscos' : 'dados')
+    abas.querySelector('[aria-selected=true]').focus()
+  }
+}
+const quandoEPor = (em, por) => [em && quandoFoi(em), por && `por ${por}`].filter(Boolean).join(' · ')
+function cartaoRestricao(r, antiga) {
+  return el('div', { className: `restricao ${antiga ? 'antiga' : r.tom}` },
+    el('p', {}, el('b', { textContent: r.nome }), ...(r.valor ? [el('strong', { textContent: reais(r.valor) })] : [])),
+    ...(!antiga && r.explica ? [el('p', { textContent: r.explica })] : []),
+    ...(r.motivo ? [el('p', { textContent: `Motivo: ${r.motivo}` })] : []),
+    el('small', { textContent: [!antiga && (r.ate ? `até ${quandoFoi(r.ate)}` : 'sem prazo'), quandoEPor(r.em, r.por)].filter(Boolean).join(' · ') }))
+}
+function detalheRiscos(x) {
+  const { conta } = x
+  const nota = t => el('p', { className: 'nota aEsquerda', textContent: t })
+  const semVinculos = x.faltou.includes('vinculos')
+  const ligadas = x.ligadas.map(l => el('div', { className: 'ligada' }, el('p', {}, el('b', { textContent: l.quem }), ...(l.bloqueada ? [el('em', { textContent: 'Bloqueada' })] : [])), el('small', { textContent: [l.vias.length && `Em comum: ${l.vias.join(', ')}`, l.pontos && plural(l.pontos, 'ponto', 'pontos')].filter(Boolean).join(' · ') })))
+  const MOSTRA = 5
+  const mais = ligadas.length > MOSTRA && el('button', { type: 'button', className: 'texto', textContent: `Ver mais ${ligadas.length - MOSTRA}`, onclick: () => { ligadas.slice(MOSTRA).forEach(y => { y.hidden = false }); mais.remove() } })
+  if (mais) ligadas.slice(MOSTRA).forEach(y => { y.hidden = true })
+  return [
+    ...(conta.bloqueada ? [el('div', { className: 'terminou ruim' }, el('b', { textContent: conta.rede ? 'Conta bloqueada em toda a rede' : 'Conta bloqueada' }), el('small', { textContent: [quandoEPor(conta.em, conta.por), conta.automatico && 'bloqueio automático'].filter(Boolean).join(' · ') }), el('p', { textContent: conta.motivo || 'O painel não informou o motivo.' }))] : []),
+    ...(conta.pausa ? [el('div', { className: 'terminou pausa' }, el('b', { textContent: conta.pausa.exclusao ? 'Conta em autoexclusão' : 'Conta em pausa' }), el('small', { textContent: `até ${quandoFoi(conta.pausa.ate)}` }))] : []),
+    el('h3', { textContent: 'Abuso' }),
+    ...(semVinculos ? [nota('O painel não mostrou os sinais de abuso.')] : x.pontos === null ? [nota('O painel ainda não calculou o risco deste cliente.')] : [
+      el('div', { className: `pontos ${x.pontos >= 75 ? 'ruim' : x.pontos >= 50 ? 'atencao' : ''}` },
+        el('p', {}, el('b', { textContent: x.pontos }), x.pontos === 1 ? ' ponto de risco' : ' pontos de risco'),
+        el('small', { textContent: [x.calculado && `calculado ${quandoFoi(x.calculado)}`, x.revisado && `revisado ${quandoFoi(x.revisado)}${x.decisao ? ` (${x.decisao.toLowerCase()})` : ''}`].filter(Boolean).join(' · ') })),
+      ...(x.sinais.length ? [el('div', { className: 'sinais' }, ...x.sinais.map(s => el('div', { className: `sinal ${s.tom}` }, el('span', {}, s.texto, ...(s.forca ? [el('small', { textContent: `Sinal ${s.forca.toLowerCase()}` })] : [])))))] : [nota('Nenhum sinal de abuso.')]),
+    ]),
+    el('h3', { textContent: 'Restrições' }),
+    ...(x.faltou.includes('restricoes') ? [nota('O painel não mostrou as restrições.')] : x.restricoes.length ? x.restricoes.map(r => cartaoRestricao(r)) : [nota('Nenhuma em vigor.')]),
+    ...(x.antigas.length ? [el('details', {}, el('summary', { textContent: `Já teve ${x.antigas.length}` }), ...x.antigas.map(r => cartaoRestricao(r, true)))] : []),
+    ...(semVinculos ? [] : [el('h3', { textContent: x.quantasLigadas ? `Contas ligadas (${x.quantasLigadas})` : 'Contas ligadas' }), ...(ligadas.length ? [el('div', { className: 'ligadas' }, ...ligadas), ...(mais ? [mais] : [])] : [nota('Nenhuma.')]),
+      ...(x.naLista.length ? [nota(`Na lista de bloqueio por esta conta: ${x.naLista.join(', ')}.`)] : [])]),
+    ...(x.notas.length ? [el('h3', { textContent: 'Anotações da equipe' }), el('div', { className: 'ligadas' }, ...x.notas.map(n => el('div', { className: 'ligada' }, el('p', { textContent: n.texto }), el('small', { textContent: quandoEPor(n.em, n.por) }))))] : []),
+  ]
+}
+
 // ---- dados do cliente, sem sair da conversa ----
 let fichaAberta = null
 async function abrirFicha(x) {
@@ -708,6 +799,7 @@ async function abrirFicha(x) {
   $('#fichaCasa').textContent = [x.casa.nome, x.dados?.nome].filter(Boolean).join(' · ')
   $('#fichaQuem').textContent = x.quem
   $('#fichaCorpo').replaceChildren(el('p', { className: 'buscando', textContent: 'Buscando no painel…' }))
+  abrirAbas($('#janelaFicha'), `/api/casas/${x.casa.id}/conversa/${x.id}/riscos`)
   $('#janelaFicha').showModal()
   let partes
   try { partes = detalheFicha((await pedir(`/api/casas/${x.casa.id}/conversa/${x.id}/ficha`)).ficha, x) } catch (e) { partes = [el('p', { className: 'nota aEsquerda', textContent: e.message })] }
@@ -1114,6 +1206,7 @@ function abrirDecidir(f, c, qual = 'aprovar') {
   $('#aprovarQuem').textContent = `Para ${f.quem || 'cliente sem nome'}`
   $('#aprovarAbrir').href = $('#decidirAbrir').href = `${c.origem}/admin/financeiro`
   etapa('conferindo')
+  abrirAbas($('#janelaAprovar'), `/api/casas/${c.id}/saque/${p.saque}/riscos`)
   $('#janelaAprovar').showModal()
   prepararDecidir(p)
 }

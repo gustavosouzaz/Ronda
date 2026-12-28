@@ -59,6 +59,9 @@
   <symbol id="i-pessoa" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.700"/><path d="M4.500 20c.8-4 3.700-6 7.500-6s6.700 2 7.500 6"/></symbol>
   <symbol id="i-voltou" viewBox="0 0 24 24"><path d="M9 6 5 10l4 4M5 10h9.500a4.500 4.500 0 0 1 0 9H11"/></symbol>
   <symbol id="i-pontos" viewBox="0 0 24 24"><path d="M12 5.5v.01M12 12v.01M12 18.5v.01" stroke-width="3.4"/></symbol>
+  <symbol id="i-reticencias" viewBox="0 0 24 24"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="3.4"/></symbol>
+  <symbol id="i-ideia" viewBox="0 0 24 24"><path d="M11 4l1.700 4.800 4.800 1.700-4.800 1.700L11 17l-1.700-4.800-4.800-1.700 4.800-1.700ZM18 15.500l.8 2.200 2.200.8-2.200.8-.8 2.200-.8-2.200-2.200-.8 2.200-.8Z"/></symbol>
+  <symbol id="i-alfinete" viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3.500 3.500h-11L10 10ZM12 13.500V20"/></symbol>
   <symbol id="i-voltar" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></symbol>
   <symbol id="i-recarregar" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-3-5.7M12.5 3l4 3.2-3.6 3.6"/></symbol>
   <symbol id="i-abas" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="3"/><path d="M15.500 5.500V5a1.500 1.500 0 0 0-1.500-1.500H5A1.500 1.500 0 0 0 3.500 5v9A1.500 1.500 0 0 0 5 15.500h.5"/></symbol>
@@ -429,7 +432,7 @@
     <button id="falaNova" type="button" hidden>Mensagem nova</button>
     <p id="conversaErro" class="erro" role="alert"></p>
     <button id="sugestao" type="button" hidden><i class="soLeitor">Usar a resposta sugerida.</i><span><b></b><small></small></span><p></p></button>
-    <div id="barraProntas"><button id="verFicha" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pessoa"/></svg>Dados</button><div id="prontas" class="rolo" role="group" aria-label="Mensagens prontas"></div></div>
+    <div id="barraProntas"><button id="verFicha" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pessoa"/></svg>Dados</button><div id="prontas" class="rolo" role="group" aria-label="Mensagens prontas"><button id="verSugestao" type="button" aria-expanded="false" aria-controls="sugestao" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ideia"/></svg>Sugestão</button><span id="naBarra"></span></div><button id="maisProntas" type="button" aria-label="Todas as mensagens prontas"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-reticencias"/></svg></button></div>
     <form id="formResposta">
       <textarea id="resposta" rows="1" maxlength="2000" enterkeyhint="enter"></textarea>
       <button aria-label="Enviar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-enviar"/></svg></button>
@@ -441,7 +444,9 @@
 <dialog id="janelaFicha" aria-labelledby="fichaQuem">
   <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
   <div class="quem"><span id="fichaIcone"></span><div><p id="fichaCasa"></p><h2 id="fichaQuem" tabindex="-1" autofocus></h2></div></div>
-  <div id="fichaCorpo" aria-live="polite"></div>
+  <div class="abas" role="tablist" hidden><i></i><button type="button" role="tab" data-qual="dados" aria-selected="true">Dados</button><button type="button" role="tab" data-qual="riscos" aria-selected="false" tabindex="-1">Restrições e abusos<em hidden></em></button></div>
+  <div id="fichaCorpo" data-de="dados" role="tabpanel" aria-live="polite"></div>
+  <div class="riscos" role="tabpanel"></div>
 </dialog>
 
 <dialog id="janelaImagem" aria-label="Imagem do cliente">
@@ -450,29 +455,34 @@
   <div><img alt=""></div>
 </dialog>
 
-<dialog id="janelaProntas" aria-labelledby="prontasTitulo">
+<dialog id="janelaProntas" class="alta" aria-labelledby="prontasTitulo">
   <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
   <h2 id="prontasTitulo" tabindex="-1" autofocus>Mensagens prontas</h2>
-  <p class="nota aEsquerda">Tocar nelas só escreve. Quem envia é você.</p>
-  <div id="prontasLista" class="lista"></div>
-  <button id="prontaNova" type="button" class="principal">Criar mensagem</button>
+  <p class="nota aEsquerda">Tocar só escreve. Quem envia é você.</p>
+  <input id="prontasBusca" type="search" aria-label="Procurar mensagem" placeholder="Procurar" maxlength="60" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="search">
+  <div id="prontasGrupos" class="fichas" role="group" aria-label="Assunto"></div>
+  <button id="prontaDoCampo" type="button" class="secundario" hidden>Guardar o que você escreveu</button>
+  <div id="prontasLista"></div>
   <button id="prontasNovas" type="button" class="secundario" hidden></button>
   <button id="prontasPadrao" type="button" class="texto"></button>
+  <div class="peFixo"><button id="prontaNova" type="button" class="principal"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mais"/></svg>Criar mensagem</button></div>
 </dialog>
 
 <dialog id="janelaPronta" class="alta" aria-labelledby="prontaTitulo">
   <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
-  <h2 id="prontaTitulo" tabindex="-1" autofocus>Mensagem pronta</h2>
+  <h2 id="prontaTitulo" tabindex="-1" autofocus></h2>
   <form id="formPronta">
     <label for="prontaNome">Nome</label>
-    <input id="prontaNome" maxlength="24" autocomplete="off" enterkeyhint="next" placeholder="Pedir print">
-    <label for="prontaTexto0">Mensagem</label>
-    <textarea id="prontaTexto0" rows="3" maxlength="600"></textarea>
-    <label for="prontaTexto1">Outro jeito de falar <span class="fraco">(se quiser)</span></label>
-    <textarea id="prontaTexto1" rows="3" maxlength="600"></textarea>
-    <label for="prontaTexto2">Mais um jeito <span class="fraco">(se quiser)</span></label>
-    <textarea id="prontaTexto2" rows="3" maxlength="600"></textarea>
-    <p class="nota aEsquerda">Escreva {nome} para o nome do cliente e {saudacao} para bom dia, boa tarde ou boa noite. Os valores da casa saem do painel: {regra_saques}, {saque_minimo}, {saque_maximo}, {deposito_minimo} e {deposito_maximo}.</p>
+    <input id="prontaNome" maxlength="24" autocomplete="off" enterkeyhint="next" placeholder="Como aparece no botão">
+    <h3 id="prontaAssunto">Assunto</h3>
+    <div id="prontaGrupo" class="fichas" role="group" aria-labelledby="prontaAssunto"></div>
+    <div id="prontaJeitos"></div>
+    <button id="prontaOutro" type="button" class="texto">Outro jeito de dizer</button>
+    <h3 id="prontaCompletaT">Completa sozinho</h3>
+    <div id="prontaCompleta" class="fichas" role="group" aria-labelledby="prontaCompletaT"></div>
+    <h3>O cliente vai ler</h3>
+    <div id="prontaPrevia"><p class="fala equipe"></p></div>
+    <div class="linha"><span id="r-barra">Deixar na barra<small id="prontaBarraNota"></small></span><button id="prontaBarra" type="button" role="switch" class="chave" aria-labelledby="r-barra" aria-checked="false"></button></div>
     <p class="erro" role="alert"></p>
     <button class="principal">Salvar</button>
     <button id="prontaRemover" type="button" class="texto perigo">Remover</button>
@@ -483,7 +493,9 @@
   <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
   <div class="quem"><span id="saqueIcone"></span><div><p id="saqueCasa"></p><h2 id="saqueValor" tabindex="-1" autofocus></h2></div></div>
   <p id="saqueQuem" class="nota aEsquerda"></p>
-  <div id="saqueCorpo" aria-live="polite"></div>
+  <div class="abas" role="tablist" hidden><i></i><button type="button" role="tab" data-qual="dados" aria-selected="true">Saque</button><button type="button" role="tab" data-qual="riscos" aria-selected="false" tabindex="-1">Restrições e abusos<em hidden></em></button></div>
+  <div id="saqueCorpo" data-de="dados" role="tabpanel" aria-live="polite"></div>
+  <div class="riscos" role="tabpanel"></div>
   <p id="saqueBloqueio" role="status" hidden></p>
   <div id="saqueDecidir" class="dupla" hidden><button id="saqueRecusar" type="button" class="secundario perigo">Recusar</button><button id="saqueAprovar" type="button" class="principal">Aprovar</button></div>
   <a id="saqueAbrir" class="principal" target="_blank" rel="noopener noreferrer">Abrir no painel</a>
@@ -512,11 +524,13 @@
     <p class="erro" role="alert"></p>
     <button id="digitalCriar" type="button" class="principal"></button>
   </div>
-  <div id="aprovarAlertas" class="sinais" data-etapa="pedido"></div>
-  <div id="decidirConta" data-etapa="pedido"></div>
-  <div id="decidirDia" data-etapa="pedido recusar"></div>
+  <div class="abas" data-etapa="pedido" role="tablist" hidden><i></i><button type="button" role="tab" data-qual="dados" aria-selected="true">Saque</button><button type="button" role="tab" data-qual="riscos" aria-selected="false" tabindex="-1">Restrições e abusos<em hidden></em></button></div>
+  <div class="riscos" data-etapa="pedido" role="tabpanel"></div>
+  <div id="aprovarAlertas" class="sinais" data-etapa="pedido" data-de="dados"></div>
+  <div id="decidirConta" data-etapa="pedido" data-de="dados"></div>
+  <div id="decidirDia" data-etapa="pedido recusar" data-de="dados"></div>
   <div id="decidirPe" data-etapa="pedido">
-    <div id="decidirUltimos"></div>
+    <div id="decidirUltimos" data-de="dados"></div>
     <p id="decidirImpede" class="impede" role="status" hidden></p>
     <p class="erro" role="alert"></p>
     <div class="dupla"><button id="aprovarNao" type="button" class="secundario perigo">Recusar</button><button id="aprovarSim" type="button" class="principal">Aprovar</button><a id="decidirAbrir" class="principal" target="_blank" rel="noopener noreferrer" hidden>Abrir no painel</a></div>
