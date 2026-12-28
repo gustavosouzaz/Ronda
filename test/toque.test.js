@@ -169,7 +169,10 @@ test('dados do cliente: números do painel, PIX escondido e nada de outra pessoa
   assert.deepEqual(ficha.pix, { nome: 'Cliente de Teste', tipo: 'E-mail', chave: 'te•••@example.com' })
   assert.deepEqual([ficha.esperando.id, ficha.esperando.valor, ficha.outros.length], [id, 80, 1])
   assert.deepEqual(ficha.lancamentos.map(x => x.nome), ['Saque', 'Depósito'])
-  assert.doesNotMatch(JSON.stringify(ficha), /999|00000000000|5500000000000|teste@example|user_id/)
+  // O número do saque é sorteado e pode ter qualquer sequência: sai da busca, e o do outro cliente é procurado inteiro.
+  const semId = JSON.stringify({ ...ficha, esperando: { ...ficha.esperando, id: '' } })
+  assert.doesNotMatch(semId, /:999[,.}]|maria2|00000000000|5500000000000|teste@example|user_id/)
+  assert.ok(!JSON.stringify(ficha).includes(alheio))
   assert.equal(c.p.escritas, antes)
   // Não aceita outro caminho nem quem não responde.
   assert.equal((await c.pedir('/api/casas/casa/conversa/12/ficha', {}, EU)).status, 404)
