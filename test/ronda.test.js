@@ -814,7 +814,7 @@ test('fila de espera e resumo do dia: contam certo, sem nome de cliente e só do
   assert.equal((await c.pedir('/api/estado', undefined, dono)).hoje.casa.m.resolvidos, 1)
 })
 
-test('saque em detalhe: mostra o risco, nunca CPF, telefone, nome ou PIX, e só para quem vê a central', async t => {
+test('saque em detalhe: mostra o risco e o PIX escondido, nunca CPF, telefone ou chave inteira, e só para quem vê a central', async t => {
   const { c, dono, ana } = await equipe(t)
   await c.pedir('/api/casas/casa/entrar', { usuario: 'ana', senha: 'senha-certa', codigo: '123456' }, dono)
   const id = '6d1837cb-d85e-45db-a5a1-86c4c0d66065'
@@ -827,7 +827,9 @@ test('saque em detalhe: mostra o risco, nunca CPF, telefone, nome ou PIX, e só 
   await ate(async () => (await c.pedir('/api/estado', undefined, dono)).fila.some(f => f.item === `s${id}`))
   const r = await c.pedir(`/api/casas/casa/saque/${id}`, undefined, dono)
   assert.deepEqual([r.status, r.quem, r.valor, r.terceiro, r.sinais, r.conta.dias, r.conta.saldo, r.conta.sacado, r.outros], ['aguardando_aprovacao', 'maria1', 150, true, [{ texto: 'Conta nova', tom: 'alerta' }], 3, 10.5, null, [{ valor: 20, status: 'pago', em: '2026-12-01T10:00:00Z' }]])
-  assert.doesNotMatch(JSON.stringify(r), /11122233344|Maria Silva|pix\.com|99999/)
+  assert.doesNotMatch(JSON.stringify(r), /11122233344|maria@pix|99999/)
+  assert.deepEqual(r.pix, { nome: 'Maria Silva', tipo: 'E-mail', chave: 'ma•••@pix.com' })
+  assert.deepEqual(r.lancamentos, [])
   assert.equal((await c.pedir(`/api/casas/casa/saque/${id}`, undefined, ana)).status, 404)
   assert.equal((await c.pedir('/api/casas/casa/saque/outro-id', undefined, dono)).status, 404) // só o que está na fila
   c.p.detalhe = null

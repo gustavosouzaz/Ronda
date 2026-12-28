@@ -426,6 +426,7 @@ const espera = ms => {
 const podeResponder = c => !c.entrada && st.eu.aprova && c.situacao !== 'deslogado' && st.tipos.mensagem !== false
 const TIPO_FILA = { m: 'Mensagem', s: 'Saque' }
 const reais = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', ...(v >= 100000 && { notation: 'compact', maximumFractionDigits: 1 }) })
+const inteiro = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) // na hora de decidir, sem encurtar
 let filtroFila = '' // '' = tudo; m, s ou e
 let ultimoTempo = ''
 function linhaFila(f, c) {
@@ -442,12 +443,22 @@ function linhaFila(f, c) {
     return el('div', { className: 'espera-linha saque' }, el('button', { type: 'button', className: 'abre', onclick: () => abrirSaque(f, c) }, marcaDe(c), el('span', { className: 'info' }, nome, el('b', { textContent: reais(f.valor || 0) }), el('small', {}, tempo, ` · ${f.quem || 'cliente'}`))),
       ...(f.enviado ? [el('span', { className: 'enviado', textContent: 'Enviado' })] : [nao, sim]))
   }
+  if (f.tipo === 'm') return linhaMensagem(f, c, passou)
   const conteudo = [marcaDe(c), el('span', { className: 'info' }, nome, el('small', { textContent: oque })), tempo]
-  if (f.tipo === 'm' && podeResponder(c)) return el('button', { type: 'button', className: 'espera-linha', onclick: () => abrirConversa(c, f.item.slice(1), f.quem) }, ...conteudo)
   if (f.tipo === 's') return el('button', { type: 'button', className: 'espera-linha', onclick: () => abrirSaque(f, c) }, ...conteudo)
   const destino = c.entrada ? f.link : `${c.origem}/admin/mensagens`
   return destino ? el('a', { className: 'espera-linha', href: destino, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo)
     : el('button', { type: 'button', className: 'espera-linha', onclick: () => { $('#janelaFila').close(); abrirItens(c.id) } }, ...conteudo)
+}
+// Mensagem é gente esperando resposta: a linha chama mais, com quem é, o que disse, há quanto tempo e quantas mandou.
+const quantasDe = n => n > 4 ? '4+' : String(n || 1)
+function linhaMensagem(f, c, passou) {
+  const n = f.quantas || 1
+  const selo = el('b', { className: 'quantas' }, quantasDe(n), el('span', { className: 'soLeitor', textContent: n === 1 ? ' mensagem' : ' mensagens' }))
+  const conteudo = [marcaDe(c), el('span', { className: 'info' }, el('strong', { textContent: f.quem || 'Cliente' }), el('small', { className: 'disse', textContent: f.previa || 'Mandou mensagem' }), el('small', { className: 'onde', textContent: c.nome })),
+    el('span', { className: 'lado' }, el('time', { textContent: espera(passou), className: passou > 5 * 60000 ? 'demora' : '' }), selo)]
+  if (podeResponder(c)) return el('button', { type: 'button', className: 'espera-linha chama', onclick: () => abrirConversa(c, f.item.slice(1), f.quem) }, ...conteudo)
+  return el('a', { className: 'espera-linha chama', href: `${c.origem}/admin/mensagens`, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo)
 }
 // Troca as linhas de uma lista sem piscar: a que não mudou continua a mesma, a que mudou de lugar desliza,
 // a nova aparece aos poucos e a que saiu some aos poucos. `juntos` são os vizinhos que acompanham.
@@ -519,7 +530,8 @@ function desenharTempo() {
   const temOutros = [...todos, ...jaForam].some(f => f.tipo === 'e')
   if (filtroFila === 'e' && !temOutros) filtroFila = ''
   const doTipo = f => !filtroFila || f.tipo === filtroFila
-  const fila = todos.filter(doTipo)
+  // Quem mandou mensagem vem primeiro.
+  const fila = [...todos.filter(f => doTipo(f) && f.tipo === 'm'), ...todos.filter(f => doTipo(f) && f.tipo !== 'm')]
   const antes = jaForam.filter(doTipo)
   const assinatura = JSON.stringify([filtroFila, filtro, st.dia, dias, dias.qual === 'periodo' ? periodos.get(faixa().join('|'))?.versao : st.feitos, todos.map(f => [f, espera(st.agora - f.desde)]), jaForam.map(f => [f, espera(st.agora - f.em)]), st.eu.aprova, [...casas.values()].map(c => [c.nome, c.situacao])])
   if (assinatura === ultimoTempo) return
@@ -528,7 +540,7 @@ function desenharTempo() {
   const trocarToda = fotografar($('#filaToda'))
 
   const emSaques = todos.reduce((n, f) => n + (f.valor || 0), 0)
-  const titulo = todos.length ? 'Esperando há mais tempo' : 'Ninguém esperando'
+  const titulo = !todos.length ? 'Ninguém esperando' : todos.some(f => f.tipo === 'm') ? 'Esperando resposta' : 'Esperando há mais tempo'
   if ($('#pgFilaTitulo').textContent !== titulo) {
     $('#pgFilaTitulo').textContent = titulo
     if (!semMovimento()) $('#pgFilaTitulo').animate([{ opacity: 0 }, { opacity: 1 }], 440)
@@ -541,8 +553,8 @@ function desenharTempo() {
   const fichas = [['', 'Tudo', todos.length || ''], ['s', 'Saques', conta('s')], ['m', 'Mensagens', conta('m')], ...(temOutros ? [['e', 'Outros', conta('e')]] : [])]
   $('#filaTipos').replaceChildren(...fichas.map(([t, nome, n]) => ficha(`${nome} ${n}`.trim(), t === filtroFila, () => { filtroFila = t; desenharTempo() })))
   // Quem espera vem primeiro; o que sobra de espaço mostra os últimos resolvidos.
-  const montar = (quantosFila, quantosAntes) => {
-    const [x, y] = [fila.slice(0, quantosFila), antes.slice(0, quantosAntes)]
+  const montar = (quais, quantosAntes) => {
+    const [x, y] = [quais, antes.slice(0, quantosAntes)]
     const linha = (f, desde, fazer) => { const c = casas.get(f.casa); return { chave: `${f.casa}|${f.item}`, tipo: fazer.name, dados: [f, espera(st.agora - desde), c.nome, c.origem, !!c.entrada, st.eu.aprova], criar: () => fazer(f, c) } }
     const naFila = new Set(x.map(f => `${f.casa}|${f.item}`)) // voltou para a fila: aparece só nela
     const resolvidos = y.map(f => linha(f, f.em, linhaResolvida)).filter((l, i, todas) => !naFila.has(l.chave) && todas.findIndex(o => o.chave === l.chave) === i)
@@ -554,8 +566,12 @@ function desenharTempo() {
   $('#verFila').hidden = fila.length <= cabem && antes.length <= sobra
   $('.verConversas').hidden = ![...casas.values()].some(podeResponder)
   $('#verFila').textContent = fila.length ? `Ver todos (${fila.length})` : 'Ver mais'
-  trocarFila(montar(cabem, sobra))
-  trocarToda(montar(100, 40))
+  // Se na primeira tela só couberem mensagens, a última vaga fica para o saque que espera há mais tempo.
+  const primeiros = fila.slice(0, cabem)
+  const saque = fila.find(f => f.tipo !== 'm')
+  if (saque && primeiros.length && !primeiros.includes(saque)) primeiros[primeiros.length - 1] = saque
+  trocarFila(montar(primeiros, sobra))
+  trocarToda(montar(fila.slice(0, 100), 40))
   desenharRelatorio(casas)
 }
 function ficha(texto, ligada, aoTocar) {
@@ -563,7 +579,7 @@ function ficha(texto, ligada, aoTocar) {
   b.setAttribute('aria-pressed', ligada)
   return b
 }
-// ---- saque em detalhe: os sinais de risco que o painel mostra, sem CPF, telefone nem PIX ----
+// ---- saque em detalhe: primeiro os riscos, depois o jogador, para onde vai o dinheiro e o que ele fez por último ----
 const linhaSinal = x => el('div', { className: `sinal ${TOM(x.tom)}`, textContent: x.texto })
 const TOM = t => /grave|perig|danger|ruim|crit|risco|alto|erro|verm|red|negat|bad/i.test(t) ? 'ruim' : /aten|alert|avis|warn|medi|méd|amar|yellow|orange/i.test(t) ? 'atencao' : /ok|bom|bem|good|posit|verde|green|succ|baixo/i.test(t) ? 'bom' : ''
 const quandoFoi = x => { const ms = Date.parse(x); return Number.isNaN(ms) ? '' : `${/^\d/.test(dia(ms)) ? new Date(ms).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : dia(ms).toLowerCase()}, ${new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` }
@@ -575,7 +591,7 @@ async function abrirSaque(f, c) {
   const este = saqueAberto
   $('#saqueIcone').replaceChildren(marcaDe(c))
   $('#saqueCasa').textContent = c.nome
-  $('#saqueValor').textContent = f.valor ? reais(f.valor) : 'Saque'
+  $('#saqueValor').textContent = f.valor ? inteiro(f.valor) : 'Saque'
   $('#saqueQuem').textContent = [f.quem, f.vip && 'VIP', `esperando há ${espera(st.agora - f.desde).replace('agora', 'menos de 1 min')}`].filter(Boolean).join(' · ')
   $('#saqueAbrir').href = `${c.origem}/admin/financeiro`
   mostrarDecidir(null)
@@ -600,22 +616,59 @@ function mostrarDecidir(s, aoTocar) {
   $('#saqueAbrir').className = d && !d.motivo && !d.impede ? 'secundario' : 'principal'
 }
 $('#janelaSaque').addEventListener('close', () => { saqueAberto = ''; $('#saqueCorpo').replaceChildren() })
+const GRAVIDADE = { ruim: 0, atencao: 1, '': 2, bom: 3 }
+const sinaisDe = s => [...(s.terceiro ? [{ texto: 'A chave PIX é de outra pessoa.', tom: 'ruim' }] : []), ...(s.revisao && !s.sinais.some(x => x.texto.includes(s.revisao)) ? [{ texto: s.revisao, tom: 'atencao' }] : []), ...s.sinais].sort((a, b) => GRAVIDADE[TOM(a.tom)] - GRAVIDADE[TOM(b.tom)])
 function detalheSaque(s) {
-  const sinais = [...(s.terceiro ? [{ texto: 'A chave PIX é de outra pessoa.', tom: 'ruim' }] : []), ...(s.revisao ? [{ texto: s.revisao, tom: 'atencao' }] : []), ...s.sinais]
-  const k = s.conta
-  const dados = [
-    ['Conta criada há', k.dias !== null && plural(k.dias, 'dia', 'dias')], ['Saldo', k.saldo !== null && reais(k.saldo)],
-    ['Depositou no total', k.depositado !== null && reais(k.depositado)], ['Já sacou', k.sacado !== null && reais(k.sacado)],
-    ['Apostou no total', k.apostado !== null && reais(k.apostado)], ['Lucro do jogador', k.lucro !== null && reais(k.lucro)],
-    ['Último depósito', k.ultimoDeposito !== null && [reais(k.ultimoDeposito), quandoFoi(k.ultimoDepositoEm)].filter(Boolean).join(', ')], ['Apostou depois dele', k.apostadoDepois !== null && reais(k.apostadoDepois)],
-  ].filter(x => x[1])
+  const sinais = sinaisDe(s)
   return [
-    el('h3', { textContent: 'Sinais do painel' }),
     sinais.length ? el('div', { className: 'sinais' }, ...sinais.map(linhaSinal)) : el('p', { className: 'nota aEsquerda', textContent: 'O painel não apontou nenhum sinal.' }),
-    ...(dados.length ? [el('h3', { textContent: 'Conta' }), el('dl', { className: 'dados' }, ...dados.map(([n, v]) => el('div', {}, el('dt', { textContent: n }), el('dd', { textContent: v }))))] : []),
-    el('h3', { textContent: 'Outros saques' }),
-    ...(s.outros.length ? s.outros.map(o => el('div', { className: 'outroSaque' }, el('b', { textContent: o.valor === null ? '–' : reais(o.valor) }), el('span', { className: o.status === 'falhou' ? 'deuErrado' : '', textContent: [NOME_STATUS[o.status] || o.status, quandoFoi(o.em)].filter(Boolean).join(' · ') }))) : [el('p', { className: 'nota aEsquerda', textContent: 'É o primeiro.' })]),
+    ...placar(s), ...destinoPix(s), ...lancamentos(s),
+    el('h3', { textContent: 'Outros saques' }), ...outrosSaques(s.outros),
   ]
+}
+// O jogador em números. Ganhando e perdendo são do ponto de vista dele.
+function placar(s) {
+  const k = s.conta
+  const numero = (nome, v, classe = '') => v === null || v === undefined || v === false ? [] : [el('div', { className: classe }, el('dt', { textContent: nome }), el('dd', { textContent: v }))]
+  const r = v => v !== null && reais(v)
+  const lucro = k.lucro === null ? [] : numero(k.lucro > 0 ? 'Está ganhando' : k.lucro < 0 ? 'Está perdendo' : 'Resultado', reais(Math.abs(k.lucro)), k.lucro > 0 ? 'ganhando' : k.lucro < 0 ? 'perdendo' : '')
+  const grandes = [...numero('Depositou', r(k.depositado)), ...numero('Já sacou', r(k.sacado)), ...lucro, ...numero('Saldo agora', r(k.saldo))]
+  const miudos = [...numero('Apostou no total', r(k.apostado)), ...numero('Conta criada', k.dias !== null && (k.dias < 1 ? 'hoje' : `há ${plural(Math.floor(k.dias), 'dia', 'dias')}`))]
+  if (!grandes.length && !miudos.length) return []
+  const quadro = el('div', { className: 'placar' }, el('dl', { className: 'grandes' }, ...grandes), ...(miudos.length ? [el('dl', { className: 'miudos' }, ...miudos)] : []))
+  if (k.ultimoDeposito > 0) {
+    const barra = el('i')
+    barra.style.setProperty('--cheio', `${Math.min(100, Math.max(0, (k.apostadoDepois || 0) / k.ultimoDeposito * 100))}%`)
+    quadro.append(el('div', { className: 'girou' }, el('p', {}, 'Último depósito ', el('b', { textContent: reais(k.ultimoDeposito) }), k.ultimoDepositoEm && quandoFoi(k.ultimoDepositoEm) ? `, ${quandoFoi(k.ultimoDepositoEm)}` : ''), ...(k.apostadoDepois === null ? [] : [barra, el('small', { textContent: `Apostou ${reais(k.apostadoDepois)} depois dele` })])))
+  }
+  return [el('h3', { textContent: 'Jogador' }), quadro]
+}
+function destinoPix(s) {
+  if (!s.pix) return []
+  return [el('h3', { textContent: 'Vai para' }), el('div', { className: `destino${s.terceiro ? ' outro' : ''}` },
+    el('span', {}, el('b', { textContent: s.pix.nome || 'Sem nome no painel' }), el('small', { textContent: `${s.pix.tipo} ${s.pix.chave}` })),
+    el('em', { textContent: s.terceiro ? 'Outra pessoa' : 'Do titular' }))]
+}
+const SINAL_GRUPO = { entrou: 'i-deposito', ganhou: 'i-mais', apostou: 'i-ocupado', retirou: 'i-saque', voltou: 'i-voltou', ajuste: 'i-lapis' }
+// Repetidos em seguida viram uma linha só, com a soma: sete prêmios do mesmo jogo não escondem o depósito.
+function juntarIguais(lista) {
+  const linhas = []
+  for (const x of lista) {
+    const u = linhas.at(-1)
+    if (u && u.nome === x.nome && u.jogo === x.jogo && !['Depósito', 'Saque'].includes(x.nome)) { u.vezes++; u.centavos += Math.round(x.valor * 100) } else linhas.push({ ...x, vezes: 1, centavos: Math.round(x.valor * 100) })
+  }
+  return linhas
+}
+function lancamentos(s) {
+  if (!s.lancamentos?.length) return []
+  return [el('h3', { textContent: 'Últimos lançamentos' }), el('div', { className: 'extrato' }, ...juntarIguais(s.lancamentos).map(x => el('div', { className: `lanc ${x.grupo}` }, simbolo(SINAL_GRUPO[x.grupo] || 'i-lapis'),
+    el('span', {}, el('b', { textContent: x.vezes > 1 ? `${x.nome}, ${x.vezes} vezes` : x.nome }), el('small', { textContent: [x.jogo, quandoFoi(x.em)].filter(Boolean).join(' · ') })),
+    el('strong', { textContent: `${x.centavos > 0 ? '+' : x.centavos < 0 ? '−' : ''}${reais(Math.abs(x.centavos) / 100)}` }))))]
+}
+const TOM_STATUS = { pago: 'foiPago', recusado: 'foiNao', falhou: 'deuErrado', processando: 'indo', aguardando_aprovacao: 'indo' }
+function outrosSaques(lista) {
+  if (!lista.length) return [el('p', { className: 'nota aEsquerda', textContent: 'É o primeiro.' })]
+  return [el('div', { className: 'outros' }, ...lista.map(o => el('div', { className: 'outroSaque' }, el('b', { textContent: o.valor === null ? '–' : reais(o.valor) }), el('small', { textContent: quandoFoi(typeof o.em === 'number' ? new Date(o.em).toISOString() : o.em) }), el('span', { className: `situ ${TOM_STATUS[o.status] || ''}`, textContent: NOME_STATUS[o.status] || o.status }))))]
 }
 
 $('#verFila').onclick = () => $('#janelaFila').showModal()
@@ -1003,7 +1056,7 @@ function abrirDecidir(f, c, qual = 'aprovar') {
   const p = decidindo = { casa: c.id, saque: f.item.slice(1), qual }
   $('#aprovarIcone').replaceChildren(marcaDe(c))
   $('#aprovarCasa').textContent = `Saque em ${c.nome}`
-  $('#aprovarValor').textContent = reais(f.valor || 0)
+  $('#aprovarValor').textContent = inteiro(f.valor || 0)
   $('#aprovarQuem').textContent = `Para ${f.quem || 'cliente sem nome'}`
   $('#aprovarAbrir').href = $('#decidirAbrir').href = `${c.origem}/admin/financeiro`
   etapa('conferindo')
@@ -1021,12 +1074,13 @@ async function prepararDecidir(p) {
   if (decidindo !== p) return
   Object.assign(p, x, { indo: false })
   // O que vale é o que o painel disse agora, não o que estava na fila.
-  $('#aprovarValor').textContent = reais(p.valor)
+  $('#aprovarValor').textContent = inteiro(p.valor)
   $('#aprovarQuem').textContent = `Para ${p.quem || 'cliente sem nome'}`
   if (!minhaChave.vale(p.chaves)) return pedirSenhaDecidir()
-  $('#aprovarAlertas').replaceChildren(...p.avisos.map(linhaSinal))
+  $('#aprovarAlertas').replaceChildren(...[...p.avisos].sort((a, b) => GRAVIDADE[TOM(a.tom)] - GRAVIDADE[TOM(b.tom)]).map(linhaSinal))
+  $('#decidirConta').replaceChildren(...(p.resumo ? [...placar(p.resumo), ...destinoPix(p.resumo)] : []))
   $('#decidirDia').replaceChildren(...medidores(p))
-  $('#decidirUltimos').replaceChildren(el('h3', { textContent: 'Últimos saques' }), ...(p.ultimos.length ? p.ultimos.slice(0, 5).map(o => el('div', { className: 'outroSaque' }, el('b', { textContent: reais(o.valor) }), el('span', { className: o.status === 'falhou' ? 'deuErrado' : '', textContent: [NOME_STATUS[o.status] || o.status, quandoFoi(new Date(o.em).toISOString())].filter(Boolean).join(' · ') }))) : [el('p', { className: 'nota aEsquerda', textContent: 'É o primeiro.' })]))
+  $('#decidirUltimos').replaceChildren(...(p.resumo ? lancamentos(p.resumo) : []), el('h3', { textContent: 'Últimos saques' }), ...outrosSaques(p.ultimos.slice(0, 5)))
   $('#decidirImpede').hidden = !p.impede
   $('#decidirImpede').textContent = p.impede
   $('#aprovarSim').hidden = !!p.impede

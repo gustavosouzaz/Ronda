@@ -68,18 +68,18 @@ test('trava do painel: nenhum outro pedido passa, nem por engano no código', as
   p.fechar()
 })
 
-test('valores: até R$ 900,00 passa; um centavo a mais não; formato estranho nunca', () => {
-  for (const [v, c] of [['900.00', 90000], ['900', 90000], [900, 90000], ['0.01', 1], ['25.5', 2550], [120.35, 12035], ['1615.00', 161500], ['-10', null], ['1e3', null], ['1.234', null], ['1,50', null], ['', null], [null, null], [NaN, null], [Infinity, null], [{}, null], ['0x10', null], [' 10', null], [['10'], null]]) assert.equal(centavos(v), c, JSON.stringify(v))
+test('valores: até R$ 3.000,00 passa; um centavo a mais não; formato estranho nunca', () => {
+  for (const [v, c] of [['3000.00', 300000], ['900', 90000], [900, 90000], ['0.01', 1], ['25.5', 2550], [120.35, 12035], ['1615.00', 161500], ['-10', null], ['1e3', null], ['1.234', null], ['1,50', null], ['', null], [null, null], [NaN, null], [Infinity, null], [{}, null], ['0x10', null], [' 10', null], [['10'], null]]) assert.equal(centavos(v), c, JSON.stringify(v))
 })
 
 test('risco sério só aprova pelo painel; campo que sumiu do painel bloqueia tudo', async () => {
   const p = await painelFalso()
   const ver = (valor, x) => { const id = p.novoSaque(valor, x); return conferir(p.fichas[id], id) }
   p.fechar()
-  assert.deepEqual([ver('900.00').motivo, ver('900.00').impede], [undefined, ''])
+  assert.deepEqual([ver('3000.00').motivo, ver('3000.00').impede], [undefined, ''])
   // Só pelo painel para aprovar; para recusar, pode ser por aqui.
   const impede = [
-    [['900.01'], /Acima de R\$ 900/], [['5000'], /Acima/], [['10', { saque: { terceiro: true } }], /outra pessoa/], [['10', { saque: { terceiro: null } }], /outra pessoa/], [['10', { saque: { terceiro: 'false' } }], /outra pessoa/],
+    [['3000.01'], /Acima de R\$ 3\.000/], [['5000'], /Acima/], [['10', { saque: { terceiro: true } }], /outra pessoa/], [['10', { saque: { terceiro: null } }], /outra pessoa/], [['10', { saque: { terceiro: 'false' } }], /outra pessoa/],
     [['10', { jogador: { pagador_divergente_em: '2026-01-01' } }], /Depósito de outra/], [['10', { jogador: { pagadores_divergentes: ['x'] } }], /Depósito de outra/], [['10', { jogador: { status: 'blocked' } }], /inativa/],
   ]
   for (const [x, porque] of impede) { const v = ver(...x); assert.equal(v.motivo, undefined, JSON.stringify(x)); assert.match(v.impede || 'PASSOU', porque, JSON.stringify(x)) }
@@ -205,16 +205,16 @@ test('um saque por vez: o segundo espera o primeiro terminar', async t => {
   assert.equal(c.p.posts.length, 2)
 })
 
-test('sem limite por dia: vários saques até R$ 900, um depois do outro', async t => {
+test('sem limite por dia: vários saques até R$ 3.000, um depois do outro', async t => {
   const c = await pronto(t)
-  for (const v of ['100.00', '300.00', '400.00', '500.00', '900.00']) { const id = await c.saque(v); assert.equal((await c.confirmar(id, await c.preparar(id))).fim, 'feito', v) }
+  for (const v of ['100.00', '300.00', '400.00', '500.00', '3000.00']) { const id = await c.saque(v); assert.equal((await c.confirmar(id, await c.preparar(id))).fim, 'feito', v) }
   assert.equal(c.p.posts.length, 5)
 })
 
 test('o que mudou entre ver e confirmar impede o envio', async t => {
   const c = await pronto(t)
   const muda = [
-    [f => { f.saque.valor = '650.00' }, /mudou/], [f => { f.saque.valor = '900.01' }, /Acima/], [f => { f.jogador.status = 'blocked' }, /inativa/], [f => { f.saque.chave = 'outra@example.com' }, /mudou/], [f => { f.sinais.push({ chave: 'novo', texto: 'Alerta novo', tom: 'grave' }) }, /mudou/],
+    [f => { f.saque.valor = '650.00' }, /mudou/], [f => { f.saque.valor = '3000.01' }, /Acima/], [f => { f.jogador.status = 'blocked' }, /inativa/], [f => { f.saque.chave = 'outra@example.com' }, /mudou/], [f => { f.sinais.push({ chave: 'novo', texto: 'Alerta novo', tom: 'grave' }) }, /mudou/],
     [f => { f.saque.terceiro = true }, /outra pessoa/], [f => { f.saque.status = 'processando' }, /decidido/], [f => { f.saque.status = 'recusado' }, /decidido/], [f => { delete f.saque.envio_incerto_em }, /mudou/],
   ]
   for (const [f, motivo] of muda) {
@@ -229,12 +229,13 @@ test('o que mudou entre ver e confirmar impede o envio', async t => {
   assert.equal((await c.pedir('/api/aprovacoes', undefined, c.h)).aprovacoes.length, 0)
 })
 
-test('alertas aparecem, sem botão a mais: aprovar é a confirmação; e o celular não recebe PIX, CPF nem nome', async t => {
+test('alertas aparecem, sem botão a mais: aprovar é a confirmação; e o celular recebe a chave PIX escondida, nunca inteira, nem CPF nem telefone', async t => {
   const c = await pronto(t)
   const id = await c.saque('50.00', { sinais: [{ chave: 'rollover', texto: 'Jogou 0% do depósito', tom: 'grave' }] })
   const p = await c.preparar(id)
   assert.deepEqual(p.avisos, [{ texto: 'Jogou 0% do depósito', tom: 'grave' }])
-  assert.doesNotMatch(JSON.stringify(p), /teste@example|00000000000|Cliente de Teste|5500000000000/)
+  assert.doesNotMatch(JSON.stringify(p), /teste@example|00000000000|5500000000000/)
+  assert.deepEqual(p.resumo.pix, { nome: 'Cliente de Teste', tipo: 'E-mail', chave: 'te•••@example.com' })
   assert.equal((await c.confirmar(id, p)).fim, 'feito')
 })
 

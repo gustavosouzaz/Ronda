@@ -7,7 +7,9 @@ const crypto = require('node:crypto')
 const webpush = require('web-push')
 const { Cofre } = require('./lib/cofre')
 const { Painel } = require('./lib/painel')
-const { Vigia } = require('./lib/vigia')
+const { VigiaFila } = require('./lib/fala')
+const { Regras, valoresProntos } = require('./lib/regras')
+const { sugerir } = require('./lib/sugestoes')
 const { Entrada, novaChave, hash } = require('./lib/entrada')
 const { resumirSaque, ultimosDe } = require('./lib/saques')
 const { Livro, outroDia } = require('./lib/feitos')
@@ -15,7 +17,7 @@ const { Decisor, conferir: conferirSaque } = require('./lib/decidir')
 const { limparMotivo, motivoVale, MOTIVO } = require('./lib/painel')
 const { Conversador, listarConversas } = require('./lib/conversas')
 const { buscarImagem, redeInterna } = require('./lib/imagem')
-const { PADRAO: PRONTAS_PADRAO, lerProntas } = require('./lib/prontas')
+const { PADRAO: PRONTAS_PADRAO, lerProntas, novasPara } = require('./lib/prontas')
 const digital = require('./lib/digital')
 const marca = require('./lib/marca')
 const { FOTO_MAX, mudarPerfil, enderecoDe, verAmigos } = require('./lib/amigos')
@@ -292,10 +294,12 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     if (!casa.entrada && sabe('s')) semear(casa, v).catch(() => {})
     d.esperas[casa.id] = { conhece: casa.entrada ? { e: true } : { m: sabe('m'), s: sabe('s') }, itens }
   }
+  // O começo da mensagem só aparece para quem responde.
+  const falaDe = (v, i, pes) => { const { quantas, previa } = v.fala(i.slice(1)); return { quantas, ...(pes === dono && previa && { previa }) } }
   function filaDe(p, pes) {
     return casasDe(pes).filter(c => !mudo(p, c)).flatMap(c => {
       const v = vigias[c.id]
-      return v.abertos(tiposDe(p, c)).filter(i => d.esperas[c.id]?.itens[i]).map(i => ({ casa: c.id, item: i, tipo: i[0], ...v.info(i), desde: d.esperas[c.id].itens[i].desde, ...(i[0] === 's' && pes === dono && decisor.jaEnviado(i.slice(1)) && { enviado: true }) }))
+      return v.abertos(tiposDe(p, c)).filter(i => d.esperas[c.id]?.itens[i]).map(i => ({ casa: c.id, item: i, tipo: i[0], ...v.info(i), desde: d.esperas[c.id].itens[i].desde, ...(i[0] === 'm' && v.fala && falaDe(v, i, pes)), ...(i[0] === 's' && pes === dono && decisor.jaEnviado(i.slice(1)) && { enviado: true }) }))
     }).sort((a, b) => a.desde - b.desde).slice(0, 100)
   }
 
@@ -338,7 +342,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       d.sessoes[casa.id] = cofre.fechar(cookies)
       cofre.salvar()
     })
-    const v = new Vigia({
+    const v = new VigiaFila({
       casa, painel, salvo: d.estado[casa.id], intervaloMs, retentarMs, emitir,
       tipos: tiposVigiados,
       aoMudar: () => { d.estado[casa.id] = v.estadoParaSalvar(); acompanhar(casa, v); cofre.salvar(); conferirNumero() },
@@ -525,6 +529,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   const decisor = new Decisor({ registros: d.aprovacoes, gravar: () => cofre.gravar(), travas, esperaMs: esperaAprovarMs })
   // ---- conversas: tudo que lê e responde está em lib/conversas.js ----
   const conversador = new Conversador({ registros: d.respostas, gravar: () => cofre.gravar(), travas, esperaMs: esperaResponderMs })
+  const regras = new Regras()
   const imagens = new Map() // central/conversa/mensagem/posição -> endereço. Só do que foi aberto, e só na memória
   // Guarda o endereço das imagens e devolve só o que a tela precisa.
   function mostrarConversa(casa, x) {
@@ -965,7 +970,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       const resumoDele = r.ok && resumirSaque(r.json)
       if (!resumoDele) return responder(502, { erro: 'Sem detalhes agora. Veja no painel.' })
       const visto = eu === dono ? conferirSaque(r.json, ms[2]) : null
-      return responder(200, { ...resumoDele, ...(visto && { decidir: { motivo: decisor.jaEnviado(ms[2]) ? 'Já foi enviado. Veja no painel.' : visto.motivo || '', impede: visto.impede || '' } }) })
+      return responder(200, { ...resumoDele, ...(!visto && { pix: null }), ...(visto && { decidir: { motivo: decisor.jaEnviado(ms[2]) ? 'Já foi enviado. Veja no painel.' : visto.motivo || '', impede: visto.impede || '' } }) })
     }
     const mv = /^POST \/api\/casas\/(\w+)\/saque\/([\w-]{1,64})\/(preparar|aprovar|recusar)$/.exec(chave)
     if (mv) {
@@ -988,7 +993,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
         // Um desafio para cada decisão: o Face ID dado para recusar não serve para aprovar, nem o contrário.
         const novo = { id: crypto.randomUUID(), casa: dona.id, saque, marca: x.marca, desafios: { aprovar: x.impede ? '' : digital.desafioNovo(), recusar: digital.desafioNovo() }, ate: Date.now() + PEDIDO_MS }
         pedidos.set(pedinte.h, novo)
-        return responder(200, { pedido: novo.id, desafios: novo.desafios, chaves: d.digitais.map(y => y.id), valor: x.valor / 100, quem: x.quem, avisos: x.avisos, impede: x.impede, dia, ultimos, limite: dona.limite || LIMITE })
+        return responder(200, { pedido: novo.id, desafios: novo.desafios, chaves: d.digitais.map(y => y.id), valor: x.valor / 100, quem: x.quem, avisos: x.avisos, impede: x.impede, dia, ultimos, limite: dona.limite || LIMITE, resumo: resumirSaque(x.detalhe) })
       }
       const acao = mv[3]
       if (!p || p.id !== b.pedido || p.casa !== dona.id || p.saque !== saque || p.ate < Date.now()) return responder(409, { erro: 'A confirmação venceu. Abra de novo.' })
@@ -1005,14 +1010,15 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     }
     // Conversas: só quem entrou no painel com o próprio login, porque o painel mostra o nome dele para a equipe.
     if (/^\/api\/(conversas|prontas|casas\/\w+\/conversa)\b/.test(rota) && eu !== dono) return responder(403, { erro: 'Você não responde mensagens aqui.' })
-    if (chave === 'GET /api/prontas') return responder(200, { prontas: d.prontas || PRONTAS_PADRAO, padrao: !d.prontas })
+    const minhasProntas = () => ({ prontas: d.prontas || PRONTAS_PADRAO, padrao: !d.prontas, novas: d.prontas ? novasPara(d.prontas).length : 0 })
+    if (chave === 'GET /api/prontas') return responder(200, minhasProntas())
     if (chave === 'POST /api/prontas') {
-      const lidas = b.padrao === true ? {} : lerProntas(b.prontas)
+      const lidas = b.padrao === true ? {} : lerProntas(b.juntar === true ? [...(d.prontas || PRONTAS_PADRAO), ...novasPara(d.prontas || PRONTAS_PADRAO)] : b.prontas)
       if (lidas.erro) return responder(400, lidas)
       if (lidas.prontas) d.prontas = lidas.prontas
       else delete d.prontas
       cofre.salvar()
-      return responder(200, { prontas: d.prontas || PRONTAS_PADRAO, padrao: !d.prontas })
+      return responder(200, minhasProntas())
     }
     if (chave === 'GET /api/conversas') {
       const q = new URL(req.url, 'http://x').searchParams
@@ -1021,6 +1027,14 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       const pagina = Math.min(100, Math.max(1, Math.floor(Number(q.get('pagina'))) || 1))
       const r = await Promise.all(lidas.map(c => vigias[c.id].situacao === 'ok' ? listarConversas(vigias[c.id].painel, { filtro: q.get('filtro'), busca, pagina }) : null))
       return responder(200, { mais: r.some(l => l?.mais), conversas: r.flatMap((l, i) => (l?.lista || []).map(x => ({ casa: lidas[i].id, ...x }))).sort((x, y) => y.em - x.em), faltou: lidas.filter((c, i) => !r[i]).map(c => c.nome) })
+    }
+    // O que as mensagens prontas usam entre chaves: saque mínimo, depósito máximo... Sai do painel, nunca de texto fixo.
+    const mr = /^GET \/api\/casas\/(\w+)\/regras$/.exec(chave)
+    if (mr) {
+      if (eu !== dono) return responder(403, { erro: 'Você não responde mensagens aqui.' })
+      const dona = d.casas.find(c => c.id === mr[1] && !c.entrada)
+      if (!dona || vigias[dona.id].situacao !== 'ok') return responder(409, { erro: 'Casa sem conexão.' })
+      return responder(200, { valores: valoresProntos(await regras.de(dona.id, vigias[dona.id].painel), dona.limite || LIMITE) })
     }
     const mm = /^GET \/api\/casas\/(\w+)\/conversa\/(\d{1,15})\/imagem\/(\d{1,16}\/\d)$/.exec(chave)
     if (mm) {
@@ -1032,8 +1046,8 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       res.writeHead(200, { 'content-type': i.tipo, 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; sandbox", 'cross-origin-resource-policy': 'same-origin', 'content-disposition': 'inline' })
       return res.end(i.corpo)
     }
-    const mc = /^(GET|POST) \/api\/casas\/(\w+)\/conversa\/(\d{1,15})(\/enviar|\/resolver|\/reabrir)?$/.exec(chave)
-    if (mc && (mc[1] === 'POST') === !!mc[4]) {
+    const mc = /^(GET|POST) \/api\/casas\/(\w+)\/conversa\/(\d{1,15})(\/enviar|\/resolver|\/reabrir|\/sugestao)?$/.exec(chave)
+    if (mc && (mc[1] === 'POST') === (!!mc[4] && mc[4] !== '/sugestao')) {
       if (!id) return responder(400, { erro: 'Feche e abra o Ronda.' }) // outro site não consegue abrir conversa por aqui: não manda este cabeçalho
       const dona = d.casas.find(c => c.id === mc[2] && !c.entrada)
       if (!dona) return responder(404, { erro: 'Não encontrado.' })
@@ -1044,12 +1058,18 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
         const antes = new URL(req.url, 'http://x').searchParams.get('antes') || ''
         const x = await conversador.abrir(v.painel, mc[3], antes)
         if (x.motivo) return responder(409, { erro: x.motivo })
+        if (mc[4] === '/sugestao') {
+          const s = await sugerir({ conversa: x.conversa, pessoa: x.pessoa, casa: { limite: dona.limite || LIMITE }, painel: v.painel, regras: regras.de(dona.id, v.painel) })
+          return responder(200, { sugestao: s })
+        }
         naConversa.set(id, { qual: `${dona.id}.m${mc[3]}`, em: Date.now() })
+        if (!antes) v.leu(x.conversa)
         return responder(200, mostrarConversa(dona, x))
       }
       const comum = { casa: dona, painel: v.painel, id: mc[3], marca: b.marca, visto: b.visto, aparelho: pedinte.sessao.nome }
       const x = await (mc[4] === '/enviar' ? conversador.enviar({ ...comum, texto: b.texto, chave: b.chave }) : conversador.situar({ ...comum, fechar: mc[4] === '/resolver' }))
       mudouFeitos(dona)
+      if (x.conversa) v.leu(x.conversa)
       const conversa = x.conversa && mostrarConversa(dona, x)
       return x.motivo ? responder(409, { erro: x.motivo, conversa, indo: x.indo }) : responder(200, { fim: x.fim, conversa })
     }

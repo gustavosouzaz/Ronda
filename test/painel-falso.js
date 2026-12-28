@@ -3,7 +3,7 @@ const http = require('node:http')
 const crypto = require('node:crypto')
 const ICONE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#0a7d5a"/><circle cx="5" cy="5" r="2.6" fill="#ffd23c"/></svg>'
 function painelFalso({ nome = 'Casa Falsa', icone = ICONE } = {}) {
-  const p = { conversas: [], saques: [], depositos: [], decididos: [], detalhe: null, fichas: {}, aprovar: null, posts: [], atraso: 0, sessaoValida: true, forcar: 0, escritas: 0, csrfOk: true, chats: {}, responder: null, abertas: [], imagens: {}, imagensPedidas: [], auditoria: [], semAuditoria: false, consultas: [] }
+  const p = { conversas: [], saques: [], depositos: [], decididos: [], detalhe: null, fichas: {}, aprovar: null, posts: [], atraso: 0, sessaoValida: true, forcar: 0, escritas: 0, csrfOk: true, chats: {}, responder: null, abertas: [], imagens: {}, imagensPedidas: [], auditoria: [], semAuditoria: false, consultas: [], config: null, clientes: {}, leituras: [] }
   const s = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x')
     const json = (st, b, h = {}) => { res.writeHead(st, { 'content-type': 'application/json', ...h }); res.end(JSON.stringify(b)) }
@@ -50,6 +50,15 @@ function painelFalso({ nome = 'Casa Falsa', icone = ICONE } = {}) {
       const l = p.auditoria.filter(e => p.semFiltro || ((!q('ator') || e.ator === q('ator')) && (!q('acao') || e.acao === q('acao')) && (!q('de') || dia(e) >= q('de')) && (!q('ate') || dia(e) <= q('ate')))).sort((a, b) => p.embaralhar ? Number(a.id) % 7 - Number(b.id) % 7 : b.created_at.localeCompare(a.created_at) || Number(b.id) - Number(a.id))
       return json(200, { eventos: l.slice((pag - 1) * 50, pag * 50), total: l.length, pagina: pag, porPagina: 50 })
     }
+    // Regras da casa e dados do cliente, no formato do painel de verdade. config null é login sem acesso.
+    if (u.pathname === '/api/admin/configuracoes') { p.leituras.push(u.pathname); return p.config ? json(200, { valores: { chave_secreta_do_gateway: 'segredo-que-nao-sai', ...p.config } }) : json(403, { error: 'Acesso negado' }) }
+    const cli = /^\/api\/admin\/clientes\/([\w-]+)(\/limites|\/travas-saque)?$/.exec(u.pathname)
+    if (cli && req.method === 'GET') {
+      p.leituras.push(u.pathname)
+      const c = p.clientes[cli[1]]
+      if (!c) return json(404, {})
+      return json(200, !cli[2] ? { cliente: { id: cli[1], status: c.status || 'active', cpf: '00000000000' }, numeros: { saldo: c.saldo ?? 100, sacado: c.sacado ?? 50 } } : cli[2] === '/limites' ? { limites: c.limites || {}, gerais: {} } : { travas: c.travas || [] })
+    }
     const fatia = (l, n) => l.slice((pag - 1) * n, pag * n)
     if (u.pathname === '/api/admin/mensagens' && req.method === 'GET') {
       const q = (u.searchParams.get('q') || '').toLowerCase()
@@ -83,7 +92,9 @@ function painelFalso({ nome = 'Casa Falsa', icone = ICONE } = {}) {
     }
     if (u.pathname === '/api/admin/financeiro') {
       const status = u.searchParams.get('status')
-      const l = u.searchParams.get('tipo') !== 'saques' ? p.depositos : status === 'aguardando_aprovacao' ? p.saques : p.decididos.filter(x => x.status === status)
+      const q = u.searchParams.get('q')
+      const todos = u.searchParams.get('tipo') !== 'saques' ? p.depositos : status === 'aguardando_aprovacao' ? p.saques : p.decididos.filter(x => !status || x.status === status)
+      const l = q === null ? todos : [...todos, ...(u.searchParams.get('tipo') === 'saques' && !status ? p.saques : [])].filter(x => String(x.username).includes(q)) // parte do nome: acha outros também
       return json(200, { itens: fatia(l, Number(u.searchParams.get('porPagina'))), total: l.length })
     }
     // Saque com ficha: o detalhe completo, e a aprovação do jeito que o painel de verdade responde.
