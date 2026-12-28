@@ -182,7 +182,25 @@ Toque numa mensagem da fila de espera, ou no aviso que chegou, e a conversa abre
 - **Mensagem nova aparece em uns 2 segundos** com a conversa aberta. Fora da tela, o Ronda para de ler.
 - **Dois riscos apagados:** enviada. **Dois riscos verdes:** o cliente viu, com o horário.
 - **Imagens** abrem ali mesmo. Toque para aproximar. Nenhuma fica guardada.
-- **Mensagens prontas** só escrevem no campo: quem envia é você. Toque de novo na mesma para trocar o jeito de falar, ou em outra para continuar a frase. O lápis, no fim da fileira, muda as suas.
+- **Mensagens prontas** só escrevem no campo: quem envia é você. Toque de novo na mesma para trocar o jeito de falar, ou em outra para continuar a frase. O lápis, no fim da fileira, muda as suas, até 30, e junta as novas do Ronda sem apagar as que você criou.
+- **Valores da casa** nas prontas saem do painel na hora: `{regra_saques}`, `{saque_minimo}`, `{saque_maximo}`, `{deposito_minimo}` e `{deposito_maximo}`. Se o painel não informar, a mensagem não é escrita.
+
+**Na fila**, as mensagens vêm primeiro, com quem é, o começo do que disse, há quanto tempo espera e quantas mandou (acima de 4, aparece `4+`). A conta só zera quando a equipe responde ou resolve, não quando alguém abre.
+
+### Resposta sugerida
+
+Quando o cliente falou por último, o Ronda lê a pergunta, busca no painel o que responde aquilo e mostra uma resposta acima do campo. Tocar escreve no campo; tocar em **Sugestão** muda o jeito de falar. **Nada é enviado sozinho.**
+
+- **Os números são do painel, lidos na hora:** regras da central, limite próprio do cliente, o que está segurando um pedido, os pedidos das últimas 24 horas e o último pagamento dele. A linha de cima diz de onde veio.
+- **Sem o dado, não inventa:** a sugestão vira "vou verificar".
+- **Quantos pedidos por dia:** vale o menor entre o painel e o **Limite em 24 horas** que você ajustou na central. Confira esse ajuste: é ele que o cliente vai ler.
+- **Não promete pagamento.** O que já saiu aparece como "consta como pago", com a orientação de conferir o extrato.
+- **Assuntos sensíveis:** quem pede para pausar a conta recebe o caminho da pausa, e quem fala em se machucar recebe o CVV (188), em destaque.
+- O reconhecimento é por palavras, dentro do seu servidor (`lib/sugestoes.js`). Nenhuma conversa vai para outro serviço.
+
+O login precisa ter acesso às configurações do painel para as regras aparecerem.
+
+### Enviar
 
 O que o Ronda confere antes de enviar:
 
@@ -195,7 +213,7 @@ O que o Ronda confere antes de enviar:
 
 **Mensagem nova para um cliente antigo:** procure por ele em **Conversas** e escreva, mesmo que a conversa esteja resolvida.
 
-**Resolver** aparece quando a última fala é do cliente e pede um segundo toque. **Reabrir** desfaz. Se o cliente mandou algo que ainda não está na sua tela, o Ronda para e mostra antes de resolver.
+**Resolver** aparece quando a última fala é do cliente. Um toque resolve, e **Reabrir**, no mesmo lugar, desfaz. Se o cliente mandou algo que ainda não está na sua tela, o Ronda para e mostra antes de resolver.
 
 Envio em massa não existe no Ronda: fica bloqueado no código (`lib/painel.js`), junto com qualquer outra ação do painel. Começar conversa com quem nunca escreveu e enviar imagem são só pelo painel.
 

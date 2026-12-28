@@ -412,12 +412,12 @@ test('imagem falsa, enorme, desviada ou de endereço interno não passa', async 
 test('mensagens prontas: vêm com jeitos diferentes de falar, e cada um muda as suas', async t => {
   assert.equal(lerProntas(PADRAO).erro, undefined)
   assert.deepEqual(lerProntas(PADRAO).prontas, PADRAO)
-  for (const p of PADRAO) assert.ok(new Set(p.textos).size === 3 && p.textos.every(x => !/—|–|garant|vamos (pagar|devolver|liberar)/i.test(x)), p.nome)
+  for (const p of PADRAO) assert.ok(new Set(p.textos).size === p.textos.length && p.textos.length >= 2 && p.textos.every(x => !/—|–|garant|vamos (pagar|devolver|liberar)/i.test(x)), p.nome)
   const c = await pronto(t)
   assert.equal((await c.pedir('/api/prontas', null, EU)).prontas.length, PADRAO.length)
   const minhas = [{ nome: ' Oi ', textos: ['Olá, {nome}', '', '  '] }]
   assert.deepEqual((await c.pedir('/api/prontas', { prontas: minhas }, EU)).prontas, [{ nome: 'Oi', textos: ['Olá, {nome}'] }])
-  for (const prontas of [null, {}, 'x', [{}], [null], [{ nome: '', textos: ['a'] }], [{ nome: 'x'.repeat(25), textos: ['a'] }], [{ nome: 'a', textos: [] }], [{ nome: 'a', textos: ['b', 'c', 'd', 'e'] }], [{ nome: 'a', textos: ['b'.repeat(601)] }], Array(21).fill({ nome: 'a', textos: ['b'] })]) assert.equal((await c.pedir('/api/prontas', { prontas }, EU)).status, 400)
+  for (const prontas of [null, {}, 'x', [{}], [null], [{ nome: '', textos: ['a'] }], [{ nome: 'x'.repeat(25), textos: ['a'] }], [{ nome: 'a', textos: [] }], [{ nome: 'a', textos: ['b', 'c', 'd', 'e'] }], [{ nome: 'a', textos: ['b'.repeat(601)] }], Array(31).fill({ nome: 'a', textos: ['b'] })]) assert.equal((await c.pedir('/api/prontas', { prontas }, EU)).status, 400)
   c.descer(); await c.subir()
   assert.deepEqual((await c.pedir('/api/prontas', null, EU)).prontas, [{ nome: 'Oi', textos: ['Olá, {nome}'] }])
   assert.deepEqual((await c.pedir('/api/prontas', { padrao: true }, EU)).prontas, PADRAO)
