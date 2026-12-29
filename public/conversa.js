@@ -355,51 +355,145 @@ function usarPronta(p) {
   campoResposta.scrollTop = antes ? campoResposta.scrollHeight : 0
   if (matchMedia('(pointer: fine)').matches) campoResposta.focus()
 }
+const semFoco = b => { b.onpointerdown = e => { if (document.activeElement === campoResposta) e.preventDefault() }; return b } // o teclado continua como estava
+// Na barra ficam só as escolhidas, e a que acabou de ser usada, para dar para trocar o jeito. O resto está nos três pontinhos.
 function desenharProntas() {
   if (!falando || !listaProntas) return
   const usada = falando.pronta && campoResposta.value === falando.pronta.antes + falando.pronta.texto ? falando.pronta.nome : ''
-  const rolagem = $('#prontas').scrollLeft
-  const editar = el('button', { type: 'button', className: 'editarProntas', onclick: abrirProntas }, simbolo('i-lapis'))
-  editar.setAttribute('aria-label', 'Mudar mensagens prontas')
-  const sugerida = falando.sugestao && campoResposta.value.trim() ? [falando.sugestao] : [] // o cartão some ao usar; aqui dá para trocar o jeito
-  $('#prontas').replaceChildren(...[...sugerida, ...listaProntas].map(p => {
-    const b = ficha(p.nome, p.nome === usada, () => usarPronta(p))
-    b.onpointerdown = e => { if (document.activeElement === campoResposta) e.preventDefault() }
+  const barra = listaProntas.filter(p => p.barra)
+  const solta = usada && !barra.some(p => p.nome === usada) && (usada === 'Sugestão' ? falando.sugestao : listaProntas.find(p => p.nome === usada))
+  $('#naBarra').replaceChildren(...[...(solta ? [solta] : []), ...barra].map(p => {
+    const b = semFoco(ficha(p.nome, p.nome === usada, () => usarPronta(p)))
     if (p.nome === usada && p.textos.length > 1) { b.append(simbolo('i-recarregar')); b.setAttribute('aria-label', `${p.nome}. Tocar de novo muda o jeito de falar`) }
     return b
-  }), editar)
-  $('#prontas').scrollLeft = rolagem
+  }))
+  if (solta) $('#prontas').scrollLeft = 0
 }
+let opcoesProntas = { grupos: [], naBarra: 6, maximo: 60 }
 async function buscarProntas() {
   if (listaProntas) return
   try { guardarProntas(await pedir('/api/prontas')) } catch (e) { /* sem elas, dá para escrever */ }
 }
-function guardarProntas(r) { listaProntas = r.prontas; $('#prontasPadrao').hidden = r.padrao; $('#prontasNovas').hidden = !r.novas; $('#prontasNovas').textContent = `Juntar ${r.novas === 1 ? 'a nova' : `as ${r.novas} novas`} do Ronda`; desenharProntas(); if ($('#janelaProntas').open) desenharListaProntas() }
-function abrirProntas() { if (!listaProntas) return; desenharListaProntas(); voltarPadrao(false); $('#janelaProntas').showModal() }
-function desenharListaProntas() {
-  $('#prontasLista').replaceChildren(...listaProntas.map((p, n) => el('button', { type: 'button', className: 'linha', onclick: () => abrirPronta(n) }, el('span', {}, p.nome, el('small', { textContent: p.textos[0] })))))
-  $('#prontaNova').hidden = listaProntas.length >= 30
+function guardarProntas(r) {
+  listaProntas = r.prontas
+  opcoesProntas = r
+  $('#prontasPadrao').hidden = r.padrao
+  $('#prontasNovas').hidden = !r.novas
+  $('#prontasNovas').textContent = `Juntar ${r.novas === 1 ? 'a nova' : `as ${r.novas} novas`} do Ronda`
+  desenharProntas()
+  if ($('#janelaProntas').open) desenharListaProntas()
 }
+
+// ---- todas as prontas: procurar, escolher e criar ----
+const semAcento = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+let grupoAberto = ''
+semFoco($('#maisProntas'))
+$('#maisProntas').onclick = async () => {
+  if (!listaProntas) await buscarProntas()
+  if (!listaProntas) return recado('Sem conexão. Tente de novo.')
+  if (!falando) return
+  grupoAberto = ''
+  $('#prontasBusca').value = ''
+  $('#prontaDoCampo').hidden = !campoResposta.value.trim() || (falando.pronta && campoResposta.value === falando.pronta.antes + falando.pronta.texto) || campoResposta.value.length > 600
+  voltarPadrao(false)
+  desenharListaProntas()
+  $('#janelaProntas').showModal()
+  $('#janelaProntas').scrollTop = 0
+}
+// Como fica para este cliente. O valor que o painel não informou continua com o nome dele, para ninguém ler um buraco.
+const NOME_VALOR = { regra_saques: 'regra de saques', saque_minimo: 'saque mínimo', saque_maximo: 'saque máximo', deposito_minimo: 'depósito mínimo', deposito_maximo: 'depósito máximo' }
+const previaPronta = t => montarPronta(t, primeiroNome(falando?.dados?.nome)).replace(/\{(\w+)\}/g, (tudo, k) => NOME_VALOR[k] ? `(${NOME_VALOR[k]})` : tudo)
+function cartaoPronta(p) {
+  const n = listaProntas.indexOf(p)
+  const usar = el('button', { type: 'button', className: 'usa', onclick: () => { usarPronta(p); $('#janelaProntas').close() } }, el('span', {}, el('b', { textContent: p.nome }), ...(p.barra ? [simbolo('i-alfinete')] : [])), el('span', { className: 'previa', textContent: previaPronta(p.textos[0]) }))
+  if (p.barra) usar.append(el('i', { className: 'soLeitor', textContent: 'Está na barra.' }))
+  const mudar = el('button', { type: 'button', className: 'muda', onclick: () => abrirPronta(n) }, simbolo('i-lapis'))
+  mudar.setAttribute('aria-label', `Mudar ${p.nome}`)
+  return el('div', { className: 'cartaoPronta' }, usar, mudar)
+}
+function desenharListaProntas() {
+  const busca = semAcento($('#prontasBusca').value.trim())
+  const comAlguma = opcoesProntas.grupos.filter(g => listaProntas.some(p => p.grupo === g))
+  if (!comAlguma.includes(grupoAberto)) grupoAberto = ''
+  $('#prontasGrupos').replaceChildren(...['', ...comAlguma].map(g => ficha(g || 'Todas', g === grupoAberto && !busca, () => { grupoAberto = g; $('#prontasBusca').value = ''; desenharListaProntas() })))
+  // Procurando, olha em todos os assuntos.
+  const achadas = listaProntas.filter(p => busca ? semAcento(`${p.nome} ${p.grupo} ${p.textos.join(' ')}`).includes(busca) : !grupoAberto || p.grupo === grupoAberto)
+  const partes = busca || grupoAberto ? achadas.map(cartaoPronta) : comAlguma.flatMap(g => [el('h3', { textContent: g }), ...achadas.filter(p => p.grupo === g).map(cartaoPronta)])
+  $('#prontasLista').replaceChildren(...(partes.length ? partes : [el('p', { className: 'nota', textContent: 'Nenhuma com essas palavras.' })]))
+  $('#prontaNova').hidden = listaProntas.length >= opcoesProntas.maximo
+}
+$('#prontasBusca').oninput = desenharListaProntas
+
+// ---- criar e mudar uma pronta ----
+const COMPLETA = [['nome', 'Nome do cliente'], ['saudacao', 'Bom dia, boa tarde'], ['regra_saques', 'Regra de saques'], ['saque_minimo', 'Saque mínimo'], ['saque_maximo', 'Saque máximo'], ['deposito_minimo', 'Depósito mínimo'], ['deposito_maximo', 'Depósito máximo']]
 let editando = -1
-function abrirPronta(n) {
+let campoJeito = null // onde "Completa sozinho" escreve
+const jeitosNaTela = () => [...$('#prontaJeitos').querySelectorAll('textarea')]
+function verPrevia() { $('#prontaPrevia p').textContent = previaPronta((campoJeito || jeitosNaTela()[0]).value) || 'Escreva a mensagem para ver aqui.' }
+function porJeito(texto = '') {
+  const i = jeitosNaTela().length
+  const campo = el('textarea', { id: `prontaTexto${i}`, rows: 3, maxLength: 600, value: texto, onfocus() { campoJeito = campo; verPrevia() }, oninput() { esticar(campo); verPrevia() } })
+  $('#prontaJeitos').append(el('label', { htmlFor: campo.id, textContent: ['Mensagem', 'Outro jeito', 'Mais um jeito'][i] }), campo)
+  $('#prontaOutro').hidden = i >= 2
+  return campo
+}
+function esticar(campo) { campo.style.height = 'auto'; campo.style.height = `${Math.min(260, campo.scrollHeight + 2)}px` }
+function marcarGrupo(g) { $('#prontaGrupo').dataset.valor = g; $('#prontaGrupo').replaceChildren(...opcoesProntas.grupos.map(x => ficha(x, x === g, () => marcarGrupo(x)))) }
+function marcarBarra(sim) {
+  const cheia = listaProntas.filter((p, n) => p.barra && n !== editando).length >= opcoesProntas.naBarra
+  $('#prontaBarra').disabled = cheia && !sim
+  $('#prontaBarra').setAttribute('aria-checked', sim)
+  $('#prontaBarraNota').textContent = cheia && !sim ? `Já tem ${opcoesProntas.naBarra}. Tire uma para pôr esta.` : 'Aparece na conversa, sem abrir esta lista'
+}
+function abrirPronta(n, comeco = '') {
   editando = n
-  const p = listaProntas[n] || { nome: '', textos: [] }
+  const p = listaProntas[n] || { nome: '', textos: [comeco], grupo: grupoAberto || 'Outras', barra: false }
+  $('#prontaTitulo').textContent = n < 0 ? 'Nova mensagem' : 'Mudar mensagem'
   $('#prontaNome').value = p.nome
-  for (const i of [0, 1, 2]) $(`#prontaTexto${i}`).value = p.textos[i] || ''
+  campoJeito = null
+  $('#prontaJeitos').replaceChildren()
+  for (const t of p.textos) porJeito(t)
+  marcarGrupo(p.grupo)
+  marcarBarra(p.barra)
+  $('#prontaCompleta').replaceChildren(...COMPLETA.map(([k, nome]) => {
+    const b = el('button', { type: 'button', textContent: nome, onclick: () => {
+      const campo = campoJeito || jeitosNaTela()[0]
+      const [i, f] = campoJeito ? [campo.selectionStart, campo.selectionEnd] : [campo.value.length, campo.value.length]
+      const peca = `${i && !/\s$/.test(campo.value.slice(0, i)) ? ' ' : ''}{${k}}${/^[\p{L}\d{]/u.test(campo.value.slice(f)) ? ' ' : ''}`
+      if (campo.value.length - (f - i) + peca.length > 600) return
+      campo.setRangeText(peca, i, f, 'end')
+      campoJeito = campo
+      esticar(campo)
+      verPrevia()
+    } })
+    b.onpointerdown = e => { if (document.activeElement?.tagName === 'TEXTAREA') e.preventDefault() }
+    return b
+  }))
   $('#formPronta .erro').textContent = ''
   $('#prontaRemover').hidden = n < 0
   $('#prontaRemover').textContent = 'Remover'
+  verPrevia()
   $('#janelaPronta').showModal()
+  $('#janelaPronta').scrollTop = 0
+  jeitosNaTela().forEach(esticar)
 }
+$('#prontaOutro').onclick = () => porJeito().focus()
+$('#prontaBarra').onclick = () => marcarBarra($('#prontaBarra').getAttribute('aria-checked') !== 'true')
 $('#prontaNova').onclick = () => abrirPronta(-1)
+// O nome do cliente vira {nome}: a mensagem guardada serve para o próximo, e o nome deste não fica nela.
+$('#prontaDoCampo').onclick = () => {
+  const nome = primeiroNome(falando?.dados?.nome)
+  const t = campoResposta.value.trim()
+  abrirPronta(-1, nome ? t.replace(new RegExp(`(?<![\\p{L}{])${nome}(?![\\p{L}])`, 'giu'), '{nome}') : t)
+}
 async function salvarProntas(corpo) {
   try { guardarProntas(await pedir('/api/prontas', corpo)); return true } catch (e) { $('#formPronta .erro').textContent = e.message; if (!$('#janelaPronta').open) recado(e.message); return false }
 }
 $('#formPronta').onsubmit = async e => {
   e.preventDefault()
-  const nova = { nome: $('#prontaNome').value, textos: [0, 1, 2].map(i => $(`#prontaTexto${i}`).value) }
+  const nova = { nome: $('#prontaNome').value, grupo: $('#prontaGrupo').dataset.valor, barra: $('#prontaBarra').getAttribute('aria-checked') === 'true', textos: jeitosNaTela().map(x => x.value) }
   const prontas = editando < 0 ? [...listaProntas, nova] : listaProntas.map((p, n) => n === editando ? nova : p)
-  if (await salvarProntas({ prontas })) $('#janelaPronta').close()
+  if (await salvarProntas({ prontas })) { $('#prontaDoCampo').hidden = true; $('#janelaPronta').close(); recado('Mensagem salva.') }
 }
 $('#prontaRemover').onclick = async () => {
   if ($('#prontaRemover').textContent === 'Remover') { $('#prontaRemover').textContent = 'Tocar de novo para remover'; return }
@@ -429,20 +523,31 @@ async function buscarSugestao(x) {
   desenharProntas()
   mostrarSugestao()
 }
+// Fica num botão ao lado de Dados, para não cobrir a conversa. Abre com um toque e some quando a pessoa começa a escrever.
+// Só quem pode estar em risco aparece aberto: ali, um botão discreto não basta.
 function mostrarSugestao() {
   const x = falando
   const s = x?.sugestao
   const b = $('#sugestao')
-  const mostra = !!s && !campoResposta.value.trim() && !x.saindo.length
-  if (mostra) {
-    b.classList.toggle('grave', s.assunto === 'cuidado')
+  const tem = !!s && !campoResposta.value.trim() && !x.saindo.length
+  const grave = tem && s.assunto === 'cuidado'
+  if (tem && x.abertaPara !== s) { x.abertaPara = s; x.sugestaoAberta = grave; $('#prontas').scrollLeft = 0 }
+  if (!tem && x) x.sugestaoAberta = false
+  const aberta = tem && x.sugestaoAberta
+  if (aberta) {
+    b.classList.toggle('grave', grave)
     b.querySelector('b').textContent = s.rotulo
     b.querySelector('small').textContent = s.fonte
     b.querySelector('p').textContent = montarPronta(s.textos[(jeitos.get('Sugestão') || 0) % s.textos.length], primeiroNome(x.dados?.nome))
   }
-  b.hidden = !mostra
+  b.hidden = !aberta
+  $('#verSugestao').hidden = !tem
+  $('#verSugestao').classList.toggle('grave', grave)
+  $('#verSugestao').setAttribute('aria-expanded', aberta)
 }
-$('#sugestao').onpointerdown = e => { if (document.activeElement === campoResposta) e.preventDefault() }
+semFoco($('#verSugestao'))
+$('#verSugestao').onclick = () => { if (!falando) return; falando.sugestaoAberta = !falando.sugestaoAberta; mostrarSugestao() }
+semFoco($('#sugestao'))
 $('#sugestao').onclick = () => { if (falando?.sugestao) usarPronta(falando.sugestao) }
 
 // ---- imagem na tela cheia, sem sair do Ronda ----

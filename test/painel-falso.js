@@ -52,12 +52,17 @@ function painelFalso({ nome = 'Casa Falsa', icone = ICONE } = {}) {
     }
     // Regras da casa e dados do cliente, no formato do painel de verdade. config null é login sem acesso.
     if (u.pathname === '/api/admin/configuracoes') { p.leituras.push(u.pathname); return p.config ? json(200, { valores: { chave_secreta_do_gateway: 'segredo-que-nao-sai', ...p.config } }) : json(403, { error: 'Acesso negado' }) }
-    const cli = /^\/api\/admin\/clientes\/([\w-]+)(\/limites|\/travas-saque|\/extrato)?$/.exec(u.pathname)
+    const cli = /^\/api\/admin\/clientes\/([\w-]+)(\/limites|\/travas-saque|\/extrato|\/restricoes|\/vinculos|\/notas)?$/.exec(u.pathname)
     if (cli && req.method === 'GET') {
       p.leituras.push(u.pathname)
       const c = p.clientes[cli[1]]
       if (!c) return json(404, {})
-      return json(200, !cli[2] ? { cliente: { id: cli[1], username: c.username || 'cliente', status: c.status || 'active', cpf: '00000000000', phone: '5500000000000', pausado_ate: c.pausado || null, created_at: c.criado || '2026-11-01T12:00:00Z' }, numeros: { saldo: c.saldo ?? 100, sacado: c.sacado ?? 50, depositado: 500, depositos: 4, saquePendente: 0, apostadoCassino: 300, rodadas: 90, lucroJogador: 20, ggr: -20, ggrEsporte: 70, ...c.numeros } } : cli[2] === '/extrato' ? { extrato: c.extrato || [], total: 0 } : cli[2] === '/limites' ? { limites: c.limites || {}, gerais: {} } : { travas: c.travas || [] })
+      // Mesmo formato do painel de verdade. c.semAcesso: o login não pode ver aquela parte.
+      if (c.semAcesso?.includes(cli[2])) return json(403, { error: 'Acesso negado' })
+      if (cli[2] === '/restricoes') return json(200, { restricoes: c.restricoes || [] })
+      if (cli[2] === '/vinculos') return json(200, { risco: c.risco === undefined ? { pontos: 0, sinais: [], calculado_em: '2026-12-28T12:00:00Z', revisado_em: null, decisao: null, zerado_em: null } : c.risco, ligadas: c.ligadas || [], acessos: [{ evento: 'login', ip: '203.0.113.7', dispositivo: 'segredo-do-navegador', visitor_id: 'segredo-do-aparelho', user_agent: 'x', sinais: {}, criado_em: '2026-12-28T12:00:00Z' }], bloqueios: c.bloqueios || [] })
+      if (cli[2] === '/notas') return json(200, { notas: c.notas || [] })
+      return json(200, !cli[2] ? { cliente: { id: cli[1], username: c.username || 'cliente', status: c.status || 'active', cpf: '00000000000', phone: '5500000000000', pausado_ate: c.pausado || null, pausa_tipo: c.pausaTipo || null, created_at: c.criado || '2026-11-01T12:00:00Z' }, bloqueio: c.bloqueio || null, numeros: { saldo: c.saldo ?? 100, sacado: c.sacado ?? 50, depositado: 500, depositos: 4, saquePendente: 0, apostadoCassino: 300, rodadas: 90, lucroJogador: 20, ggr: -20, ggrEsporte: 70, ...c.numeros } } : cli[2] === '/extrato' ? { extrato: c.extrato || [], total: 0 } : cli[2] === '/limites' ? { limites: c.limites || {}, gerais: {} } : { travas: c.travas || [] })
     }
     const fatia = (l, n) => l.slice((pag - 1) * n, pag * n)
     if (u.pathname === '/api/admin/mensagens' && req.method === 'GET') {

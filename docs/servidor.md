@@ -186,24 +186,25 @@ Toque numa mensagem da fila de espera, ou no aviso que chegou, e a conversa abre
 - **Mensagem nova aparece em uns 2 segundos** com a conversa aberta. Fora da tela, o Ronda para de ler.
 - **Dois riscos apagados:** enviada. **Dois riscos verdes:** o cliente viu, com o horário.
 - **Dados**, ao lado das mensagens prontas, abre os números do cliente, o destino do último pedido, os pedidos e os lançamentos, sem sair da conversa. O que estava escrito continua lá.
+- **Restrições e abusos** é a segunda aba dos dados, do detalhe do pedido e da tela de decidir. Mostra o que o painel tem sobre o cliente: bloqueio e motivo, pontos de risco e sinais, restrições em vigor e antigas, contas ligadas e anotações da equipe. O número no nome da aba conta bloqueio, pausa, restrições e sinais fortes ou médios; sinal fraco, como IP repetido, só aparece dentro. É só consulta: aplicar ou tirar uma restrição é pelo painel.
 - **Tocar na notificação** abre direto na conversa, ou nos detalhes do pedido. O iPhone nem sempre diz ao app qual aviso foi tocado; nesse caso o Ronda abre o único que sumiu da tela de notificações, na última hora para pedidos e nos últimos 15 minutos para mensagens. Se sumiram vários de uma vez, não abre nenhum.
 - **Segundo aviso:** quem espera há mais de 10 minutos toca de novo, uma vez, com outro texto. Vale para mensagens e pedidos, e segue os mesmos ajustes de cada tipo. Se vários passam do tempo juntos, chega um aviso só.
 - **O que você escreveu e não enviou** fica por 20 minutos, mesmo que o celular feche o app.
 - **Imagens** abrem ali mesmo. Toque para aproximar. Nenhuma fica guardada.
-- **Mensagens prontas** só escrevem no campo: quem envia é você. Toque de novo na mesma para trocar o jeito de falar, ou em outra para continuar a frase. O lápis, no fim da fileira, muda as suas, até 30, e junta as novas do Ronda sem apagar as que você criou.
+- **Mensagens prontas** só escrevem no campo: quem envia é você. Toque de novo na mesma para trocar o jeito de falar, ou em outra para continuar a frase. Na barra ficam até 6, as que você escolher; os três pontinhos abrem todas, com busca e por assunto. Lá você cria, muda e remove as suas, até 60, vendo como o cliente vai ler. **Guardar o que você escreveu** transforma o texto do campo em mensagem pronta, trocando o nome do cliente por `{nome}`.
 - **Valores da casa** nas prontas saem do painel na hora: `{regra_saques}`, `{saque_minimo}`, `{saque_maximo}`, `{deposito_minimo}` e `{deposito_maximo}`. Se o painel não informar, a mensagem não é escrita.
 
 **Na fila**, as mensagens vêm primeiro, com quem é, o começo do que disse, há quanto tempo espera e quantas mandou (acima de 4, aparece `4+`). A conta só zera quando a equipe responde ou resolve, não quando alguém abre.
 
 ### Resposta sugerida
 
-Quando o cliente falou por último, o Ronda lê a pergunta, busca no painel o que responde aquilo e mostra uma resposta acima do campo. Tocar escreve no campo; tocar em **Sugestão** muda o jeito de falar. **Nada é enviado sozinho.**
+Quando o cliente falou por último, o Ronda lê a pergunta, busca no painel o que responde aquilo e prepara uma resposta. Ela fica no botão **Sugestão**, ao lado de **Dados**: um toque mostra o texto, outro no texto escreve no campo. Começou a escrever, ela some. Depois de usar, tocar em **Sugestão** muda o jeito de falar. **Nada é enviado sozinho.**
 
 - **Os números são do painel, lidos na hora:** regras da central, limite próprio do cliente, o que está segurando um pedido, os pedidos das últimas 24 horas e o último pagamento dele. A linha de cima diz de onde veio.
 - **Sem o dado, não inventa:** a sugestão vira "vou verificar".
 - **Quantos pedidos por dia:** vale o menor entre o painel e o **Limite em 24 horas** que você ajustou na central. Confira esse ajuste: é ele que o cliente vai ler.
 - **Não promete pagamento.** O que já saiu aparece como "consta como pago", com a orientação de conferir o extrato.
-- **Assuntos sensíveis:** quem pede para pausar a conta recebe o caminho da pausa, e quem fala em se machucar recebe o CVV (188), em destaque.
+- **Assuntos sensíveis:** quem pede para pausar a conta recebe o caminho da pausa, e quem fala em se machucar recebe o CVV (188), em destaque e já aberto.
 - O reconhecimento é por palavras, dentro do seu servidor (`lib/sugestoes.js`). Nenhuma conversa vai para outro serviço.
 
 O login precisa ter acesso às configurações do painel para as regras aparecerem.
