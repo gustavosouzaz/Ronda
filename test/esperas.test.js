@@ -27,13 +27,13 @@ test('saque já decidido abre: como terminou, quem decidiu, e sem botão de apro
   const antes = c.p.escritas
   const r = await c.pedir(`/api/casas/casa/saque/${id}`, null, EU)
   assert.equal(r.status, 'pago')
-  assert.deepEqual([r.valor, r.fim, !!r.pix, !!r.conta], [202, { em: '2026-12-27T20:01:00Z', por: 'ana', motivo: '' }, true, true])
+  assert.deepEqual([r.valor, r.fim, !!r.pix, !!r.conta], [202, { em: '2026-12-27T20:01:00Z', por: 'ana', motivo: '', explica: '' }, true, true])
   assert.ok(r.decidir.motivo, 'não dá para decidir de novo')
   assert.doesNotMatch(JSON.stringify(r).replaceAll(id, ''), /00000000000|teste@example/)
   assert.equal((await c.pedir(`/api/casas/casa/saque/${id}/preparar`, {}, { ...EU, origin: c.url })).status, 404)
   assert.equal(c.p.escritas, antes, 'só leitura')
-  decidir(c, id, { status: 'recusado', pago_em: null, motivo: 'Chave PIX em nome de outra pessoa.' })
-  assert.deepEqual((await c.pedir(`/api/casas/casa/saque/${id}`, null, EU)).fim, { em: '2026-12-27T20:00:00Z', por: 'ana', motivo: 'Chave PIX em nome de outra pessoa.' })
+  decidir(c, id, { status: 'recusado', pago_em: null, motivo: 'Chave PIX em nome de outra pessoa.', explica: '' })
+  assert.deepEqual((await c.pedir(`/api/casas/casa/saque/${id}`, null, EU)).fim, { em: '2026-12-27T20:00:00Z', por: 'ana', motivo: 'Chave PIX em nome de outra pessoa.', explica: '' })
 })
 test('caminho estranho não chega ao painel, e quem acompanha por Pessoas só abre o que aparece para ele', async t => {
   const c = await pronto(t)
