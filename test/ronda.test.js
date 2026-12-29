@@ -851,7 +851,7 @@ test('ordem das centrais: cada aparelho tem a sua, central nova vai para o fim',
 })
 
 test('aprovado que falha depois no banco vira Falhou sozinho, só lendo o painel', async t => {
-  const c = await montar(t, { rotinaMs: 80 }); await c.pronto()
+  const c = await montar(t, { finsMs: 40 }); await c.pronto()
   const id = c.p.novoSaque('24.67')
   const outro = c.p.novoSaque('30.00')
   await ate(async () => (await c.pedir('/api/estado')).fila.length === 2)

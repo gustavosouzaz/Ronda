@@ -13,7 +13,7 @@ const { sugerir } = require('./lib/sugestoes')
 const { fichaDe } = require('./lib/ficha')
 const { riscosDe } = require('./lib/riscos')
 const { Entrada, novaChave, hash } = require('./lib/entrada')
-const { resumirSaque, ultimosDe } = require('./lib/saques')
+const { resumirSaque, explicarMotivo, ultimosDe } = require('./lib/saques')
 const { Livro, outroDia } = require('./lib/feitos')
 const { Decisor, conferir: conferirSaque } = require('./lib/decidir')
 const { limparMotivo, motivoVale, MOTIVO } = require('./lib/painel')
@@ -68,7 +68,7 @@ function versaoPublica() {
 const PREF_PADRAO = { ligado: true, tipos: { mensagem: true, saque: true, deposito: true } }
 const hora = ms => new Date(ms).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })
 
-function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [], enviarPush = webpush.sendNotification.bind(webpush), cookieSeguro = true, contato = 'mailto:ronda@example.com', rotinaMs = 60000, cobrarMs = 600000, lembreteMs = 3600000, quedaMs = 180000, numeroMs = 300, abertoMs = 6000, historicoMs = 7 * 86400000, paradoMs = PARADO_MS, detalhesPadrao = false, retentarMs, esperaAprovarMs, conta = null, vapid = null, travas = new Set(), aoInscrever = null, site = '', roda = null, esperaResponderMs, imagemLocal = false }) {
+function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [], enviarPush = webpush.sendNotification.bind(webpush), cookieSeguro = true, contato = 'mailto:ronda@example.com', rotinaMs = 60000, finsMs = 3000, cobrarMs = 600000, lembreteMs = 3600000, quedaMs = 180000, numeroMs = 300, abertoMs = 6000, historicoMs = 7 * 86400000, paradoMs = PARADO_MS, detalhesPadrao = false, retentarMs, esperaAprovarMs, conta = null, vapid = null, travas = new Set(), aoInscrever = null, site = '', roda = null, esperaResponderMs, imagemLocal = false }) {
   if (!senhaApp || senhaApp.length < 8) throw new Error('Defina Password (ou SENHA_APP) com pelo menos 8 caracteres.')
   if (!segredo || segredo.length < 24) throw new Error('Defina Secret-Key (ou SEGREDO) com pelo menos 24 caracteres aleatórios.')
   const cofre = new Cofre(pasta, segredo)
@@ -260,24 +260,66 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     if (d.recentes.some(x => x.casa === casa.id && x.item === r.item && x.em === r.em)) return
     d.recentes = [{ casa: casa.id, ...r }, ...d.recentes].sort((a, b) => b.em - a.em).slice(0, 100)
   }
-  // Saiu da fila: pergunta ao painel como terminou (pago, recusado...). Um por vez, e desiste se acumular.
+  // ---- como cada saque terminou, e por quê. Só lê ----
+  const SEM_FIM = x => !x.fim || x.fim === 'processando'
+  const olhado = new Map() // casa|item, ou casa|lista -> última resposta do painel. Diz se o Ronda acompanhava quando a mudança veio
+  const acompanhava = k => Date.now() - (olhado.get(k) || 0) < 180000
+  function mudarFim(x, fim, motivo, agora) {
+    const porque = fim === 'falhou' || fim === 'recusado' ? String(motivo || '').trim().slice(0, 300) : ''
+    if (x.fim === fim && (x.motivo || '') === porque) return
+    // Falhou depois de aprovado: conta de quando falhou, para aparecer em cima, e não de quando saiu da fila.
+    if (fim === 'falhou' && x.fim && x.fim !== 'falhou' && agora) x.em = Date.now()
+    x.fim = fim
+    if (porque) x.motivo = porque; else delete x.motivo
+    d.recentes.sort((a, b) => b.em - a.em)
+    cofre.salvar()
+  }
+  // Um por vez em cada casa, e desiste se acumular: a próxima volta pergunta de novo.
   const conferindo = {}
   function conferirFim(casa, v, item) {
-    const f = conferindo[casa.id] = conferindo[casa.id] || { quantos: 0, vez: Promise.resolve() }
-    if (f.quantos >= 10) return
-    f.quantos++
+    const f = conferindo[casa.id] = conferindo[casa.id] || { itens: new Set(), vez: Promise.resolve() }
+    if (f.itens.size >= 10 || f.itens.has(item)) return
+    f.itens.add(item)
+    const k = `${casa.id}|${item}`
     f.vez = f.vez.then(async () => {
       const r = await v.painel.pedir(`/api/admin/saques/${encodeURIComponent(item.slice(1))}`)
-      const fim = r.ok && resumirSaque(r.json)?.status
+      const s = r.ok && resumirSaque(r.json)
       const x = d.recentes.find(y => y.casa === casa.id && y.item === item)
-      if (fim && x && x.fim !== fim) { x.fim = fim; cofre.salvar() }
-    }).catch(() => {}).finally(() => { f.quantos-- })
+      if (s?.status && x) mudarFim(x, s.status, s.fim?.motivo, acompanhava(k))
+      if (s?.status) olhado.set(k, Date.now())
+    }).catch(() => {}).finally(() => { f.itens.delete(item) })
   }
-  // Aprovado ainda pode falhar no banco: pergunta de novo, uma vez por minuto, até ter um fim ou passar um dia. Só lê.
-  function reconferirFins() {
-    for (const x of d.recentes) {
-      const v = vigias[x.casa]
-      if (x.tipo === 's' && (!x.fim || x.fim === 'processando') && Date.now() - x.em < 86400000 && v?.painel && v.situacao === 'ok') conferirFim({ id: x.casa }, v, x.item)
+  // A lista do painel traz o que não passou pela fila daqui, e o que falhou depois de já constar como pago.
+  async function buscarFins(casa, v, status) {
+    const k = `${casa.id}|${status}`
+    const r = await v.painel.pedir(`/api/admin/financeiro?tipo=saques&status=${status}&porPagina=50&pagina=1`)
+    if (!r.ok || !Array.isArray(r.json?.itens) || vigias[casa.id] !== v) return
+    for (const s of r.json.itens) {
+      if (!s?.id || s.status !== status) continue
+      const item = `s${s.id}`
+      const x = d.recentes.find(y => y.casa === casa.id && y.item === item)
+      if (x) { mudarFim(x, status, s.motivo, acompanhava(k)); continue }
+      const em = Date.parse(s.decidido_em || s.created_at)
+      if (!(Date.now() - em < 86400000) || em < (d.recentesDesde || 0) || v.saques?.includes(String(s.id))) continue
+      guardarRecente(casa, { item, tipo: 's', quem: String(s.username || '').slice(0, 60), valor: Number(s.valor) || 0, desde: Date.parse(s.created_at) || em, em: Math.min(em, Date.now()) })
+      const novo = d.recentes.find(y => y.casa === casa.id && y.item === item)
+      if (novo) mudarFim(novo, status, s.motivo, false)
+    }
+    olhado.set(k, Date.now())
+  }
+  // O PIX costuma falhar segundos depois de aprovado: no começo pergunta a toda hora, depois vai espaçando, até um dia.
+  const pedidoEm = new Map()
+  const naHora = (k, cada) => { if (Date.now() - (pedidoEm.get(k) || 0) < cada) return false; pedidoEm.set(k, Date.now()); return true }
+  function acompanharFins() {
+    for (const casa of d.casas) {
+      const v = vigias[casa.id]
+      if (casa.entrada || !v?.painel || v.situacao !== 'ok' || !v.saques) continue // sem conexão, ou com os saques desligados
+      for (const x of d.recentes) {
+        const idade = Date.now() - x.em
+        if (x.casa === casa.id && x.tipo === 's' && SEM_FIM(x) && idade < 86400000 && naHora(`${casa.id}|${x.item}`, finsMs * (idade < 60000 ? 1 : idade < 900000 ? 4 : 20))) conferirFim(casa, v, x.item)
+      }
+      if (naHora(`${casa.id}|falhou`, finsMs * 3)) buscarFins(casa, v, 'falhou').catch(() => {})
+      if (naHora(`${casa.id}|recusado`, finsMs * 10)) buscarFins(casa, v, 'recusado').catch(() => {})
     }
   }
   // Primeira vez de uma central: traz os últimos pagos, para a lista não começar vazia.
@@ -293,7 +335,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     }
     cofre.salvar()
   }
-  const recentesDe = (p, pes) => { const ids = new Set(casasDe(pes).filter(c => !mudo(p, c)).map(c => c.id)); return d.recentes.filter(x => ids.has(x.casa)).slice(0, 40) }
+  const recentesDe = (p, pes) => { const ids = new Set(casasDe(pes).filter(c => !mudo(p, c)).map(c => c.id)); return d.recentes.filter(x => ids.has(x.casa)).slice(0, 40).map(x => x.motivo ? { ...x, explica: explicarMotivo(x.motivo) } : x) }
   const diaDe = ms => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
   function contar(casa, tipo, somas) {
     const hoje = diaDe(Date.now())
@@ -421,6 +463,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     d.recentes = d.recentes.filter(h => Date.now() - h.em < historicoMs)
     for (let i = d.aprovacoes.length - 1; i >= 0; i--) if (i >= 2000 || Date.now() - d.aprovacoes[i].em > MAX_DIAS * 86400000) d.aprovacoes.splice(i, 1)
     for (let i = d.respostas.length - 1; i >= 0; i--) if (Date.now() - d.respostas[i].em > MAX_DIAS * 86400000) d.respostas.splice(i, 1)
+    for (const m of [olhado, pedidoEm]) for (const [k, em] of m) if (Date.now() - em > 86400000) m.delete(k)
     for (const [k, x] of naConversa) if (Date.now() - x.em > LENDO_MS) naConversa.delete(k)
     for (const [k, x] of tocados) if (Date.now() - x.em > TOQUE_MS) tocados.delete(k)
     for (const [k, l] of enviados) if (!l.some(x => Date.now() - x.em < VOLTA_MS.s)) enviados.delete(k)
@@ -441,7 +484,6 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   const rotina = setInterval(() => {
     d.vivoEm = Date.now()
     limparAntigos()
-    reconferirFins()
     cobrarEspera()
     cuidarLivros(300000)
     cofre.salvar()
@@ -460,6 +502,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       mandar({ id: crypto.randomUUID(), titulo: `${casa.nome}: continua sem avisos`, texto: v.situacao === 'deslogado' ? `${v.motivo} Entre de novo.` : v.motivo, casa: casa.id }, a => prefDoAparelho(a).ligado && quer(a, { tipo: 'falha', casa: casa.id }))
     }
   }, rotinaMs)
+  const fins = setInterval(acompanharFins, finsMs)
 
   // ---- ícones: ficam na memória; falha é esquecida em 10 minutos ----
   const icones = {}
@@ -538,7 +581,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       // A chave de cada conta sai do SEGREDO e de um sorteio só dela: apagou a conta, a cópia que sobrar não abre mais.
       segredo: crypto.createHmac('sha256', segredo).update(`conta|${k.id}|${k.sorteio}`).digest('hex'), senhaApp: crypto.createHmac('sha256', segredo).update(`cookie|${k.id}|${k.sorteio}`).digest('hex'),
       pasta: path.join(pasta, 'contas', k.id), casasPadrao: casas, conta: k, vapid: d.vapid, travas, aoInscrever: endpoint => soUmaConta(endpoint, k.id), roda: aRoda,
-      intervaloMs, enviarPush, cookieSeguro, contato, rotinaMs, cobrarMs, lembreteMs, quedaMs, numeroMs, abertoMs, historicoMs, paradoMs, detalhesPadrao, retentarMs, esperaAprovarMs, esperaResponderMs, imagemLocal,
+      intervaloMs, enviarPush, cookieSeguro, contato, rotinaMs, finsMs, cobrarMs, lembreteMs, quedaMs, numeroMs, abertoMs, historicoMs, paradoMs, detalhesPadrao, retentarMs, esperaAprovarMs, esperaResponderMs, imagemLocal,
     })
     filhos.set(k.id, f)
     return f
@@ -794,6 +837,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     if (chave === 'POST /api/historico/limpar') {
       d.historico = []
       d.recentes = []
+      d.recentesDesde = Date.now() // o que falhou antes disso não volta para a lista
       cofre.gravar()
       cofre.copiar() // a cópia de segurança também esquece
       return responder(200, estado(id))
@@ -1281,7 +1325,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     // Para o dono saber se a conta está pronta para trabalhar. Só contagens: nem casa, nem cliente, nem mensagem.
     situacao: () => ({ conectadas: d.casas.filter(c => !c.entrada && d.sessoes[c.id] && vigias[c.id]?.situacao !== 'deslogado').length, avisos: d.aparelhos.some(a => prefDoAparelho(a).ligado), aprova: d.digitais.length > 0, falta: !!(conta && conta.trocar) }),
   }
-  servidor.encerrar = () => { filhos.forEach(f => f.encerrar()); clearInterval(rotina); clearTimeout(aquecer); acertos.forEach(x => clearTimeout(x.relogio)); d.vivoEm = Date.now(); Object.values(vigias).forEach(v => v.desligar()); cofre.gravar(); servidor.close() }
+  servidor.encerrar = () => { filhos.forEach(f => f.encerrar()); clearInterval(rotina); clearInterval(fins); clearTimeout(aquecer); acertos.forEach(x => clearTimeout(x.relogio)); d.vivoEm = Date.now(); Object.values(vigias).forEach(v => v.desligar()); cofre.gravar(); servidor.close() }
   return servidor
 }
 

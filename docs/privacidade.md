@@ -12,7 +12,7 @@ Este documento tem duas partes: o que o Ronda guarda e um modelo de política pa
 | Sessão das centrais | É a do navegador | Cifrada (AES-256-GCM) |
 | Avisos (nome do cliente, trecho da mensagem, valor) | No navegador, por 7 dias | Cifrados, por 7 dias |
 | Pendências mandadas por outros sistemas | Não se aplica | Cifradas, até serem resolvidas |
-| Fila de espera e últimos resolvidos | Não se aplica | Usuário, valor e horário, cifrados. Os resolvidos somem em 7 dias, ou com o botão de apagar o histórico |
+| Fila de espera e últimos resolvidos | Não se aplica | Usuário, valor, horário e o motivo da falha ou da recusa, cifrados. Os resolvidos somem em 7 dias, ou com o botão de apagar o histórico |
 | Detalhe do pedido (alertas, números do cliente, últimos lançamentos, pedidos anteriores) | Não se aplica | Lido do painel na hora e não guardado. O destino do pagamento aparece com o nome e o meio da chave escondido, só para quem entrou com o próprio login. CPF, telefone e chave inteiros nem chegam ao celular |
 | Cartão dos Amigos | Não se aplica | Nome, status e foto, cifrados, até você mudar ou a conta ser removida. A foto é reduzida no aparelho a 224 x 224, sem local nem data. As outras contas do servidor veem o cartão, se os seus avisos estão ligados e as centrais em comum |
 | Conversas abertas no app | Não se aplica | Lidas do painel na hora e não guardadas, nem o texto nem as imagens |
