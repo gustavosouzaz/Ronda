@@ -172,6 +172,8 @@ Um pedido tem uma resposta só, mesmo com duas contas ao mesmo tempo ou depois d
 
 **Só pelo painel, para tudo:** envio incerto, pedido já decidido ou painel com formato diferente do esperado.
 
+**Falhou ou foi recusado:** o motivo do painel aparece na própria linha, em **Últimos resolvidos**. Quando é a resposta crua do gateway, como "failed", o Ronda diz antes o que ela quer dizer. A falha aparece segundos depois de aprovar, vem na frente dos outros por 30 minutos e vale também para o que não passou pela fila e para o que o banco devolveu depois de pago.
+
 **Depois de decidido:** toque nele em **Últimos resolvidos**, ou no aviso, para ver como terminou, quando, quem decidiu e os números do cliente. Quem entra por **Pessoas** só abre os que aparecem na própria tela.
 
 **Quem decide:** só o dono da conta, com o próprio login no painel. Quem entra por **Pessoas** divide o acesso de outro e não decide.

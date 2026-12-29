@@ -515,12 +515,19 @@ function fotografar(caixa, juntos = []) {
     }
   }
 }
+const FALHA_MS = 30 * 60000
 const NOME_FIM = { pago: 'Pago', processando: 'Aprovado', recusado: 'Recusado', falhou: 'Falhou' }
+// Falhou ou foi recusado: o motivo vai na própria linha. Primeiro o que quer dizer, depois as palavras do painel.
+function porque(f) {
+  if (f.tipo !== 's' || !['falhou', 'recusado'].includes(f.fim)) return []
+  if (!f.motivo) return [el('small', { className: 'porque', textContent: 'O painel não informou o motivo.' })]
+  return [el('small', { className: 'porque' }, ...(f.explica ? [el('b', { textContent: f.explica }), el('span', { textContent: f.motivo })] : [f.motivo]))]
+}
 function linhaResolvida(f, c) {
   const fim = f.tipo === 's' ? NOME_FIM[f.fim] || 'Resolvido' : f.tipo === 'm' ? 'Respondida' : 'Resolvido'
-  const conteudo = [marcaDe(c), el('span', { className: 'info' }, el('strong', { textContent: c.nome }), el('small', {}, el('span', { className: f.tipo === 's' && f.fim === 'falhou' ? 'falhou' : '', textContent: fim }), ...[f.titulo || (f.valor && reais(f.valor)), f.quem].filter(Boolean).map(x => ` · ${x}`))), el('time', { textContent: espera(st.agora - f.em) })]
+  const conteudo = [marcaDe(c), el('span', { className: 'info' }, el('strong', { textContent: c.nome }), el('small', {}, el('span', { className: f.tipo === 's' && f.fim === 'falhou' ? 'falhou' : '', textContent: fim }), ...[f.titulo || (f.valor && reais(f.valor)), f.quem].filter(Boolean).map(x => ` · ${x}`)), ...porque(f)), el('time', { textContent: espera(st.agora - f.em) })]
   if (f.tipo === 'm' && podeResponder(c)) return el('button', { type: 'button', className: 'espera-linha jaFoi', onclick: () => abrirConversa(c, f.item.slice(1), f.quem) }, ...conteudo)
-  if (f.tipo === 's' && !c.entrada) return el('button', { type: 'button', className: 'espera-linha jaFoi', onclick: () => abrirSaque(f, c) }, ...conteudo)
+  if (f.tipo === 's' && !c.entrada) return el('button', { type: 'button', className: `espera-linha jaFoi${f.fim === 'falhou' ? ' ruim' : ''}`, onclick: () => abrirSaque(f, c) }, ...conteudo)
   return c.entrada ? el('div', { className: 'espera-linha jaFoi' }, ...conteudo)
     : el('a', { className: 'espera-linha jaFoi', href: `${c.origem}/admin/mensagens`, target: '_blank', rel: 'noopener noreferrer' }, ...conteudo)
 }
@@ -535,7 +542,9 @@ function desenharTempo() {
   const doTipo = f => !filtroFila || f.tipo === filtroFila
   // Quem mandou mensagem vem primeiro.
   const fila = [...todos.filter(f => doTipo(f) && f.tipo === 'm'), ...todos.filter(f => doTipo(f) && f.tipo !== 'm')]
-  const antes = jaForam.filter(doTipo)
+  // Falha recente não espera vaga: vai na frente dos outros resolvidos e tem lugar na primeira tela mesmo com a fila cheia.
+  const falhouAgora = f => f.tipo === 's' && f.fim === 'falhou' && st.agora - f.em < FALHA_MS
+  const antes = jaForam.filter(doTipo).sort((a, b) => falhouAgora(b) - falhouAgora(a))
   const assinatura = JSON.stringify([filtroFila, filtro, st.dia, dias, dias.qual === 'periodo' ? periodos.get(faixa().join('|'))?.versao : st.feitos, todos.map(f => [f, espera(st.agora - f.desde)]), jaForam.map(f => [f, espera(st.agora - f.em)]), st.eu.aprova, [...casas.values()].map(c => [c.nome, c.situacao])])
   if (assinatura === ultimoTempo) return
   ultimoTempo = assinatura
@@ -564,8 +573,9 @@ function desenharTempo() {
     const texto = (className, textContent) => ({ chave: className, dados: '', criar: () => el('p', { className, textContent }) })
     return [...x.map(f => linha(f, f.desde, linhaFila)), ...(resolvidos.length ? [texto('subtitulo', 'Últimos resolvidos'), ...resolvidos] : []), ...(x.length + resolvidos.length ? [] : [texto('vazia', 'O que for resolvido aparece aqui.')])]
   }
-  const cabem = fila.length > 4 ? 3 : Math.min(4, fila.length)
-  const sobra = Math.max(0, 3 - cabem)
+  const temFalha = antes.some(falhouAgora)
+  const cabem = Math.min(fila.length > 4 || temFalha ? 3 : 4, fila.length)
+  const sobra = Math.max(temFalha ? 1 : 0, 3 - cabem)
   $('#verFila').hidden = fila.length <= cabem && antes.length <= sobra
   $('.verConversas').hidden = ![...casas.values()].some(podeResponder)
   $('#verFila').textContent = fila.length ? `Ver todos (${fila.length})` : 'Ver mais'
@@ -617,11 +627,11 @@ function desenharTopoSaque(f, s) {
   $('#saqueQuem').textContent = [s?.quem || f.quem, f.vip && 'VIP', esperando && espera1 && `esperando há ${espera(st.agora - espera1).replace('agora', 'menos de 1 min')}`].filter(Boolean).join(' · ')
 }
 // Como terminou, para quem abre um saque já resolvido.
-const FIM_SAQUE = { pago: ['Pago', 'bom'], processando: ['Aprovado, indo para o banco', 'indo'], recusado: ['Recusado', 'ruim'], falhou: ['Não foi pago pelo banco', 'ruim'] }
+const FIM_SAQUE = { pago: ['Pago', 'bom'], processando: ['Aprovado, indo para o banco', 'indo'], recusado: ['Recusado', 'ruim'], falhou: ['Falhou: o PIX não foi pago', 'ruim'] }
 function comoTerminou(s) {
   if (!s.fim) return []
   const [nome, tom] = FIM_SAQUE[s.status] || [NOME_STATUS[s.status] || s.status || 'Resolvido', '']
-  return [el('div', { className: `terminou ${tom}` }, el('b', { textContent: nome }), el('small', { textContent: [quandoFoi(s.fim.em), s.fim.por && `por ${s.fim.por}`].filter(Boolean).join(' · ') }), ...(s.fim.motivo && s.status !== 'pago' ? [el('p', { textContent: s.fim.motivo })] : []))]
+  return [el('div', { className: `terminou ${tom}` }, el('b', { textContent: nome }), el('small', { textContent: [quandoFoi(s.fim.em), s.fim.por && `por ${s.fim.por}`].filter(Boolean).join(' · ') }), ...(s.status === 'falhou' || s.status === 'recusado' ? [...(s.fim.explica ? [el('p', { textContent: `${s.fim.explica}.` })] : []), el('p', { className: s.fim.explica ? 'original' : '', textContent: s.fim.motivo || 'O painel não informou o motivo.' })] : []))]
 }
 // O que não se aprova por aqui diz por quê, mas ainda pode ser recusado. Já decidido, só o painel.
 function mostrarDecidir(s, aoTocar) {
