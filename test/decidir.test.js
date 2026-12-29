@@ -5,6 +5,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const crypto = require('node:crypto')
 const { conferir, centavos } = require('../lib/decidir')
+const { resumirSaque } = require('../lib/saques')
 const { Painel } = require('../lib/painel')
 const { painelFalso } = require('./painel-falso')
 const { aparelhoFalso } = require('./aparelho-falso')
@@ -99,6 +100,13 @@ test('risco sério só aprova pelo painel; campo que sumiu do painel bloqueia tu
   for (const s of [undefined, null, {}, 'x']) assert.ok(conferir({ ...p.fichas[id], sinais: s }, id).motivo)
   const comum = ver('50', { saque: { revisao_motivo: 'Chave sem conferência' }, sinais: [{ chave: 'sem_jogo', texto: 'Nunca jogou no cassino', tom: 'grave' }] })
   assert.deepEqual([comum.motivo, comum.avisos.map(x => x.texto)], [undefined, ['Nunca jogou no cassino', 'Chave sem conferência']])
+  // O painel repete o motivo da análise dentro de um sinal: aparece uma vez, e inteiro, por mais comprido que seja.
+  const longo = 'Chave PIX sem conferência de titular (o gateway não consulta o dono da chave); Risco: pontuação 50 (a partir de 50, todo saque é manual); Apostou com freebet nos últimos 7 dias: saque sempre manual'
+  const caso = { saque: { revisao_motivo: `${longo} ` }, sinais: [{ chave: 'analise', texto: `Em análise: ${longo}`, tom: 'atencao' }] }
+  assert.deepEqual(ver('50', caso).avisos.map(x => x.texto), [`Em análise: ${longo}`])
+  const naFila = resumirSaque({ ...p.fichas[id], saque: { ...p.fichas[id].saque, ...caso.saque }, sinais: caso.sinais })
+  assert.deepEqual([naFila.revisao, naFila.sinais.map(x => x.texto)], ['', [`Em análise: ${longo}`]])
+  assert.equal(resumirSaque({ ...p.fichas[id], saque: { ...p.fichas[id].saque, ...caso.saque }, sinais: [] }).revisao, longo)
 })
 
 test('sem nada para ativar: mostra o saque, mas só envia com aparelho cadastrado, e cadastrar pede a senha', async t => {

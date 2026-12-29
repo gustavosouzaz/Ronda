@@ -646,7 +646,7 @@ function mostrarDecidir(s, aoTocar) {
 }
 $('#janelaSaque').addEventListener('close', () => { saqueAberto = ''; $('#saqueCorpo').replaceChildren() })
 const GRAVIDADE = { ruim: 0, atencao: 1, '': 2, bom: 3 }
-const sinaisDe = s => [...(s.terceiro ? [{ texto: 'A chave PIX é de outra pessoa.', tom: 'ruim' }] : []), ...(s.revisao && !s.sinais.some(x => x.texto.includes(s.revisao)) ? [{ texto: s.revisao, tom: 'atencao' }] : []), ...s.sinais].sort((a, b) => GRAVIDADE[TOM(a.tom)] - GRAVIDADE[TOM(b.tom)])
+const sinaisDe = s => [...(s.terceiro ? [{ texto: 'A chave PIX é de outra pessoa.', tom: 'ruim' }] : []), ...(s.revisao ? [{ texto: s.revisao, tom: 'atencao' }] : []), ...s.sinais].sort((a, b) => GRAVIDADE[TOM(a.tom)] - GRAVIDADE[TOM(b.tom)])
 function detalheSaque(s) {
   const sinais = sinaisDe(s)
   return [
