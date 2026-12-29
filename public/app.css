@@ -273,6 +273,7 @@ textarea{width:100%;margin-top:12px;padding:14px 18px;border:0;border-radius:18p
 #aprovarAbrir{margin-top:12px}
 #janelaAprovar [data-etapa]{display:none}
 #janelaAprovar[data-em=conferindo] [data-etapa~=conferindo],#janelaAprovar[data-em=bloqueado] [data-etapa~=bloqueado],#janelaAprovar[data-em=senha] [data-etapa~=senha],#janelaAprovar[data-em=cadastrar] [data-etapa~=cadastrar],#janelaAprovar[data-em=pedido] [data-etapa~=pedido],#janelaAprovar[data-em=recusar] [data-etapa~=recusar],#janelaAprovar[data-em=fim] [data-etapa~=fim]{display:block}
+#janelaAprovar[data-em=pedido] .abas{display:grid} /* a regra de cima deixaria uma aba embaixo da outra */
 #janelaAprovar[data-em=fim] #aprovarTopo{display:none}
 [hidden]{display:none!important}
 /* relatório */
