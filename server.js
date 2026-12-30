@@ -18,7 +18,9 @@ const { Livro, outroDia } = require('./lib/feitos')
 const { Decisor, conferir: conferirSaque } = require('./lib/decidir')
 const { limparMotivo, motivoVale, MOTIVO } = require('./lib/painel')
 const { Conversador, listarConversas } = require('./lib/conversas')
-const { buscarImagem, redeInterna } = require('./lib/imagem')
+const { buscarImagem, levarImagem, redeInterna } = require('./lib/imagem')
+const { Suporte } = require('./lib/tickets')
+const { apostasDe, Analista } = require('./lib/apostas')
 const { PADRAO: PRONTAS_PADRAO, GRUPOS: PRONTAS_GRUPOS, NA_BARRA, MAXIMO: PRONTAS_MAX, lerProntas, atualizarProntas, novasPara } = require('./lib/prontas')
 const digital = require('./lib/digital')
 const marca = require('./lib/marca')
@@ -27,7 +29,7 @@ const { DONO, NINGUEM, SENHA_MIN, PARADO_MS, resumo, iguais, senhaNova, cifrarSe
 
 const TIPOS = ['mensagem', 'saque', 'deposito']
 const ESTATICOS = {
-  '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/conversa.js': ['conversa.js', 'text/javascript; charset=utf-8'], '/app.css': ['app.css', 'text/css; charset=utf-8'],
+  '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/conversa.js': ['conversa.js', 'text/javascript; charset=utf-8'], '/suporte.js': ['suporte.js', 'text/javascript; charset=utf-8'], '/app.css': ['app.css', 'text/css; charset=utf-8'],
   '/tema.js': ['tema.js', 'text/javascript; charset=utf-8'], '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'],
   '/icone.svg': ['icone.svg', 'image/svg+xml'], '/fonte.woff2': ['fonte.woff2', 'font/woff2'],
   '/selo.png': ['selo.png', 'image/png'], '/icone-180.png': ['icone-180.png', 'image/png'], '/icone-192.png': ['icone-192.png', 'image/png'], '/icone-512.png': ['icone-512.png', 'image/png'],
@@ -91,6 +93,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   d.aprovacoes = d.aprovacoes || [] // saques decididos por aqui: quem, quanto, quando, por que e como terminou
   d.digitais = d.digitais || []
   d.respostas = d.respostas || [] // mensagens enviadas por aqui: quando, por qual aparelho e se chegaram. O texto não fica
+  d.tickets = d.tickets || [] // tickets abertos por aqui: número e conversa. O texto e as imagens não ficam
   d.perfil = d.perfil || {} // como os amigos me veem: nome, foto e status
   cofre.gravar()
   // Quem manda aqui: o dono do servidor, ou a pessoa da conta. Os dados das contas ficam em outra pasta, nunca neste arquivo.
@@ -463,6 +466,7 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
     d.recentes = d.recentes.filter(h => Date.now() - h.em < historicoMs)
     for (let i = d.aprovacoes.length - 1; i >= 0; i--) if (i >= 2000 || Date.now() - d.aprovacoes[i].em > MAX_DIAS * 86400000) d.aprovacoes.splice(i, 1)
     for (let i = d.respostas.length - 1; i >= 0; i--) if (Date.now() - d.respostas[i].em > MAX_DIAS * 86400000) d.respostas.splice(i, 1)
+    for (let i = d.tickets.length - 1; i >= 0; i--) if (Date.now() - d.tickets[i].em > MAX_DIAS * 86400000) d.tickets.splice(i, 1)
     for (const m of [olhado, pedidoEm]) for (const [k, em] of m) if (Date.now() - em > 86400000) m.delete(k)
     for (const [k, x] of naConversa) if (Date.now() - x.em > LENDO_MS) naConversa.delete(k)
     for (const [k, x] of tocados) if (Date.now() - x.em > TOQUE_MS) tocados.delete(k)
@@ -630,6 +634,9 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
   const decisor = new Decisor({ registros: d.aprovacoes, gravar: () => cofre.gravar(), travas, esperaMs: esperaAprovarMs })
   // ---- conversas: tudo que lê e responde está em lib/conversas.js ----
   const conversador = new Conversador({ registros: d.respostas, gravar: () => cofre.gravar(), travas, esperaMs: esperaResponderMs })
+  // ---- suporte e apostas: tudo está em lib/tickets.js e lib/apostas.js ----
+  const suporte = new Suporte({ registros: d.tickets, gravar: () => cofre.gravar(), travas, conversador, buscarImagem: url => buscarImagem(url, { local: imagemLocal }), levarImagem: (url, permissao, i) => levarImagem(url, permissao, i, { local: imagemLocal }), esperaMs: esperaResponderMs })
+  const analista = new Analista({ travas })
   const regras = new Regras()
   const imagens = new Map() // central/conversa/mensagem/posição -> endereço. Só do que foi aberto, e só na memória
   // Guarda o endereço das imagens e devolve só o que a tela precisa.
@@ -1180,8 +1187,34 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
       res.writeHead(200, { 'content-type': i.tipo, 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; sandbox", 'cross-origin-resource-policy': 'same-origin', 'content-disposition': 'inline' })
       return res.end(i.corpo)
     }
-    const mc = /^(GET|POST) \/api\/casas\/(\w+)\/conversa\/(\d{1,15})(\/enviar|\/resolver|\/reabrir|\/sugestao|\/ficha|\/riscos)?$/.exec(chave)
-    if (mc && (mc[1] === 'POST') === /^\/(enviar|resolver|reabrir)$/.test(mc[4] || '')) {
+    // Apostas de um cliente e a análise de um bilhete. O cliente sai da conversa ou do saque, nunca do aparelho.
+    const mb = /^(GET|POST) \/api\/casas\/(\w+)\/(conversa|saque)\/([\w-]{1,64})\/apostas(?:\/([\w-]{1,64})\/ia)?$/.exec(chave)
+    if (mb && (mb[1] === 'GET' || mb[5])) {
+      if (eu !== dono) return responder(403, { erro: 'Você não vê as apostas aqui.' })
+      if (!id) return responder(400, { erro: 'Feche e abra o Ronda.' })
+      const dona = d.casas.find(c => c.id === mb[2] && !c.entrada)
+      const daConversa = mb[3] === 'conversa'
+      if (!dona || !(daConversa ? /^\d{1,15}$/ : UUID).test(mb[4])) return responder(404, { erro: 'Não encontrado.' })
+      if (daConversa && !tiposDe(prefDe(id), dona, false).mensagem) return responder(403, { erro: 'Mensagens desligadas nesta casa.' })
+      const { painel, situacao } = vigias[dona.id]
+      if (situacao === 'deslogado') return responder(409, { erro: `Entre de novo em ${dona.nome} para ver as apostas.` })
+      const x = await (daConversa ? conversador.abrir(painel, mb[4]) : painel.pedir(`/api/admin/saques/${mb[4]}`))
+      const pessoa = daConversa ? x.pessoa?.id : x.ok && x.json?.saque?.user_id
+      if (!pessoa) return responder(502, { erro: 'O painel não mostrou as apostas deste cliente.' })
+      if (mb[1] === 'POST') {
+        const r = await analista.pedir(painel, pessoa, mb[5], b.visto)
+        return r.motivo ? responder(409, { erro: r.motivo }) : responder(200, { ia: r.ia })
+      }
+      if (mb[5]) {
+        const ia = await analista.dele(painel, pessoa, mb[5]) && await analista.ver(painel, mb[5])
+        return ia ? responder(200, { ia }) : responder(502, { erro: 'O painel não mostrou a análise desta aposta.' })
+      }
+      const q = new URL(req.url, 'http://x').searchParams
+      const a = await apostasDe(painel, pessoa, { filtro: q.get('filtro') || '', pagina: Math.min(100, Math.max(1, Math.floor(Number(q.get('pagina'))) || 1)) })
+      return a ? responder(200, { apostas: a }) : responder(502, { erro: 'O painel não mostrou as apostas deste cliente.' })
+    }
+    const mc = /^(GET|POST) \/api\/casas\/(\w+)\/conversa\/(\d{1,15})(\/enviar|\/resolver|\/reabrir|\/sugestao|\/ficha|\/riscos|\/ticket)?$/.exec(chave)
+    if (mc && (mc[4] === '/ticket' || (mc[1] === 'POST') === /^\/(enviar|resolver|reabrir)$/.test(mc[4] || ''))) {
       if (!id) return responder(400, { erro: 'Feche e abra o Ronda.' }) // outro site não consegue abrir conversa por aqui: não manda este cabeçalho
       const dona = d.casas.find(c => c.id === mc[2] && !c.entrada)
       if (!dona) return responder(404, { erro: 'Não encontrado.' })
@@ -1204,10 +1237,15 @@ function criar({ senhaApp, segredo, pasta, intervaloMs = 2000, casasPadrao = [],
           const f = await riscosDe(v.painel, x.pessoa.id)
           return f ? responder(200, { riscos: f }) : responder(502, { erro: 'O painel não mostrou as restrições deste cliente.' })
         }
+        if (mc[4] === '/ticket') return responder(200, { ticket: await suporte.preparar({ casa: dona, painel: v.painel, conversa: x.conversa, pessoa: x.pessoa }) })
         naConversa.set(id, { qual: `${dona.id}.m${mc[3]}`, em: Date.now() })
         if (enviados.has(id)) enviados.set(id, enviados.get(id).filter(y => y.chave !== `${dona.id}.m${mc[3]}`)) // já está vendo
         if (!antes) v.leu(x.conversa)
         return responder(200, mostrarConversa(dona, x))
+      }
+      if (mc[4] === '/ticket') {
+        const x = await suporte.abrir({ casa: dona, painel: v.painel, id: mc[3], marca: b.marca, chave: b.chave, titulo: b.titulo, categoria: b.categoria, prioridade: b.prioridade, texto: b.texto, imagens: b.imagens, vista: k => imagens.get(`${dona.id}/${mc[3]}/${k}`), mesmoAssim: b.mesmoAssim, aparelho: pedinte.sessao.nome })
+        return x.motivo ? responder(409, { erro: x.motivo, indo: x.indo, jaTem: x.jaTem }) : responder(200, x)
       }
       const comum = { casa: dona, painel: v.painel, id: mc[3], marca: b.marca, visto: b.visto, aparelho: pedinte.sessao.nome }
       const x = await (mc[4] === '/enviar' ? conversador.enviar({ ...comum, texto: b.texto, chave: b.chave }) : conversador.situar({ ...comum, fechar: mc[4] === '/resolver' }))

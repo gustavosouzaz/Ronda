@@ -189,6 +189,7 @@ Toque numa mensagem da fila de espera, ou no aviso que chegou, e a conversa abre
 - **Dois riscos apagados:** enviada. **Dois riscos verdes:** o cliente viu, com o horário.
 - **Dados**, ao lado das mensagens prontas, abre os números do cliente, o destino do último pedido, os pedidos e os lançamentos, sem sair da conversa. O que estava escrito continua lá.
 - **Restrições e abusos** é a segunda aba dos dados, do detalhe do pedido e da tela de decidir. Mostra o que o painel tem sobre o cliente: bloqueio e motivo, pontos de risco e sinais, restrições em vigor e antigas, contas ligadas e anotações da equipe. O número no nome da aba conta bloqueio, pausa, restrições e sinais fortes ou médios; sinal fraco, como IP repetido, só aparece dentro. É só consulta: aplicar ou tirar uma restrição é pelo painel.
+- **Histórico do cliente** é a terceira aba, nas mesmas telas. Só busca quando você toca nela: o resumo, os filtros e cada registro com os detalhes, como no painel. Em cada um dá para ver a **análise com a IA do painel**, se já existir. Pedir uma nova tem custo para a central, então são dois toques, com o valor médio e o uso da hora na tela. O Ronda nunca pede sozinho nem repete.
 - **Tocar na notificação** abre direto na conversa, ou nos detalhes do pedido. O iPhone nem sempre diz ao app qual aviso foi tocado; nesse caso o Ronda abre o único que sumiu da tela de notificações, na última hora para pedidos e nos últimos 15 minutos para mensagens. Se sumiram vários de uma vez, não abre nenhum.
 - **Segundo aviso:** quem espera há mais de 10 minutos toca de novo, uma vez, com outro texto. Vale para mensagens e pedidos, e segue os mesmos ajustes de cada tipo. Se vários passam do tempo juntos, chega um aviso só.
 - **O que você escreveu e não enviou** fica por 20 minutos, mesmo que o celular feche o app.
@@ -229,6 +230,16 @@ O que o Ronda confere antes de enviar:
 Envio em massa não existe no Ronda: fica bloqueado no código (`lib/painel.js`), junto com qualquer outra ação do painel. Começar conversa com quem nunca escreveu e enviar imagem são só pelo painel.
 
 Quem responde é a conta com login próprio na central, porque o painel mostra o nome dela para a equipe.
+
+### Novo ticket no suporte
+
+O botão de ticket, no alto da conversa, abre um pedido no suporte da plataforma, em seu nome.
+
+1. Escolha o assunto. O texto já vem com usuário, nome, telefone do cadastro e, na troca de número, com o que o suporte pede para conferir. O que o painel não mostrou fica em branco, e em branco não deixa seguir.
+2. Marque até 3 imagens que o cliente mandou na conversa.
+3. Confira numa segunda tela exatamente o que vai sair, e só então abra.
+
+Antes de abrir, o Ronda relê a conversa, confere a pessoa e avisa se ela já tem ticket aberto. Se uma imagem não for, nada é aberto. Cada confirmação abre um ticket só; se o painel não confirmar, ele avisa e não repete. Responder ou encerrar um ticket continua pelo painel.
 
 ## Relatório
 

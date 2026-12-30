@@ -962,7 +962,7 @@ test('arquivos do app: compactados, sem baixar de novo o que não mudou, e iguai
   const http = require('node:http')
   const zlib = require('node:zlib')
   const pegar = (rota, headers = {}) => new Promise(ok => http.get(c.url + rota, { headers }, async r => { const p = []; for await (const x of r) p.push(x); ok({ status: r.statusCode, h: r.headers, corpo: Buffer.concat(p) }) }))
-  for (const rota of ['/', '/app.js', '/conversa.js', '/app.css', '/sw.js', '/icone.svg']) {
+  for (const rota of ['/', '/app.js', '/conversa.js', '/suporte.js', '/app.css', '/sw.js', '/icone.svg']) {
     const puro = await pegar(rota)
     const br = await pegar(rota, { 'accept-encoding': 'gzip, br' })
     const gz = await pegar(rota, { 'accept-encoding': 'gzip' })

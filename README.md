@@ -131,6 +131,8 @@ lib/sugestoes.js     resposta sugerida: entende a pergunta e busca o dado no pai
 lib/regras.js        regras de cada central, lidas do painel na hora
 lib/ficha.js         dados do cliente para ver sem sair da conversa (só leitura)
 lib/riscos.js        restrições, sinais e contas ligadas do cliente (só leitura)
+lib/tickets.js       novo ticket no suporte da plataforma: confere a pessoa, avisa repetido e abre uma vez só
+lib/apostas.js       histórico do cliente e a análise com a IA do painel, só com confirmação
 lib/fala.js          quantas mensagens esperam resposta e o começo da última, só na memória
 lib/digital.js       desbloqueio do aparelho (WebAuthn), conferido no servidor
 lib/saques.js        detalhe de um pedido e os últimos do mesmo cliente (só leitura)
@@ -147,7 +149,7 @@ docs/                guias e prints
 
 ## Segurança
 
-- **Só leitura:** o Ronda só pede listas aos painéis. Nunca abre conversa (isso marcaria como lida) nem altera nada. A única exceção é responder um pedido, no app com servidor, quando a pessoa toca e confirma.
+- **Só leitura:** o Ronda só pede listas aos painéis. Nunca abre conversa sozinho (isso marcaria como lida) nem altera nada. As exceções existem só no app com servidor e só quando a pessoa toca: responder um pedido, responder ou resolver uma conversa, abrir um ticket no suporte e pedir uma análise.
 - **Responder pedidos:** a conexão com o painel barra tudo o que não seja leitura, login ou a resposta a um pedido específico. Cada envio exige o desbloqueio do aparelho, conferido no servidor, é registrado antes de sair e nunca se repete. Como funciona: [docs/servidor.md](docs/servidor.md#responder-pedidos).
 - **Histórico de avisos:** cifrado no servidor e apagado depois de 7 dias. Detalhes e modelo de política em [docs/privacidade.md](docs/privacidade.md).
 - **Senha do painel:** a extensão nunca vê; o servidor usa só durante o login e guarda a sessão cifrada com AES-256-GCM.
