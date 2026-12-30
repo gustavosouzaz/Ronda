@@ -62,6 +62,8 @@
   <symbol id="i-reticencias" viewBox="0 0 24 24"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="3.4"/></symbol>
   <symbol id="i-ideia" viewBox="0 0 24 24"><path d="M11 4l1.700 4.800 4.800 1.700-4.800 1.700L11 17l-1.700-4.800-4.800-1.700 4.800-1.700ZM18 15.500l.8 2.200 2.200.8-2.200.8-.8 2.200-.8-2.200-2.200-.8 2.200-.8Z"/></symbol>
   <symbol id="i-alfinete" viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3.500 3.500h-11L10 10ZM12 13.500V20"/></symbol>
+  <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M5.500 6h13A1.500 1.500 0 0 1 20 7.500v2.200a2.300 2.300 0 0 0 0 4.600v2.200a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 16.500v-2.200a2.300 2.300 0 0 0 0-4.600V7.500A1.500 1.500 0 0 1 5.500 6ZM14 6.300v1.400M14 11.300v1.400M14 16.300v1.400"/></symbol>
+  <symbol id="i-lupa" viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6"/><path d="m15 15 5 5"/></symbol>
   <symbol id="i-voltar" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></symbol>
   <symbol id="i-recarregar" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-3-5.7M12.5 3l4 3.2-3.6 3.6"/></symbol>
   <symbol id="i-abas" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="3"/><path d="M15.500 5.500V5a1.500 1.500 0 0 0-1.500-1.500H5A1.500 1.500 0 0 0 3.500 5v9A1.500 1.500 0 0 0 5 15.500h.5"/></symbol>
@@ -424,9 +426,14 @@
   <button id="conversasMais" type="button" class="secundario" hidden>Ver mais</button>
 </dialog>
 
-<dialog id="janelaConversa" class="alta" aria-labelledby="conversaQuem">
-  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
-  <div class="quem"><span id="conversaIcone"></span><div><h2 id="conversaQuem" tabindex="-1" autofocus></h2><div class="linhaCasa"><p id="conversaCasa"></p><button id="situar" type="button" hidden></button></div></div></div>
+<dialog id="janelaConversa" class="alta cheia" aria-labelledby="conversaQuem">
+  <header id="conversaTopo">
+    <button type="button" class="fechar" aria-label="Voltar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-voltar"/></svg></button>
+    <span id="conversaIcone"></span>
+    <div><h2 id="conversaQuem" tabindex="-1" autofocus></h2><p id="conversaCasa"></p></div>
+    <button id="novoTicket" type="button" class="redondo" aria-label="Novo ticket no suporte" title="Novo ticket no suporte" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ticket"/></svg></button>
+    <button id="situar" type="button" class="redondo" hidden></button>
+  </header>
   <div id="falas" class="rolo" role="log" aria-label="Mensagens" tabindex="0"></div>
   <div id="conversaPe">
     <button id="falaNova" type="button" hidden>Mensagem nova</button>
@@ -444,9 +451,44 @@
 <dialog id="janelaFicha" aria-labelledby="fichaQuem">
   <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
   <div class="quem"><span id="fichaIcone"></span><div><p id="fichaCasa"></p><h2 id="fichaQuem" tabindex="-1" autofocus></h2></div></div>
-  <div class="abas" role="tablist" hidden><i></i><button type="button" role="tab" data-qual="dados" aria-selected="true">Dados</button><button type="button" role="tab" data-qual="riscos" aria-selected="false" tabindex="-1">Restrições e abusos<em hidden></em></button></div>
+  <div class="abas" role="tablist" hidden><i></i><button type="button" role="tab" data-qual="dados" aria-selected="true">Dados</button><button type="button" role="tab" data-qual="riscos" aria-label="Restrições e abusos" aria-selected="false" tabindex="-1">Restrições<em hidden></em></button><button type="button" role="tab" data-qual="apostas" aria-label="Apostas esportivas" aria-selected="false" tabindex="-1">Apostas</button></div>
   <div id="fichaCorpo" data-de="dados" role="tabpanel" aria-live="polite"></div>
   <div class="riscos" role="tabpanel"></div>
+  <div class="apostas" role="tabpanel"></div>
+</dialog>
+
+<dialog id="janelaTicket" class="alta" aria-labelledby="ticketTitulo" data-passo="escrever">
+  <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+  <div class="quem"><span id="ticketIcone"></span><div><p id="ticketCasa"></p><h2 id="ticketTitulo" tabindex="-1" autofocus>Novo ticket</h2></div></div>
+  <form id="formTicket" class="passo" data-passo="escrever" novalidate>
+    <div id="ticketAbertos"></div>
+    <h3 id="t-tipo">Sobre o quê</h3>
+    <div id="ticketTipos" class="fichas" role="group" aria-labelledby="t-tipo"></div>
+    <label for="ticketAssunto">Assunto</label>
+    <input id="ticketAssunto" maxlength="160" autocomplete="off" enterkeyhint="next">
+    <label for="ticketTexto">O que aconteceu</label>
+    <textarea id="ticketTexto" rows="7" maxlength="5000"></textarea>
+    <h3 id="t-fotos">Imagens da conversa</h3>
+    <p id="ticketFotosNota" class="nota aEsquerda"></p>
+    <div id="ticketFotos" role="group" aria-labelledby="t-fotos"></div>
+    <div class="linha"><label for="ticketCategoria">Categoria</label><select id="ticketCategoria"></select></div>
+    <div class="linha"><label for="ticketPrioridade">Prioridade</label><select id="ticketPrioridade"></select></div>
+    <p class="erro" role="alert"></p>
+    <button class="principal">Conferir</button>
+  </form>
+  <div class="passo" data-passo="conferir">
+    <div id="ticketPapel"></div>
+    <p class="erro" role="alert"></p>
+    <button id="ticketAbrir" type="button" class="principal"></button>
+    <button id="ticketVoltar" type="button" class="texto">Mudar alguma coisa</button>
+  </div>
+  <div id="ticketFim" class="passo" data-passo="fim">
+    <span class="selo" aria-hidden="true"><svg viewBox="0 0 24 24"><use/></svg></span>
+    <h2 tabindex="-1"></h2>
+    <p role="status"></p>
+    <button type="button" class="principal">Pronto</button>
+    <a class="texto" target="_blank" rel="noopener noreferrer">Ver no painel</a>
+  </div>
 </dialog>
 
 <dialog id="janelaImagem" aria-label="Imagem do cliente">
@@ -493,9 +535,10 @@
   <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fechar"/></svg></button>
   <div class="quem"><span id="saqueIcone"></span><div><p id="saqueCasa"></p><h2 id="saqueValor" tabindex="-1" autofocus></h2></div></div>
   <p id="saqueQuem" class="nota aEsquerda"></p>
-  <div class="abas" role="tablist" hidden><i></i><button type="button" role="tab" data-qual="dados" aria-selected="true">Saque</button><button type="button" role="tab" data-qual="riscos" aria-selected="false" tabindex="-1">Restrições e abusos<em hidden></em></button></div>
+  <div class="abas" role="tablist" hidden><i></i><button type="button" role="tab" data-qual="dados" aria-selected="true">Saque</button><button type="button" role="tab" data-qual="riscos" aria-label="Restrições e abusos" aria-selected="false" tabindex="-1">Restrições<em hidden></em></button><button type="button" role="tab" data-qual="apostas" aria-label="Apostas esportivas" aria-selected="false" tabindex="-1">Apostas</button></div>
   <div id="saqueCorpo" data-de="dados" role="tabpanel" aria-live="polite"></div>
   <div class="riscos" role="tabpanel"></div>
+  <div class="apostas" role="tabpanel"></div>
   <p id="saqueBloqueio" role="status" hidden></p>
   <div id="saqueDecidir" class="dupla" hidden><button id="saqueRecusar" type="button" class="secundario perigo">Recusar</button><button id="saqueAprovar" type="button" class="principal">Aprovar</button></div>
   <a id="saqueAbrir" class="principal" target="_blank" rel="noopener noreferrer">Abrir no painel</a>
@@ -524,8 +567,9 @@
     <p class="erro" role="alert"></p>
     <button id="digitalCriar" type="button" class="principal"></button>
   </div>
-  <div class="abas" data-etapa="pedido" role="tablist" hidden><i></i><button type="button" role="tab" data-qual="dados" aria-selected="true">Saque</button><button type="button" role="tab" data-qual="riscos" aria-selected="false" tabindex="-1">Restrições e abusos<em hidden></em></button></div>
+  <div class="abas" data-etapa="pedido" role="tablist" hidden><i></i><button type="button" role="tab" data-qual="dados" aria-selected="true">Saque</button><button type="button" role="tab" data-qual="riscos" aria-label="Restrições e abusos" aria-selected="false" tabindex="-1">Restrições<em hidden></em></button><button type="button" role="tab" data-qual="apostas" aria-label="Apostas esportivas" aria-selected="false" tabindex="-1">Apostas</button></div>
   <div class="riscos" data-etapa="pedido" role="tabpanel"></div>
+  <div class="apostas" data-etapa="pedido" role="tabpanel"></div>
   <div id="aprovarAlertas" class="sinais" data-etapa="pedido" data-de="dados"></div>
   <div id="decidirConta" data-etapa="pedido" data-de="dados"></div>
   <div id="decidirDia" data-etapa="pedido recusar" data-de="dados"></div>
@@ -623,5 +667,6 @@
 <div id="recado" role="status" popover="manual"></div>
 <script src="/app.js"></script>
 <script src="/conversa.js"></script>
+<script src="/suporte.js"></script>
 </body>
 </html>

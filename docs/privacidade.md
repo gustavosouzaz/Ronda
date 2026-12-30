@@ -23,6 +23,8 @@ Este documento tem duas partes: o que o Ronda guarda e um modelo de política pa
 | Texto escrito e não enviado | Não se aplica | Só no seu aparelho, por até 20 minutos. Some ao enviar, ao apagar ou ao sair da conta |
 | Dados do cliente, abertos na conversa | Não se aplica | Lidos do painel na hora e não guardados. A chave de pagamento aparece com o meio escondido |
 | Restrições e abusos do cliente | Não se aplica | Lidos do painel na hora e não guardados. Das contas ligadas vai o usuário e o que têm em comum (aparelho, CPF, IP), nunca o número ou o código. Só para quem entrou com o próprio login |
+| Histórico do cliente e análise com a IA do painel | Não se aplica | Lidos do painel na hora e não guardados. A análise roda no painel; o Ronda não manda dado de cliente para nenhum outro serviço de IA. Só para quem entrou com o próprio login |
+| Tickets abertos pelo Ronda | Não se aplica | Número do ticket e da conversa, aparelho, horário e resultado, cifrados, por 92 dias. O texto e as imagens passam direto para o suporte da plataforma e não ficam no servidor. O que está sendo escrito fica só no aparelho, por até 20 minutos |
 | Mensagens prontas | Não se aplica | O texto que você criou, cifrado, até você remover |
 | Pedidos decididos pelo Ronda | Não se aplica | Casa, usuário, valor, motivo da recusa, aparelho, horário e resultado, cifrados, por 92 dias. Não saem com o histórico: são o registro de quem decidiu |
 | Face ID ou digital | Não se aplica | O rosto e a digital nunca saem do aparelho. Fica só uma chave pública, cifrada |

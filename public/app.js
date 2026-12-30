@@ -715,6 +715,7 @@ $('#verFila').onclick = () => $('#janelaFila').showModal()
 let riscosVistos = { rota: '', em: 0, indo: null } // do detalhe para a decisão é o mesmo saque: não pergunta duas vezes
 function abrirAbas(j, rota) {
   const [abas, corpo] = [j.querySelector('.abas'), j.querySelector('.riscos')]
+  esvaziarApostas(j)
   j.dataset.aba = 'dados'
   j.dataset.riscos = rota || ''
   abas.hidden = !rota
@@ -743,18 +744,21 @@ function selarAba(j, resumo) {
   selo.className = resumo?.tom || ''
   selo.textContent = resumo?.quantos || ''
 }
+const ABAS = ['dados', 'riscos', 'apostas']
 function trocarAba(j, qual) {
   if (j.dataset.aba === qual) return
   const antes = j.offsetHeight
   const topo = j.querySelector('.abas').previousElementSibling
+  const ordem = ABAS.indexOf(qual) - ABAS.indexOf(j.dataset.aba)
   j.dataset.aba = qual
   marcarAba(j)
+  if (qual === 'apostas') carregarApostas(j) // só busca quando a pessoa pede
   j.scrollTop = Math.min(j.scrollTop, topo.offsetTop + topo.offsetHeight)
   if (semMovimento()) return
   const jeito = { duration: 340, easing: 'cubic-bezier(.2,.85,.25,1)' }
   const depois = j.offsetHeight
   if (antes !== depois) j.animate([{ height: `${antes}px` }, { height: `${depois}px` }], jeito)
-  for (const parte of j.querySelectorAll(qual === 'riscos' ? '.riscos' : '[data-de=dados]')) parte.animate([{ transform: `translateX(${qual === 'riscos' ? 36 : -36}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], jeito)
+  for (const parte of j.querySelectorAll(qual === 'dados' ? '[data-de=dados]' : `.${qual}`)) parte.animate([{ transform: `translateX(${ordem > 0 ? 36 : -36}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], jeito)
 }
 for (const abas of document.querySelectorAll('.abas')) {
   const j = abas.closest('dialog')
@@ -762,7 +766,7 @@ for (const abas of document.querySelectorAll('.abas')) {
   abas.onkeydown = e => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
     e.preventDefault()
-    trocarAba(j, j.dataset.aba === 'dados' ? 'riscos' : 'dados')
+    trocarAba(j, ABAS[(ABAS.indexOf(j.dataset.aba) + (e.key === 'ArrowRight' ? 1 : 2)) % 3])
     abas.querySelector('[aria-selected=true]').focus()
   }
 }
@@ -984,12 +988,12 @@ HTMLDialogElement.prototype.showModal = function () {
   if (saindo.has(this)) { clearTimeout(saindo.get(this)); saindo.delete(this); this.classList.remove('saindo') } // abriu de novo antes de terminar de descer
   else abrirJa.call(this)
 }
-// O menu lateral fecha arrastando para a direita; para cima e para baixo, rola.
+// O menu lateral e a conversa fecham arrastando para a direita; para cima e para baixo, rola.
 function lateralFecha(j) {
   let ini = null
   let x = 0
   const soltar = () => { ini = null; j.classList.remove('arrastando'); j.style.transform = '' }
-  j.addEventListener('touchstart', e => { ini = e.target.closest('input') ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY, em: Date.now(), lado: null }; x = 0 }, { passive: true })
+  j.addEventListener('touchstart', e => { ini = e.target.closest('input,#prontas') || getSelection().toString() ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY, em: Date.now(), lado: null }; x = 0 }, { passive: true })
   j.addEventListener('touchmove', e => {
     if (!ini) return
     const [dx, dy] = [e.touches[0].clientX - ini.x, e.touches[0].clientY - ini.y]
@@ -1010,7 +1014,7 @@ for (const j of document.querySelectorAll('dialog')) {
   let t0 = 0
   const fecharAqui = () => { y0 = null; j.classList.remove('arrastando'); j.style.transform = '' }
   j.addEventListener('click', e => { if (e.target === j && (e.clientY < j.getBoundingClientRect().top || e.clientY > j.getBoundingClientRect().bottom || e.clientX < j.getBoundingClientRect().left || e.clientX > j.getBoundingClientRect().right)) j.close() })
-  if (j.classList.contains('lateral')) { lateralFecha(j); continue }
+  if (j.classList.contains('lateral') || j.classList.contains('cheia')) { lateralFecha(j); continue }
   j.addEventListener('touchstart', e => { if (j.scrollTop <= 0 && !e.target.closest('input,textarea,.ordemItem,.rolo')) { y0 = e.touches[0].clientY; y = 0; t0 = Date.now() } }, { passive: true })
   j.addEventListener('touchmove', e => {
     if (y0 === null) return

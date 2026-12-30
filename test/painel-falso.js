@@ -3,7 +3,7 @@ const http = require('node:http')
 const crypto = require('node:crypto')
 const ICONE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#0a7d5a"/><circle cx="5" cy="5" r="2.6" fill="#ffd23c"/></svg>'
 function painelFalso({ nome = 'Casa Falsa', icone = ICONE } = {}) {
-  const p = { conversas: [], saques: [], depositos: [], decididos: [], detalhe: null, fichas: {}, aprovar: null, posts: [], atraso: 0, sessaoValida: true, forcar: 0, escritas: 0, csrfOk: true, chats: {}, responder: null, abertas: [], imagens: {}, imagensPedidas: [], auditoria: [], semAuditoria: false, consultas: [], config: null, clientes: {}, leituras: [] }
+  const p = { conversas: [], saques: [], depositos: [], decididos: [], detalhe: null, fichas: {}, aprovar: null, posts: [], atraso: 0, sessaoValida: true, forcar: 0, escritas: 0, csrfOk: true, chats: {}, responder: null, abertas: [], imagens: {}, imagensPedidas: [], auditoria: [], semAuditoria: false, consultas: [], config: null, clientes: {}, leituras: [], tickets: [], anexos: [], abrirTicket: null, aceitarAnexo: null, apostas: {}, analises: {}, analisar: null }
   const s = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x')
     const json = (st, b, h = {}) => { res.writeHead(st, { 'content-type': 'application/json', ...h }); res.end(JSON.stringify(b)) }
@@ -17,6 +17,15 @@ function painelFalso({ nome = 'Casa Falsa', icone = ICONE } = {}) {
       if (typeof i === 'function') return i(req, res)
       res.writeHead(i ? 200 : 404, { 'content-type': 'image/jpeg' })
       return res.end(i || '')
+    }
+    // Onde ficam as imagens dos tickets: outro lugar, com permissão de uma vez e sem o cookie do painel.
+    if (u.pathname.startsWith('/deixar/')) {
+      const partes = []; for await (const x of req) partes.push(x)
+      const a = { vez: u.pathname.slice(8), cookie, permissao: req.headers.authorization, tipo: req.headers['content-type'], corpo: Buffer.concat(partes) }
+      p.anexos.push(a)
+      const x = p.aceitarAnexo && p.aceitarAnexo(a, res)
+      if (x) return x === 'mudo' ? undefined : json(x.status, x.corpo, x.h)
+      return a.permissao === `Bearer vale-${a.vez}` ? json(200, { pathname: `suporte/${a.vez}.webp`, tipo: a.tipo }) : json(403, {})
     }
     if (u.pathname === '/api/auth/csrf') return json(200, { csrfToken: 'tok' }, { 'set-cookie': ['next-auth.csrf-token=tok%7Chash; Path=/; HttpOnly'] })
     if (u.pathname === '/api/auth/callback/credentials') {
@@ -63,6 +72,32 @@ function painelFalso({ nome = 'Casa Falsa', icone = ICONE } = {}) {
       if (cli[2] === '/vinculos') return json(200, { risco: c.risco === undefined ? { pontos: 0, sinais: [], calculado_em: '2026-12-28T12:00:00Z', revisado_em: null, decisao: null, zerado_em: null } : c.risco, ligadas: c.ligadas || [], acessos: [{ evento: 'login', ip: '203.0.113.7', dispositivo: 'segredo-do-navegador', visitor_id: 'segredo-do-aparelho', user_agent: 'x', sinais: {}, criado_em: '2026-12-28T12:00:00Z' }], bloqueios: c.bloqueios || [] })
       if (cli[2] === '/notas') return json(200, { notas: c.notas || [] })
       return json(200, !cli[2] ? { cliente: { id: cli[1], username: c.username || 'cliente', status: c.status || 'active', cpf: '00000000000', phone: '5500000000000', pausado_ate: c.pausado || null, pausa_tipo: c.pausaTipo || null, created_at: c.criado || '2026-11-01T12:00:00Z' }, bloqueio: c.bloqueio || null, numeros: { saldo: c.saldo ?? 100, sacado: c.sacado ?? 50, depositado: 500, depositos: 4, saquePendente: 0, apostadoCassino: 300, rodadas: 90, lucroJogador: 20, ggr: -20, ggrEsporte: 70, ...c.numeros } } : cli[2] === '/extrato' ? { extrato: c.extrato || [], total: 0 } : cli[2] === '/limites' ? { limites: c.limites || {}, gerais: {} } : { travas: c.travas || [] })
+    }
+    // Suporte: abrir um ticket por dentro tira o aviso de resposta nova, como no painel de verdade.
+    if (u.pathname === '/api/admin/suporte') {
+      if (req.method === 'GET') { p.leituras.push(u.pathname); return p.semSuporte ? json(403, { error: 'Acesso negado' }) : json(200, { tickets: [...p.tickets].reverse() }) }
+      const cria = () => { const t = JSON.parse(corpo); return p.novoTicket(t.titulo, { categoria: t.categoria, prioridade: t.prioridade }, t).id }
+      const x = p.abrirTicket ? await p.abrirTicket({ cria, res, corpo }) : { status: 200, corpo: { id: cria() } }
+      return x === 'mudo' ? undefined : json(x.status, x.corpo)
+    }
+    if (u.pathname === '/api/admin/suporte/anexo') { const n = p.posts.filter(x => x.rota === u.pathname).length; return json(200, { url: `http://${req.headers.host}/deixar/${n}`, token: `vale-${n}` }) }
+    if (u.pathname.startsWith('/api/admin/suporte/')) { p.leituras.push(u.pathname); return json(200, {}) }
+    // Apostas e a análise com IA. userId errado devolve de todo mundo, como faz um filtro que não pegou.
+    if (u.pathname === '/api/admin/apostas') {
+      p.consultas.push(u.search)
+      const todas = Object.values(p.apostas).filter(b => p.semFiltro || b.user_id === u.searchParams.get('userId')).sort((a, b) => b.placed_at.localeCompare(a.placed_at))
+      const st = u.searchParams.get('status')?.split(',')
+      const l = todas.filter(b => !st || st.includes(b.status))
+      const soma = f => l.reduce((n, b) => n + Number(f(b) || 0), 0)
+      const n = Number(u.searchParams.get('porPagina'))
+      return json(200, { bilhetes: l.slice((pag - 1) * n, pag * n), total: l.length, kpis: { qtd: l.length, abertos: l.filter(b => b.status === 'pending').length, apostado: soma(b => b.total_stake), ggr: soma(b => b.settled_at && b.total_stake - b.actual_payout) }, contagens: todas.reduce((o, b) => ({ ...o, [b.status]: (o[b.status] || 0) + 1 }), {}), esportes: [] })
+    }
+    const ap = /^\/api\/admin\/apostas\/([\w-]+)(\/analise-ia)?$/.exec(u.pathname)
+    if (ap && p.apostas[ap[1]]) {
+      if (!ap[2]) return json(200, { bilhete: p.apostas[ap[1]], movimentos: [], historico: [], auditoria: [] })
+      const a = p.analises[ap[1]] ||= { analise: null, historico: [], emAndamento: null, erro: null, disponivel: { ok: true, motivo: null }, estimativa: { minUSD: 0.2, maxUSD: 1.2, media: { media: 0.18, n: 40 } }, hora: { usadas: 3, teto: 30 } }
+      if (req.method === 'POST') { const x = p.analisar && await p.analisar(a, JSON.parse(corpo), res); if (x) return x === 'mudo' ? undefined : json(x.status, x.corpo); a.emAndamento = { desde: new Date().toISOString(), por: 'ana' }; return json(200, { ok: true }) }
+      return json(200, a)
     }
     const fatia = (l, n) => l.slice((pag - 1) * n, pag * n)
     if (u.pathname === '/api/admin/mensagens' && req.method === 'GET') {
@@ -125,6 +160,14 @@ function painelFalso({ nome = 'Casa Falsa', icone = ICONE } = {}) {
   })
   let evento = 0
   p.fez = (acao, alvo, detalhes = null, em = new Date().toISOString(), ator = 'id-da-ana') => p.auditoria.push({ id: String(++evento), ator, ator_nome: ator, acao, alvo_tipo: '', alvo_id: alvo, detalhes, created_at: em, alvo_nome: null })
+  let ticket = 40
+  p.novoTicket = (titulo, x = {}, corpo = null) => { const em = new Date().toISOString(); const t = { id: ++ticket, titulo, categoria: 'pedido', prioridade: 'normal', status: 'novo', criadoPor: 'ana', responsavel: null, ordem: 1, criadoEm: em, atualizadoEm: em, resolvidoEm: null, mensagens: 1, novoParaOperador: false, novoParaSuporte: true, ...x }; p.tickets.push(t); if (corpo) (p.corposTicket ||= {})[t.id] = corpo; return t }
+  p.novaAposta = (user_id, x = {}) => {
+    const id = crypto.randomUUID()
+    const { pernas = [{}], ...b } = x
+    const perna = (y, i) => ({ id: i + 1, jogo: 'Azul x Verde', casa: 'Azul', fora: 'Verde', inicio: new Date().toISOString(), liga: 'Copa de Teste', esporte_nome: 'Futebol', mercado: 'Resultado Final', opcao: '1', linha: null, odd: '1.90', status: 'pending', modo: 'automatico', ao_vivo: false, resolvido_em: null, placar_aposta: null, leitura: 'Azul vence', ...y })
+    return p.apostas[id] = { id, code: `T${id.slice(0, 7).toUpperCase()}`, user_id, username: 'cliente', slip_type: pernas.length > 1 ? 'multiple' : 'single', total_stake: '10.00', total_odds: '1.90', potential_payout: '19.00', actual_payout: null, status: 'pending', placed_at: new Date().toISOString(), settled_at: null, manual_settlement: false, ao_vivo: false, selections_count: pernas.length, pernas: pernas.map(perna), ...b }
+  }
   // Põe um saque na fila, com o detalhe no formato real do painel.
   p.novoSaque = (valor = '120.00', { saque = {}, jogador = {}, sinais = [] } = {}) => {
     const id = crypto.randomUUID()

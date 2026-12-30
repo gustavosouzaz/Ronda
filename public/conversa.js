@@ -15,7 +15,7 @@ const rascunhos = {
   memoria: null,
   todos() { return this.memoria ? Object.fromEntries(Object.entries(this.memoria).filter(([, r]) => Date.now() - r.em < RASCUNHO_MS)) : this.tudo() },
   get(k) { return this.todos()[k]?.t || '' },
-  set(k, t) { const x = this.todos(); if (t.trim()) x[k] = { t: t.slice(0, 2000), em: Date.now() }; else delete x[k]; this.guardar(x) },
+  set(k, t, max = 2000) { const x = this.todos(); if (t.trim() && t.length <= max) x[k] = { t, em: Date.now() }; else delete x[k]; this.guardar(x) },
   apagar() { this.guardar({}) },
 }
 rascunhos.guardar(rascunhos.tudo()) // abriu: o que passou do prazo some do aparelho
@@ -81,7 +81,7 @@ function desenharTopo(aviso) {
   acertarSituar()
   acertarEnviar()
 }
-const acertarEnviar = () => { $('#verFicha').disabled = !falando?.dados; $('#formResposta button').disabled = !falando?.dados || !campoResposta.value.trim() }
+const acertarEnviar = () => { $('#verFicha').disabled = $('#novoTicket').disabled = !falando?.dados; $('#formResposta button').disabled = !falando?.dados || !campoResposta.value.trim() }
 
 // ---- resolver e reabrir ----
 // Resolver só aparece quando a última fala é do cliente: se a equipe já respondeu, não há o que resolver. Aviso automático não conta.
@@ -97,7 +97,8 @@ function acertarSituar() {
   b.disabled = !!x.situando
   if (b.dataset.estado === estado) return
   b.dataset.estado = estado
-  b.replaceChildren(simbolo(resolvida ? 'i-recarregar' : 'i-feito'), resolvida ? 'Reabrir' : 'Resolver')
+  b.title = resolvida ? 'Reabrir' : 'Resolver'
+  b.replaceChildren(simbolo(resolvida ? 'i-recarregar' : 'i-feito'), el('span', { className: 'soLeitor', textContent: b.title }))
 }
 // Um toque resolve. O botão vira Reabrir no mesmo lugar: espera um instante, para um toque duplo não desfazer.
 const DESCANSO_MS = 900
@@ -161,6 +162,15 @@ function desenharFalas(inicio) {
   else if (lista.length) por('comeco', '', () => el('p', { className: 'diaFala', textContent: 'Começo da conversa' }))
   let ultimoDia = ''
   let anterior = null
+  // Falas seguidas da mesma pessoa ficam juntas, como uma só. Só troca a classe: refazer o balão recarregaria a imagem.
+  let cima = null
+  const juntar = (no, m) => {
+    const segue = !!cima && cima.m.de === m.de && m.de !== 'aviso' && (cima.m.nome || '') === (m.nome || '') && m.em - cima.m.em < 300000 && dia(m.em) === dia(cima.m.em)
+    no.classList.toggle('segue', segue)
+    no.classList.remove('emenda')
+    if (segue) cima.no.classList.add('emenda')
+    cima = { no, m }
+  }
   const minhaUltima = lista.findLast(m => m.de === 'equipe')
   for (const m of lista) {
     const d = dia(m.em)
@@ -169,16 +179,17 @@ function desenharFalas(inicio) {
     const { visto, ...fixo } = m
     const no = por(m.id, [fixo, assina], () => balao({ ...m, assina }))
     if (m.de === 'equipe') marcarVisto(no, m, m === minhaUltima)
+    juntar(no, m)
     anterior = m
   }
   if (!lista.length) por('vazia', '', () => el('p', { className: 'buscando', textContent: 'Nenhuma mensagem ainda.' }))
-  for (const s of x.saindo) por(s.chave, [s.estado], () => {
+  for (const s of x.saindo) juntar(por(s.chave, [s.estado], () => {
     const b = balao({ de: 'equipe', texto: s.texto })
     b.classList.add(s.estado)
     if (s.estado === 'indo') b.append(el('small', { className: 'quando', textContent: 'Enviando…' }))
     else b.append(el('small', { className: 'quando', textContent: 'Sem confirmação. Veja no painel se chegou.' }), el('button', { type: 'button', className: 'deVolta', textContent: 'Escrever de novo', onclick: () => devolver(x, s) }))
     return b
-  })
+  }), { de: 'equipe', em: Date.now(), nome: anterior?.nome })
   for (const k of x.nos.keys()) if (!usados.has(k)) x.nos.delete(k)
   const manter = new Set(nos)
   for (const n of [...falas.childNodes]) if (!manter.has(n)) n.remove()
